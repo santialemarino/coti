@@ -188,8 +188,9 @@ func TestQuoteSendRepository_ApplyProviderStatuses_MovesOnlyForwardOnItsChannel(
 	}
 }
 
-// A portal view marks its own delivery seen once and lists it on the order, beside when the sent
-// quote expires and how the latest message went; a failed delivery is not revived by a view.
+// The list reads the current version's sends only: a view on an older version does not count, a view
+// through a follow-up link does, and the latest send operation reports the best outcome among the
+// phones and addresses it reached at once. A view never revives a failed delivery.
 func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
@@ -198,8 +199,16 @@ func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
 	productID := seedProduct(t, db, accountID, "Cal hidratada")
 	priceCleanup(t, db, productID)
 	quoteID, versionID, _ := seedQuoteChain(t, db, accountID, branchID, productID)
+	oldVersionID := uuid.New()
+	if _, err := db.CrossAccount().Exec(ctx, `INSERT INTO quote_version
+		(id, account_id, quote_id, version_number, is_immutable, frozen_at) VALUES ($1, $2, $3, 99, TRUE, now())`,
+		oldVersionID, accountID, quoteID); err != nil {
+		t.Fatalf("seed old version: %v", err)
+	}
 	t.Cleanup(func() {
-		mustCleanup(t, db.CrossAccount(), `DELETE FROM quote_send WHERE version_id = $1`, versionID)
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM quote_send WHERE version_id IN ($1, $2)`,
+			versionID, oldVersionID)
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM quote_version WHERE id = $1`, oldVersionID)
 	})
 	channelID := channelForQuote(t, db, quoteID)
 	var rfqID uuid.UUID
@@ -208,15 +217,25 @@ func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
 		t.Fatalf("read rfq: %v", err)
 	}
 	expires := time.Now().Add(26 * time.Hour).UTC().Truncate(time.Second)
-	for _, seed := range []struct{ token, status string }{
-		{"tok-failed", "FAILED"}, {"tok-delivered", "DELIVERED"},
+	operation := uuid.New()
+	for _, seed := range []struct {
+		token, status, purpose, age string
+		version, key                uuid.UUID
+		viewed                      bool
+	}{
+		{"tok-old", "VIEWED", "QUOTE", "3 days", oldVersionID, uuid.New(), true},
+		{"tok-followup", "DELIVERED", "FOLLOWUP", "2 hours", versionID, uuid.New(), false},
+		{"tok-failed", "FAILED", "QUOTE", "1 hour", versionID, uuid.New(), false},
+		{"tok-phone", "DELIVERED", "QUOTE", "0", versionID, operation, false},
+		{"tok-mail", "SENT", "QUOTE", "0", versionID, operation, false},
 	} {
 		if _, err := db.CrossAccount().Exec(ctx,
 			`INSERT INTO quote_send (account_id, version_id, channel_id, destination, public_token,
-			   format, sent_at, expires_at, tracking_status, created_at)
-			 VALUES ($1, $2, $3, '+5491155550101', $4, 'WEBAPP_LINK', now(), $5,
-			   $6::send_tracking_status, now() + CASE WHEN $6 = 'DELIVERED' THEN interval '1 second' ELSE interval '0' END)`,
-			accountID, versionID, channelID, seed.token, expires, seed.status); err != nil {
+			   format, sent_at, expires_at, tracking_status, purpose, idempotency_key, created_at, viewed_at)
+			 VALUES ($1, $2, $3, $4, $4, 'WEBAPP_LINK', now(), $5, $6::send_tracking_status,
+			   $7::quote_delivery_purpose, $8, now() - $9::interval, CASE WHEN $10 THEN now() END)`,
+			accountID, seed.version, channelID, seed.token, expires, seed.status, seed.purpose, seed.key,
+			seed.age, seed.viewed); err != nil {
 			t.Fatalf("seed %s: %v", seed.token, err)
 		}
 	}
@@ -235,23 +254,36 @@ func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
 		}
 		return item
 	}
-	if item := read(); item.ViewedAt != nil || item.LastDeliveryStatus == nil ||
-		*item.LastDeliveryStatus != domain.SendTrackingStatusDelivered ||
-		item.ExpiresAt == nil || !item.ExpiresAt.Equal(expires) {
-		t.Fatalf("before = viewed %v, last %v, expires %v; want unseen, DELIVERED, %v",
-			item.ViewedAt, item.LastDeliveryStatus, item.ExpiresAt, expires)
-	}
-	for _, token := range []string{"tok-delivered", "tok-failed", "tok-delivered"} {
+	mark := func(token string) {
+		t.Helper()
 		if err := db.InTenantTx(ctx, tenant, func(q Querier) error {
 			return repo.MarkViewed(ctx, q, accountID, token)
 		}); err != nil {
 			t.Fatalf("MarkViewed(%s) = %v", token, err)
 		}
 	}
-	item := read()
-	if item.ViewedAt == nil || item.LastDeliveryStatus == nil ||
-		*item.LastDeliveryStatus != domain.SendTrackingStatusViewed {
-		t.Errorf("after = viewed %v, last %v; want seen and VIEWED", item.ViewedAt, item.LastDeliveryStatus)
+	status := func(item *domain.RfqListItem) domain.SendTrackingStatus {
+		if item.LastDeliveryStatus == nil {
+			return ""
+		}
+		return *item.LastDeliveryStatus
+	}
+
+	if item := read(); item.ViewedAt != nil || status(item) != domain.SendTrackingStatusDelivered ||
+		item.ExpiresAt == nil || !item.ExpiresAt.Equal(expires) {
+		t.Fatalf("before = viewed %v, last %q, expires %v; want unseen (the old version's view "+
+			"ignored), DELIVERED from the latest operation, %v", item.ViewedAt, status(item),
+			item.ExpiresAt, expires)
+	}
+	mark("tok-followup")
+	if item := read(); item.ViewedAt == nil || status(item) != domain.SendTrackingStatusDelivered {
+		t.Errorf("after the follow-up view = viewed %v, last %q; want seen, still DELIVERED",
+			item.ViewedAt, status(item))
+	}
+	mark("tok-failed")
+	mark("tok-phone")
+	if item := read(); status(item) != domain.SendTrackingStatusViewed {
+		t.Errorf("after the phone view = last %q, want VIEWED", status(item))
 	}
 	var failed string
 	if err := db.CrossAccount().QueryRow(ctx, `SELECT tracking_status::text FROM quote_send
