@@ -127,9 +127,12 @@ func (r *RFQAttachmentRepository) ClaimPendingByRFQ(
 		`WITH targets AS MATERIALIZED (
 		        SELECT a.rfq_id
 		          FROM rfq_attachment a
-		         WHERE a.processing_status = 'PENDING'
+		         WHERE (a.processing_status = 'PENDING'
 		            OR (a.processing_status = 'PROCESSING'
-		                AND a.processing_started_at < $2::timestamptz - $3::interval)
+		                AND a.processing_started_at < $2::timestamptz - $3::interval))
+		           AND NOT EXISTS (SELECT 1 FROM rfq_intake_window w
+		                            WHERE w.account_id = a.account_id AND w.rfq_id = a.rfq_id
+		                              AND w.closes_at > $2::timestamptz)
 		         GROUP BY a.rfq_id
 		         ORDER BY MIN(a.created_at), a.rfq_id
 		         LIMIT $1),
@@ -243,6 +246,23 @@ func (r *RFQAttachmentRepository) MarkPending(
 		return domain.ErrNotFound
 	}
 	return nil
+}
+
+// DeleteTextOnly removes an order's attachments when every one is a text, as when what a sender
+// wrote turned out not to be an order. It reports false, and removes nothing, when any is a file.
+func (r *RFQAttachmentRepository) DeleteTextOnly(
+	ctx context.Context, q Querier, accountID, rfqID uuid.UUID,
+) (bool, error) {
+	var files bool
+	if err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM rfq_attachment
+		                 WHERE account_id = $1 AND rfq_id = $2 AND type <> 'TEXT')`,
+		accountID, rfqID).Scan(&files); err != nil || files {
+		return false, err
+	}
+	_, err := q.Exec(ctx, `DELETE FROM rfq_attachment WHERE account_id = $1 AND rfq_id = $2`,
+		accountID, rfqID)
+	return err == nil, err
 }
 
 // MarkProcessed records what the multi-format engine read out of one attachment and closes it
