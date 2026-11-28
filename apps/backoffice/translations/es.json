@@ -1796,7 +1796,8 @@
           "description": "{count, plural, one {Se confirma # línea} other {Se confirman # líneas}} con el producto propuesto: {lines}.",
           "confirm": "Confirmar",
           "pending": "Confirmando…",
-          "done": "{count, plural, one {Se confirmó # línea} other {Se confirmaron # líneas}}"
+          "done": "{count, plural, one {Se confirmó # línea} other {Se confirmaron # líneas}}",
+          "none": "Esas líneas ya estaban resueltas"
         },
         "recommendationType": {
           "ECONOMY": "Alternativa económica",

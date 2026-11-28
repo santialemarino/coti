@@ -269,9 +269,6 @@ export async function setInvoiceWaived(
   return (await response.json()) as QuoteResponse;
 }
 
-/*
- * Patch an editable quote item. Only provided fields are written.
- */
 // Settles the chosen ambiguous lines with their proposed products; returns the lines it settled.
 export async function confirmSuggestedItems(
   quoteId: string,
@@ -303,6 +300,9 @@ export async function markClientContacted(quoteId: string, branchId: string): Pr
   if (!response.ok) await throwApiError(response);
 }
 
+/*
+ * Patch an editable quote item. Only provided fields are written.
+ */
 export async function updateQuoteItem(
   quoteId: string,
   itemId: string,

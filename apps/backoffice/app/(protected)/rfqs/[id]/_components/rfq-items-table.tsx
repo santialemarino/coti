@@ -394,13 +394,19 @@ export function RfqItemsTable({
         branchId,
       );
       setConfirmingSuggested(null);
-      await onRefresh?.();
-      toast.success(t('detail.items.confirmSuggested.done', { count: settled.length }));
+      if (settled.length > 0) {
+        toast.success(t('detail.items.confirmSuggested.done', { count: settled.length }));
+      } else {
+        toast.info(t('detail.items.confirmSuggested.none'));
+      }
     } catch (error) {
       toast.error(message(errorCodeOf(error)));
+      return;
     } finally {
       setSettlingSuggested(false);
     }
+    // The lines are settled whatever the refresh does: it only reads them again.
+    await onRefresh?.().catch(() => undefined);
   }
 
   function openProductSearch(itemId?: string) {
