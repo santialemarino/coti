@@ -265,6 +265,18 @@ func (r *RFQAttachmentRepository) MoveSince(
 	return err
 }
 
+// UnreadCounts returns how many of an order's attachments wait to be read and how many are being read.
+func (r *RFQAttachmentRepository) UnreadCounts(
+	ctx context.Context, q Querier, accountID, rfqID uuid.UUID,
+) (pending, processing int, err error) {
+	err = q.QueryRow(ctx,
+		`SELECT count(*) FILTER (WHERE processing_status = 'PENDING'),
+		        count(*) FILTER (WHERE processing_status = 'PROCESSING')
+		   FROM rfq_attachment WHERE account_id = $1 AND rfq_id = $2`,
+		accountID, rfqID).Scan(&pending, &processing)
+	return pending, processing, err
+}
+
 // DeleteTextOnly removes an order's attachments when every one is a text, as when what a sender
 // wrote turned out not to be an order. It reports false, and removes nothing, when any is a file.
 func (r *RFQAttachmentRepository) DeleteTextOnly(

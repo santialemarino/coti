@@ -31,6 +31,15 @@ func (r *RFQIntakeWindowRepository) Get(ctx context.Context, q Querier, accountI
 		 FROM rfq_intake_window w WHERE w.account_id = $1 AND w.rfq_id = $2`, accountID, rfqID))
 }
 
+// GetForUpdate is Get, locking the window until the transaction ends, so no message joins the
+// order while it is filed or split.
+func (r *RFQIntakeWindowRepository) GetForUpdate(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID,
+) (*domain.IntakeWindow, error) {
+	return scanIntakeWindow(q.QueryRow(ctx, `SELECT `+intakeWindowColumns+`
+		 FROM rfq_intake_window w WHERE w.account_id = $1 AND w.rfq_id = $2 FOR UPDATE`, accountID, rfqID))
+}
+
 // FindOpen returns the sender's window on the channel that is still open at now, or nil.
 func (r *RFQIntakeWindowRepository) FindOpen(ctx context.Context, q Querier, accountID,
 	branchID, channelID uuid.UUID, senderID string, now time.Time,

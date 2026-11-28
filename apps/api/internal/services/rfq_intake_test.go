@@ -21,6 +21,12 @@ func (f *fakeRFQIntakeWindows) Get(context.Context, repository.Querier, uuid.UUI
 	return f.window, nil
 }
 
+func (f *fakeRFQIntakeWindows) GetForUpdate(ctx context.Context, q repository.Querier, accountID,
+	rfqID uuid.UUID,
+) (*domain.IntakeWindow, error) {
+	return f.Get(ctx, q, accountID, rfqID)
+}
+
 func (f *fakeRFQIntakeWindows) ClearAppended(context.Context, repository.Querier, uuid.UUID,
 	uuid.UUID,
 ) error {
@@ -36,9 +42,17 @@ func (f *fakeRFQIntakeWindows) AddAppendedItems(_ context.Context, _ repository.
 }
 
 type fakeRFQIntakeAttachments struct {
-	files   bool
-	deleted bool
-	moved   []uuid.UUID
+	files      bool
+	deleted    bool
+	moved      []uuid.UUID
+	pending    int
+	processing int
+}
+
+func (f *fakeRFQIntakeAttachments) UnreadCounts(context.Context, repository.Querier, uuid.UUID,
+	uuid.UUID,
+) (int, int, error) {
+	return f.pending, f.processing, nil
 }
 
 func (f *fakeRFQIntakeAttachments) MoveSince(_ context.Context, _ repository.Querier, _, _,
@@ -99,6 +113,28 @@ func TestFoldAttachmentsIntoQuote_FilesAGreetingOnlyWindowAsANonOrder(t *testing
 	}
 	if len(h.rfqs.updatedStatus) != 0 {
 		t.Errorf("status updates = %v, want none", h.rfqs.updatedStatus)
+	}
+}
+
+// A message that joined while the greeting was read is still to be read: the order is neither filed
+// nor failed, and the next run reads it.
+func TestFoldAttachmentsIntoQuote_LeavesAGreetingWithAnUnreadMessageForTheNextRun(t *testing.T) {
+	t.Parallel()
+	h, messages, rfqs, attachments := intakeFoldHarness(&domain.IntakeWindow{RFQID: testRFQID}, false)
+	attachments.pending = 1
+
+	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(), testRFQID,
+		[]domain.Content{domain.TextContent("Hola")}, "Hola", 0)
+	if err != nil {
+		t.Fatalf("FoldAttachmentsIntoQuote() = %v", err)
+	}
+	if outcome != domain.AttachmentReadNoMaterials {
+		t.Errorf("outcome = %q, want READ_NO_MATERIALS", outcome)
+	}
+	if attachments.deleted || len(messages.detached) != 0 || len(rfqs.deleted) != 0 ||
+		len(h.rfqs.updatedStatus) != 0 {
+		t.Errorf("deleted texts %t, detached %v, deleted %v, status %v; want the order untouched",
+			attachments.deleted, messages.detached, rfqs.deleted, h.rfqs.updatedStatus)
 	}
 }
 
@@ -208,13 +244,18 @@ func TestRFQService_SplitAppended_MovesTheLateMessagesToANewOrder(t *testing.T) 
 	}
 }
 
-func TestRFQService_SplitAppended_RefusesAQuotedOrNeverAppendedOrder(t *testing.T) {
+func TestRFQService_SplitAppended_RefusesAQuotedNeverAppendedOrUnreadOrder(t *testing.T) {
 	t.Parallel()
 	quoted := newSplitFixture(domain.QuoteStatusQuoted)
 	never := newSplitFixture(domain.QuoteStatusDraft)
 	never.windows.window.AppendedAt = nil
+	reading := newSplitFixture(domain.QuoteStatusDraft)
+	reading.attachments.processing = 1
+	open := newSplitFixture(domain.QuoteStatusDraft)
+	open.windows.window.ClosesAt = time.Now().Add(time.Hour)
 
-	for name, f := range map[string]*splitFixture{"quoted": quoted, "never appended": never} {
+	for name, f := range map[string]*splitFixture{"quoted": quoted, "never appended": never,
+		"still being read": reading, "window still open": open} {
 		if _, err := f.h.service.SplitAppended(context.Background(), rfqTenant(),
 			testRFQID); !errors.Is(err, domain.ErrConflict) {
 			t.Errorf("%s: SplitAppended() = %v, want a conflict", name, err)

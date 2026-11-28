@@ -62,6 +62,10 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 	if len(items) == 0 {
 		if quote == nil && extraction != nil {
 			filed, fileErr := s.fileIntakeNonOrder(ctx, tenant, rfqID, extraction.Kind)
+			// Neither filed nor failed: what is still arriving is read on the next run.
+			if errors.Is(fileErr, errIntakeGathering) {
+				return domain.AttachmentReadNoMaterials, nil
+			}
 			if fileErr != nil {
 				return "", fileErr
 			}

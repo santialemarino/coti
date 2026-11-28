@@ -15,12 +15,14 @@ import (
 
 type rfqIntakeWindows interface {
 	Get(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
+	GetForUpdate(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
 	ClearAppended(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) error
 	AddAppendedItems(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID,
 		itemIDs []uuid.UUID) error
 }
 
 type rfqIntakeAttachments interface {
+	UnreadCounts(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (int, int, error)
 	DeleteTextOnly(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (bool, error)
 	MoveSince(ctx context.Context, q repository.Querier, accountID, fromRFQID, toRFQID uuid.UUID,
 		since time.Time) error
@@ -75,12 +77,20 @@ func (s *RFQService) SplitAppended(ctx context.Context, tenant domain.Tenant,
 		if err != nil {
 			return err
 		}
-		window, err := s.intake.windows.Get(ctx, q, tenant.AccountID, rfqID)
+		window, err := s.intake.windows.GetForUpdate(ctx, q, tenant.AccountID, rfqID)
 		if err != nil {
 			return err
 		}
 		if window == nil || window.AppendedAt == nil {
 			return fmt.Errorf("%w: nothing was added to this order later", domain.ErrConflict)
+		}
+		// Splitting mid-read would leave the late lines on the draft with nothing recording them.
+		pending, processing, err := s.intake.attachments.UnreadCounts(ctx, q, tenant.AccountID, rfqID)
+		if err != nil {
+			return err
+		}
+		if window.ClosesAt.After(s.now()) || pending+processing > 0 {
+			return fmt.Errorf("%w: the later messages are still being read", domain.ErrConflict)
 		}
 		quote, err := s.quotes.GetByRFQID(ctx, q, tenant.AccountID, rfqID)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -185,9 +195,17 @@ func (s *RFQService) fileIntakeNonOrder(ctx context.Context, tenant domain.Tenan
 		return false, nil
 	}
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		window, err := s.intake.windows.Get(ctx, q, tenant.AccountID, rfqID)
+		window, err := s.intake.windows.GetForUpdate(ctx, q, tenant.AccountID, rfqID)
 		if err != nil || window == nil {
 			return errOrderNotFiled(err)
+		}
+		// A message that joined while the order was read is still to be read: not a greeting yet.
+		pending, _, err := s.intake.attachments.UnreadCounts(ctx, q, tenant.AccountID, rfqID)
+		if err != nil {
+			return err
+		}
+		if window.ClosesAt.After(s.now()) || pending > 0 {
+			return errIntakeGathering
 		}
 		textOnly, err := s.intake.attachments.DeleteTextOnly(ctx, q, tenant.AccountID, rfqID)
 		if err != nil || !textOnly {
@@ -209,6 +227,9 @@ func (s *RFQService) fileIntakeNonOrder(ctx context.Context, tenant domain.Tenan
 	}
 	return err == nil, err
 }
+
+// errIntakeGathering refuses to file an order that is still taking messages; the sweep reads it again.
+var errIntakeGathering = errors.New("intake window still gathering")
 
 // errOrderNotFiled rolls the filing back: with err, as a failure; without, as an order to keep.
 func errOrderNotFiled(err error) error {

@@ -446,7 +446,8 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			if windowErr != nil {
 				return windowErr
 			}
-			if window != nil {
+			// Offered once the late message added lines, so a split always has lines to take back.
+			if window != nil && len(window.AppendedItemIDs) > 0 {
 				detail.IntakeAppendedAt = window.AppendedAt
 			}
 		}
