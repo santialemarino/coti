@@ -1398,6 +1398,23 @@
       "results": "Mostrando {from}–{to} de {total} pedidos",
       "items": "{count, plural, one {# ítem} other {# ítems}}",
       "toReview": "{count} a revisar",
+      "age": {
+        "minutes": "hace {count} min",
+        "hours": "hace {count} h",
+        "days": "hace {count} d"
+      },
+      "seen": "Visto {when}",
+      "expiry": {
+        "expired": "Venció",
+        "today": "Vence hoy",
+        "tomorrow": "Vence mañana"
+      },
+      "delivery": {
+        "read": "Lo leyó, sin respuesta",
+        "delivered": "Le llegó, sin leer",
+        "notDelivered": "No le llegó",
+        "sent": "Sin confirmación de entrega"
+      },
       "numberPending": "Sin número",
       "unassigned": "Sin asignar",
       "selectAll": "Seleccionar todos los pedidos de esta página",

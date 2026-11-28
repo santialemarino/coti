@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { FOLDED_STACKS, groupQueue } from '@/app/(protected)/rfqs/_components/rfq-queue-groups';
+import {
+  actionCount,
+  FOLDED_STACKS,
+  groupQueue,
+} from '@/app/(protected)/rfqs/_components/rfq-queue-groups';
 import type { CustomerReply, RfqRecord, RfqStatus } from '@/lib/api/rfqs';
 
 interface OrderFacts {
@@ -131,10 +135,31 @@ describe('groupQueue', () => {
   });
 
   // The list arrives follow-ups first, then newest; the top of each stack must stay that one.
-  it('keeps the list order inside a group', () => {
+  it('keeps the list order inside a stack that waits on others', () => {
     const [group] = groupQueue([order('zeta', 'SENT'), order('alfa', 'SENT')]);
 
     expect(group?.records.map((record) => record.id)).toEqual(['zeta', 'alfa']);
+  });
+
+  // An order from five hours ago comes before one from five minutes ago in its action stack.
+  it('puts what has waited longest first inside an action stack', () => {
+    const recent = { ...order('recent', 'GENERATED'), createdAt: '2026-11-28T14:55:00.000Z' };
+    const old = { ...order('old', 'GENERATED'), createdAt: '2026-11-28T10:00:00.000Z' };
+
+    const [group] = groupQueue([recent, old]);
+
+    expect(group?.records.map((record) => record.id)).toEqual(['old', 'recent']);
+  });
+
+  it('counts only the orders that wait on the seller', () => {
+    expect(
+      actionCount([
+        order('a', 'GENERATED'),
+        order('b', 'SENT'),
+        order('c', 'CHANGE_REQUESTED'),
+        order('d', 'GENERATED', { archived: true }),
+      ]),
+    ).toBe(2);
   });
 
   it('puts archived orders last in a separate folded stack', () => {
