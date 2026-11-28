@@ -1621,6 +1621,13 @@
         "none": "Sin datos"
       },
       "callouts": {
+        "appendedOrder": {
+          "title": "Se sumaron mensajes que llegaron después",
+          "description": "El cliente escribió de nuevo cuando el pedido ya estaba generado, y sus líneas se agregaron acá.",
+          "split": "Separar en otro pedido",
+          "splitting": "Separando…",
+          "splitDone": "Se separó en un pedido nuevo"
+        },
         "splitOrder": {
           "earlier": "Otro pedido de este cliente {when}",
           "later": "Este cliente mandó otro pedido {when}",

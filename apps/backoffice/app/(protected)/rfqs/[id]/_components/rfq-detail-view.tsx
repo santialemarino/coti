@@ -13,6 +13,7 @@ import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context'
 import { ComboSuggestions } from '@/app/(protected)/rfqs/[id]/_components/combo-suggestions';
 import { PublicRequestCard } from '@/app/(protected)/rfqs/[id]/_components/public-request-card';
 import { SendQuoteDialog } from '@/app/(protected)/rfqs/[id]/_components/send-quote-dialog';
+import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
 import type { ClientProfile } from '@/lib/api/client-profiles';
@@ -25,9 +26,11 @@ import {
   generateQuote,
   setFailedRfqArchived,
   setQuoteArchived,
+  splitAppendedRfq,
 } from '@/lib/api/rfqs-client';
 import { useFormatters } from '@/lib/i18n/formatters';
 import { AcceptSentVersionButton } from './accept-sent-version-button';
+import { AppendedOrderCallout } from './appended-order-callout';
 import { CustomerReplyCallout } from './customer-reply-callout';
 import { FollowupCallout } from './followup-callout';
 import { InvoiceCard } from './invoice-card';
@@ -85,6 +88,7 @@ export function RfqDetailView({
   const [generating, startGenerate] = useTransition();
   const [unarchiving, startUnarchive] = useTransition();
   const [archiving, startArchive] = useTransition();
+  const [splitting, startSplit] = useTransition();
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // Bumped when closing the sale may have issued its invoice, so the invoice card reads it again.
@@ -210,6 +214,18 @@ export function RfqDetailView({
     startArchive(() => setArchived(true));
   }
 
+  function handleSplitAppended() {
+    startSplit(async () => {
+      try {
+        const splitId = await splitAppendedRfq(detail.rfq.id, branchId);
+        toast.success(t('detail.callouts.appendedOrder.splitDone'));
+        router.push(ROUTES.rfqsDetail(splitId));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
+  }
+
   async function setArchived(next: boolean) {
     try {
       if (quoteId) await setQuoteArchived(quoteId, next, branchId);
@@ -312,6 +328,10 @@ export function RfqDetailView({
           archiving={archiving}
           onArchive={handleArchive}
         />
+      ) : null}
+
+      {detail.intake_appended_at && !archived && (!quoteId || quoteStatus === 'DRAFT') ? (
+        <AppendedOrderCallout splitting={splitting} onSplit={handleSplitAppended} />
       ) : null}
 
       <RfqStatusTimeline detail={detail} />
