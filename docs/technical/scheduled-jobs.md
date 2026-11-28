@@ -149,7 +149,10 @@ downloaded with its order's channel token, stored under the order's key and then
 rest, which is why this job carries `CHANNEL_CONFIG_ENCRYPTION_KEY`. A provider outage leaves the
 whole order claimed for a later run rather than closing a readable file out as failed. The API runs
 the same sweep in-process, woken the moment an email or a WhatsApp file is stored, whenever a
-language model is bound; the scheduled run is its backstop.
+language model is bound; the scheduled run is its backstop. An order a WhatsApp intake window is
+still gathering is not claimed until the window closes (see
+[whatsapp-cloud-api.md](whatsapp-cloud-api.md#intake-window)); once read, the sweep sends that
+sender's acknowledgement, or files a greeting-only window as a message that is not an order.
 
 **It also catches what the request path could not finish.** The inline file intake runs on a budget
 below the platform's edge timeout (`RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS`, 75s), which is smaller than

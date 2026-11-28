@@ -63,6 +63,12 @@ type whatsAppInboundProver interface {
 	ProveByMessage(ctx context.Context, route domain.InboundChannelRoute, sender, code string) error
 }
 
+type whatsAppInboundWindows interface {
+	Admit(ctx context.Context, q repository.Querier, route domain.InboundChannelRoute,
+		message domain.InboundTextMessage) (*admittedMessage, error)
+	Windowed(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (bool, error)
+}
+
 type whatsAppInboundMediaCreator interface {
 	CreateMediaOrder(ctx context.Context, route domain.InboundChannelRoute, rfqID uuid.UUID,
 		message domain.InboundTextMessage) error
@@ -79,6 +85,7 @@ type WhatsAppInboundService struct {
 	rfqs          whatsAppInboundRFQCreator
 	conversations whatsAppInboundConversations
 	media         whatsAppInboundMediaCreator
+	windows       whatsAppInboundWindows
 	proofs        whatsAppInboundProver
 	opener        channelConfigOpener
 	now           func() time.Time
@@ -116,6 +123,13 @@ func (s *WhatsAppInboundService) WithContactProofs(proofs whatsAppInboundProver)
 // file is ignored, since an order made of its caption alone would misread what was asked.
 func (s *WhatsAppInboundService) WithMedia(media whatsAppInboundMediaCreator) *WhatsAppInboundService {
 	s.media = media
+	return s
+}
+
+// WithIntakeWindow gathers what a sender writes in a row into one order, read once they stop.
+// Without it every message is read as its own order the moment it arrives.
+func (s *WhatsAppInboundService) WithIntakeWindow(windows whatsAppInboundWindows) *WhatsAppInboundService {
+	s.windows = windows
 	return s
 }
 
@@ -205,12 +219,16 @@ func (s *WhatsAppInboundService) Ingest(ctx context.Context, messages []domain.I
 			s.log.WarnContext(ctx, "whatsapp file ignored: media intake is not wired")
 			continue
 		}
-		order, err := s.ingestOne(ctx, route, message)
+		order, deferred, err := s.ingestOne(ctx, route, message)
 		if errors.Is(err, errInboundNoConversation) {
 			continue
 		}
 		if err != nil {
 			return err
+		}
+		// An order still taking messages gets its replies when it is read.
+		if deferred {
+			continue
 		}
 		if completer, ok := s.contacts.(inboundContactCompleter); ok {
 			if err := completer.CompleteInbound(ctx, route, domain.ChannelTypeWhatsApp, "+"+strings.TrimPrefix(message.SenderID, "+"), domain.ContactReplyContext{ReceivedRFQ: order}); err != nil {
@@ -223,13 +241,14 @@ func (s *WhatsAppInboundService) Ingest(ctx context.Context, messages []domain.I
 
 // ingestOne stores and routes one message, and returns the order it opened, which is owed the
 // receipt acknowledgement; nil when it joined a conversation, answered the name question or was
-// not an order.
+// not an order. deferred reports a message that joined an order still taking messages, which is
+// read, and answered, when its window closes.
 func (s *WhatsAppInboundService) ingestOne(
 	ctx context.Context, route domain.InboundChannelRoute, message domain.InboundTextMessage,
-) (*uuid.UUID, error) {
-	lockKey := "whatsapp-inbound:" + route.ChannelID.String() + ":" + message.ExternalMessageID
-	var order *uuid.UUID
-	err := s.db.WithAdvisoryLock(ctx, lockKey, func() error {
+) (order *uuid.UUID, deferred bool, err error) {
+	// Per sender, so two messages delivered at once cannot open two windows.
+	lockKey := "whatsapp-inbound:" + route.ChannelID.String() + ":" + message.SenderID
+	err = s.db.WithAdvisoryLock(ctx, lockKey, func() error {
 		var reserved *domain.InboundChannelMessage
 		err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
 			in := domain.NewInboundChannelMessage{
@@ -278,6 +297,17 @@ func (s *WhatsAppInboundService) ingestOne(
 				payload["contact_name_reply"] = true
 				in.Payload, _ = json.Marshal(payload)
 			default:
+				var admitted *admittedMessage
+				if s.windows != nil && !message.ConversationOnly {
+					if admitted, err = s.windows.Admit(ctx, q, route, message); err != nil {
+						return err
+					}
+				}
+				if admitted != nil {
+					in.RFQID = &admitted.RFQID
+					deferred = true
+					break
+				}
 				rfqID := uuid.New()
 				in.RFQID = &rfqID
 			}
@@ -288,6 +318,14 @@ func (s *WhatsAppInboundService) ingestOne(
 			}
 			// A retry keeps whatever the first delivery became; rolling back discards this attempt's join.
 			if reserved.ID != in.ID {
+				// A retry follows the first delivery: an order it left in a window is read there.
+				deferred = false
+				if s.windows != nil && reserved.RFQID != nil {
+					if deferred, err = s.windows.Windowed(ctx, q, route.AccountID,
+						*reserved.RFQID); err != nil {
+						return err
+					}
+				}
 				return errInboundAlreadyReserved
 			}
 			if s.contacts != nil {
@@ -302,7 +340,7 @@ func (s *WhatsAppInboundService) ingestOne(
 			NameReply bool `json:"contact_name_reply"`
 		}
 		_ = json.Unmarshal(reserved.Payload, &payload)
-		if reserved.RFQID == nil || payload.NameReply {
+		if reserved.RFQID == nil || payload.NameReply || deferred {
 			return nil
 		}
 		if message.Media != nil {
@@ -323,7 +361,7 @@ func (s *WhatsAppInboundService) ingestOne(
 		}
 		return nil
 	})
-	return order, err
+	return order, deferred, err
 }
 
 // joinConversation appends the message to the live quote conversation its sender continues, or

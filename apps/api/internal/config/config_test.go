@@ -62,7 +62,8 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"QUOTE_FOLLOWUP_SELLER_IDLE_DAYS", "QUOTE_FOLLOWUP_CUSTOMER_SILENT_DAYS",
 		"QUOTE_FOLLOWUP_BATCH_SIZE",
 		"RFQ_MAX_TEXT_CHARACTERS", "RFQ_MAX_ITEMS", "RFQ_MAX_SPREADSHEET_ROWS",
-		"RFQ_PIPELINE_TIMEOUT_SECONDS", "RFQ_AUTO_QUOTE_ENABLED",
+		"RFQ_PIPELINE_TIMEOUT_SECONDS", "RFQ_AUTO_QUOTE_ENABLED", "RFQ_INTAKE_WINDOW_IDLE_SECONDS",
+		"RFQ_INTAKE_WINDOW_MAX_SECONDS",
 		"REPORTS_MAX_RANGE_DAYS",
 		"QUOTE_CORRECTION_SIMILARITY_PERCENT", "QUOTE_CORRECTION_MAX_PATTERNS_PER_ACCOUNT",
 		"QUOTE_CORRECTION_MAX_INTERPRETATION_EXAMPLES", "QUOTE_CORRECTION_PROCESSING_BATCH_SIZE",
@@ -380,6 +381,27 @@ func TestLoad_AutoQuoteIsOffUnlessEnabled(t *testing.T) {
 	}
 	if !cfg.RFQ.AutoQuoteEnabled {
 		t.Error("RFQ.AutoQuoteEnabled = false with RFQ_AUTO_QUOTE_ENABLED=true, want true")
+	}
+}
+
+func TestLoad_IntakeWindowDefaultsAndRefusesACapBelowTheIdle(t *testing.T) {
+	setEnv(t, minimalEnv())
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() = %v, want no error", err)
+	}
+	if cfg.RFQ.IntakeWindowIdle != 90*time.Second || cfg.RFQ.IntakeWindowMax != 300*time.Second {
+		t.Errorf("intake window = %v / %v, want 1m30s / 5m0s", cfg.RFQ.IntakeWindowIdle,
+			cfg.RFQ.IntakeWindowMax)
+	}
+
+	env := minimalEnv()
+	env["RFQ_INTAKE_WINDOW_IDLE_SECONDS"] = "120"
+	env["RFQ_INTAKE_WINDOW_MAX_SECONDS"] = "60"
+	setEnv(t, env)
+	if _, err := Load(); err == nil ||
+		!strings.Contains(err.Error(), "RFQ_INTAKE_WINDOW_MAX_SECONDS must be at least") {
+		t.Errorf("Load() = %v, want the cap refused", err)
 	}
 }
 

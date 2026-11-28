@@ -220,8 +220,10 @@ carries `quote` and `version` as `null` for exactly this case.
 
 ## One conversation, two orders
 
-A client who writes again a few minutes after an order («agregá 10 ladrillos») gets a second order
-today. The order screen shows each such pair: `GET /v1/rfqs/{rfqId}` carries `split_from`, the
+On WhatsApp, the messages a client sends in a row form one order (see
+[whatsapp-cloud-api.md](whatsapp-cloud-api.md#intake-window)). A client who writes again after that
+window («agregá 10 ladrillos»), or on another channel, gets a second order. The order screen shows
+each such pair: `GET /v1/rfqs/{rfqId}` carries `split_from`, the
 nearest other open (not archived) order the same sender opened on the same channel within
 `RFQ_SPLIT_ORDER_WINDOW_MINUTES` (60 by default), before or after this one. The seller sees «Otro
 pedido de este cliente hace N min», opens the other order, or archives this one from the callout.

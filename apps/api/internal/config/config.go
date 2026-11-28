@@ -641,6 +641,10 @@ type RFQConfig struct {
 	InlinePipelineTimeout time.Duration
 	// SplitOrderWindow is how close two orders from one sender must be for each to show the other.
 	SplitOrderWindow time.Duration
+	// IntakeWindowIdle is how long a WhatsApp order waits for its sender's next message before it is read.
+	IntakeWindowIdle time.Duration
+	// IntakeWindowMax caps how long one WhatsApp order keeps taking messages from its first.
+	IntakeWindowMax time.Duration
 	// AutoQuoteEnabled lets an order whose every line matched with a price reach Cotizado without the seller.
 	AutoQuoteEnabled bool
 }
@@ -1035,6 +1039,8 @@ func Load() (*Config, error) {
 			InlinePipelineTimeout: getDuration("RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS",
 				75*time.Second, &problems),
 			SplitOrderWindow: getDuration("RFQ_SPLIT_ORDER_WINDOW_MINUTES", 60*time.Minute, &problems),
+			IntakeWindowIdle: getDuration("RFQ_INTAKE_WINDOW_IDLE_SECONDS", 90*time.Second, &problems),
+			IntakeWindowMax:  getDuration("RFQ_INTAKE_WINDOW_MAX_SECONDS", 300*time.Second, &problems),
 			AutoQuoteEnabled: getBool("RFQ_AUTO_QUOTE_ENABLED", false, &problems),
 		},
 		QuoteCorrection: QuoteCorrectionConfig{
@@ -1303,6 +1309,12 @@ func Load() (*Config, error) {
 	}
 	if cfg.RFQ.SplitOrderWindow <= 0 {
 		problems = append(problems, "RFQ_SPLIT_ORDER_WINDOW_MINUTES must be greater than zero")
+	}
+	if cfg.RFQ.IntakeWindowIdle <= 0 {
+		problems = append(problems, "RFQ_INTAKE_WINDOW_IDLE_SECONDS must be greater than zero")
+	}
+	if cfg.RFQ.IntakeWindowMax < cfg.RFQ.IntakeWindowIdle {
+		problems = append(problems, "RFQ_INTAKE_WINDOW_MAX_SECONDS must be at least RFQ_INTAKE_WINDOW_IDLE_SECONDS")
 	}
 	if cfg.RFQ.InlinePipelineTimeout <= 0 {
 		problems = append(problems, "RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS must be greater than zero")

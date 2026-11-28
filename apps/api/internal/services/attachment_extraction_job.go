@@ -56,6 +56,7 @@ type AttachmentExtractionJob struct {
 	folder      attachmentFolder
 	cfg         config.AttachmentConfig
 	hold        attachmentHold
+	intake      intakeCloser
 	now         func() time.Time
 	log         *slog.Logger
 }
@@ -70,6 +71,18 @@ type attachmentHold interface {
 // expiring puts it back in the queue for a later run.
 func (j *AttachmentExtractionJob) WithHold(hold attachmentHold) *AttachmentExtractionJob {
 	j.hold = hold
+	return j
+}
+
+// intakeCloser answers the sender of an order a WhatsApp intake window gathered, once it is read.
+type intakeCloser interface {
+	IntakeWindow(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.IntakeWindow, error)
+	CloseIntake(ctx context.Context, window domain.IntakeWindow, outcome domain.AttachmentFoldOutcome) error
+}
+
+// WithIntake has the sweep send a gathered order's fixed replies once it reads the order.
+func (j *AttachmentExtractionJob) WithIntake(intake intakeCloser) *AttachmentExtractionJob {
+	j.intake = intake
 	return j
 }
 
@@ -194,6 +207,14 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 	}
 
 	blocks, extracted := orderMaterial(read, earlier)
+	// Read before the fold, which removes the window of an order that turns out not to be one.
+	var window *domain.IntakeWindow
+	if j.intake != nil {
+		var windowErr error
+		if window, windowErr = j.intake.IntakeWindow(ctx, tenant, order[0].RFQID); windowErr != nil {
+			j.log.WarnContext(ctx, "intake window unavailable", slog.Any("error", windowErr))
+		}
+	}
 	outcome, foldErr := j.folder.FoldAttachmentsIntoQuote(ctx, tenant, order[0].RFQID, blocks,
 		extracted)
 	if foldErr != nil {
@@ -202,6 +223,12 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 	}
 	j.log.InfoContext(ctx, "order attachments read", slog.String("rfq_id", order[0].RFQID.String()),
 		slog.Int("attachments", len(order)), slog.String("outcome", string(outcome)))
+	if window != nil {
+		// The reply is a courtesy: failing to send it never puts the order back in the queue.
+		if err := j.intake.CloseIntake(ctx, *window, outcome); err != nil {
+			j.log.WarnContext(ctx, "intake replies not sent", slog.Any("error", err))
+		}
+	}
 
 	for _, item := range read {
 		var text *string
