@@ -46,6 +46,7 @@ type QuoteDeliveryService interface {
 	PreviewPublic(ctx context.Context, token string,
 		selections []domain.ClientAlternativeSelection) (*domain.PublicQuoteSelectionPreview, error)
 	ResolvePublic(ctx context.Context, token string) (*domain.PublicQuoteRepresentation, error)
+	MarkViewed(ctx context.Context, token string) error
 	RespondPublic(ctx context.Context, token string,
 		in domain.ClientActionInput) (*domain.PublicQuoteActionResult, error)
 }
@@ -314,6 +315,30 @@ func (h *QuoteHandler) Send(c *gin.Context) {
 		status = http.StatusOK
 	}
 	c.JSON(status, toQuoteSendResponse(*result))
+}
+
+// MarkViewed records that the customer saw the quote; the portal calls it once the quote rendered,
+// so a link preview that only fetches the page does not count.
+//
+// @Security BearerAuth
+// @Param hostname path string true "Registered supplier hostname"
+//
+//	@Summary	Record that the customer saw a delivered quote
+//	@Tags		public quote sends
+//	@Param		token	path	string	true	"Public delivery token"
+//	@Success	204
+//	@Failure	404	{object}	dto.ErrorResponse
+//	@Router		/v1/customer/sites/{hostname}/quote-sends/{token}/viewed [post]
+func (h *QuoteHandler) MarkViewed(c *gin.Context) {
+	if h.delivery == nil {
+		Respond(c, domain.ErrNotFound)
+		return
+	}
+	if err := h.delivery.MarkViewed(c.Request.Context(), c.Param("token")); err != nil {
+		Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // ResolvePublic reports whether a completed delivery token is active, expired or withdrawn.

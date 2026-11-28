@@ -3407,6 +3407,10 @@ definitions:
         - $ref: '#/definitions/dto.CustomerReplyResponse'
         description: CustomerReply is the latest unread reply on a SENT quote that
           changed nothing; null when none.
+      expires_at:
+        description: ExpiresAt is when the latest sent delivery expires; null until
+          one was sent.
+        type: string
       followup_flagged_at:
         description: FollowupFlaggedAt is when the quote was flagged for follow-up;
           null while it is not.
@@ -3429,6 +3433,10 @@ definitions:
         type: boolean
       item_count:
         type: integer
+      last_delivery_status:
+        description: 'LastDeliveryStatus is how the latest message carrying the quote
+          went: SENT, DELIVERED, VIEWED or FAILED.'
+        type: string
       needs_followup:
         type: boolean
       paid_at:
@@ -3457,6 +3465,10 @@ definitions:
       status:
         type: string
       total:
+        type: string
+      viewed_at:
+        description: ViewedAt is when the customer first saw a delivery of the quote;
+          null until they did.
         type: string
     type: object
   dto.RfqResponse:
@@ -6858,6 +6870,31 @@ paths:
       summary: Resolve a customer delivery to its request
       tags:
       - customer-orders
+  /v1/customer/sites/{hostname}/quote-sends/{token}/viewed:
+    post:
+      parameters:
+      - description: Registered supplier hostname
+        in: path
+        name: hostname
+        required: true
+        type: string
+      - description: Public delivery token
+        in: path
+        name: token
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Record that the customer saw a delivered quote
+      tags:
+      - public quote sends
   /v1/customer/sites/{hostname}/rfq-channels/{channelId}/requests:
     post:
       consumes:

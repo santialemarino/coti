@@ -630,6 +630,9 @@ func toListItemResponse(item domain.RfqListItem) dto.RfqListItemResponse {
 
 		AcceptanceUnconfirmed: item.AcceptanceUnconfirmed,
 		CustomerReply:         toCustomerReplyResponse(item.CustomerReply),
+		ViewedAt:              item.ViewedAt,
+		ExpiresAt:             item.ExpiresAt,
+		LastDeliveryStatus:    (*string)(item.LastDeliveryStatus),
 	}
 }
 

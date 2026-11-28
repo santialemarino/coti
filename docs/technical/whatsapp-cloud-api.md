@@ -179,6 +179,13 @@ a late failure never undoes a delivery). `sent` repeats what the send call alrea
 skipped. Meta may report out of order, so one delivery keeps only the furthest status per message,
 and the update never moves a send backwards.
 
+The first `read` also stamps `quote_send.viewed_at`. The portal stamps it too, and moves a sent or
+delivered send to `VIEWED`, once the quote has rendered for the signed-in customer
+(`POST /v1/customer/sites/{hostname}/quote-sends/{token}/viewed`); a link preview that only fetches
+the page does not count. The order list carries the first sight (`viewed_at`), when the latest sent
+delivery expires (`expires_at`) and how the latest message carrying the quote went
+(`last_delivery_status`, the portal publication left out), which is what the seller's queue reads.
+
 A status resolves its channel by `metadata.phone_number_id` and is applied in that channel's tenant
 transaction. Statuses for a channel whose account or branch is inactive are dropped rather than
 retried: they describe messages already sent, and nothing waits on them. A `wamid` that is not a

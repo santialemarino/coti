@@ -968,6 +968,8 @@ CREATE TABLE quote_send (
   sent_at         TIMESTAMPTZ,
   expires_at      TIMESTAMPTZ,
   tracking_status send_tracking_status NOT NULL DEFAULT 'PENDING',
+  -- When the customer first saw it: WhatsApp reported it read, or the portal rendered it.
+  viewed_at       TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_quote_send_public_token UNIQUE (public_token),
   CONSTRAINT ck_quote_send_validity_days CHECK (validity_days BETWEEN 1 AND 365),

@@ -39,6 +39,7 @@ type quoteDeliveryRepository interface {
 		outcomes []domain.QuoteSendOutcome) error
 	GetAccountIDByPublicToken(ctx context.Context, q repository.Querier,
 		token string) (uuid.UUID, error)
+	MarkViewed(ctx context.Context, q repository.Querier, accountID uuid.UUID, token string) error
 	GetPublicByToken(ctx context.Context, q repository.Querier, accountID uuid.UUID,
 		token string) (*domain.QuoteSend, error)
 }
@@ -981,6 +982,21 @@ func (s *QuoteDeliveryService) whatsAppCredentials(ctx context.Context, tenant d
 }
 
 // ResolvePublic returns expiry alone for expired tokens and the immutable bundle for active ones.
+// MarkViewed records that the customer saw the delivery behind token, once its page rendered.
+func (s *QuoteDeliveryService) MarkViewed(ctx context.Context, token string) error {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return domain.ErrNotFound
+	}
+	accountID, err := s.sends.GetAccountIDByPublicToken(ctx, s.db.CrossAccount(), token)
+	if err != nil {
+		return err
+	}
+	return s.db.InTenantTx(ctx, domain.Tenant{AccountID: accountID}, func(q repository.Querier) error {
+		return s.sends.MarkViewed(ctx, q, accountID, token)
+	})
+}
+
 func (s *QuoteDeliveryService) ResolvePublic(ctx context.Context,
 	token string) (*domain.PublicQuoteRepresentation, error) {
 	token = strings.TrimSpace(token)

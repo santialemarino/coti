@@ -175,4 +175,87 @@ func TestQuoteSendRepository_ApplyProviderStatuses_MovesOnlyForwardOnItsChannel(
 			t.Errorf("%s = %s, want %s", reference, got, status)
 		}
 	}
+	for reference, seen := range map[string]bool{"wamid.delivered": true, "wamid.sent": false,
+		"wamid.elsewhere": false} {
+		var viewed bool
+		if err := db.CrossAccount().QueryRow(ctx,
+			`SELECT viewed_at IS NOT NULL FROM quote_send WHERE id = $1`, ids[reference]).Scan(&viewed); err != nil {
+			t.Fatalf("read %s: %v", reference, err)
+		}
+		if viewed != seen {
+			t.Errorf("%s viewed_at set = %t, want %t", reference, viewed, seen)
+		}
+	}
+}
+
+// A portal view marks its own delivery seen once and lists it on the order, beside when the sent
+// quote expires and how the latest message went; a failed delivery is not revived by a view.
+func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	accountID := seedAccount(t, db, "Quote send viewed")
+	branchID := branchOf(t, db, accountID)
+	productID := seedProduct(t, db, accountID, "Cal hidratada")
+	priceCleanup(t, db, productID)
+	quoteID, versionID, _ := seedQuoteChain(t, db, accountID, branchID, productID)
+	t.Cleanup(func() {
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM quote_send WHERE version_id = $1`, versionID)
+	})
+	channelID := channelForQuote(t, db, quoteID)
+	var rfqID uuid.UUID
+	if err := db.CrossAccount().QueryRow(ctx, `SELECT rfq_id FROM quote WHERE id = $1`,
+		quoteID).Scan(&rfqID); err != nil {
+		t.Fatalf("read rfq: %v", err)
+	}
+	expires := time.Now().Add(26 * time.Hour).UTC().Truncate(time.Second)
+	for _, seed := range []struct{ token, status string }{
+		{"tok-failed", "FAILED"}, {"tok-delivered", "DELIVERED"},
+	} {
+		if _, err := db.CrossAccount().Exec(ctx,
+			`INSERT INTO quote_send (account_id, version_id, channel_id, destination, public_token,
+			   format, sent_at, expires_at, tracking_status, created_at)
+			 VALUES ($1, $2, $3, '+5491155550101', $4, 'WEBAPP_LINK', now(), $5,
+			   $6::send_tracking_status, now() + CASE WHEN $6 = 'DELIVERED' THEN interval '1 second' ELSE interval '0' END)`,
+			accountID, versionID, channelID, seed.token, expires, seed.status); err != nil {
+			t.Fatalf("seed %s: %v", seed.token, err)
+		}
+	}
+
+	repo := NewQuoteSendRepository()
+	tenant := domain.Tenant{AccountID: accountID, BranchID: branchID, Role: domain.UserRoleAdmin}
+	read := func() *domain.RfqListItem {
+		t.Helper()
+		var item *domain.RfqListItem
+		if err := db.InTenantTx(ctx, tenant, func(q Querier) error {
+			var err error
+			item, err = NewRFQRepository().GetByRFQID(ctx, q, tenant, rfqID, domain.ARCAEnvironmentHomologation)
+			return err
+		}); err != nil {
+			t.Fatalf("GetByRFQID() = %v", err)
+		}
+		return item
+	}
+	if item := read(); item.ViewedAt != nil || item.LastDeliveryStatus == nil ||
+		*item.LastDeliveryStatus != domain.SendTrackingStatusDelivered ||
+		item.ExpiresAt == nil || !item.ExpiresAt.Equal(expires) {
+		t.Fatalf("before = viewed %v, last %v, expires %v; want unseen, DELIVERED, %v",
+			item.ViewedAt, item.LastDeliveryStatus, item.ExpiresAt, expires)
+	}
+	for _, token := range []string{"tok-delivered", "tok-failed", "tok-delivered"} {
+		if err := db.InTenantTx(ctx, tenant, func(q Querier) error {
+			return repo.MarkViewed(ctx, q, accountID, token)
+		}); err != nil {
+			t.Fatalf("MarkViewed(%s) = %v", token, err)
+		}
+	}
+	item := read()
+	if item.ViewedAt == nil || item.LastDeliveryStatus == nil ||
+		*item.LastDeliveryStatus != domain.SendTrackingStatusViewed {
+		t.Errorf("after = viewed %v, last %v; want seen and VIEWED", item.ViewedAt, item.LastDeliveryStatus)
+	}
+	var failed string
+	if err := db.CrossAccount().QueryRow(ctx, `SELECT tracking_status::text FROM quote_send
+		WHERE public_token = 'tok-failed'`).Scan(&failed); err != nil || failed != "FAILED" {
+		t.Errorf("failed delivery = %q (%v), want it left FAILED", failed, err)
+	}
 }

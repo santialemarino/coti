@@ -3792,6 +3792,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/customer/sites/{hostname}/quote-sends/{token}/viewed": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "public quote sends"
+                ],
+                "summary": "Record that the customer saw a delivered quote",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registered supplier hostname",
+                        "name": "hostname",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Public delivery token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/customer/sites/{hostname}/rfq-channels/{channelId}/requests": {
             "post": {
                 "security": [
@@ -16865,6 +16905,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "expires_at": {
+                    "description": "ExpiresAt is when the latest sent delivery expires; null until one was sent.",
+                    "type": "string"
+                },
                 "followup_flagged_at": {
                     "description": "FollowupFlaggedAt is when the quote was flagged for follow-up; null while it is not.",
                     "type": "string"
@@ -16889,6 +16933,10 @@ const docTemplate = `{
                 },
                 "item_count": {
                     "type": "integer"
+                },
+                "last_delivery_status": {
+                    "description": "LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.",
+                    "type": "string"
                 },
                 "needs_followup": {
                     "type": "boolean"
@@ -16924,6 +16972,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total": {
+                    "type": "string"
+                },
+                "viewed_at": {
+                    "description": "ViewedAt is when the customer first saw a delivery of the quote; null until they did.",
                     "type": "string"
                 }
             }

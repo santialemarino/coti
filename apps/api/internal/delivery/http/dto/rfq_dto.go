@@ -89,6 +89,12 @@ type RfqListItemResponse struct {
 	AcceptanceUnconfirmed bool `json:"acceptance_unconfirmed"`
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; null when none.
 	CustomerReply *CustomerReplyResponse `json:"customer_reply"`
+	// ViewedAt is when the customer first saw a delivery of the quote; null until they did.
+	ViewedAt *time.Time `json:"viewed_at"`
+	// ExpiresAt is when the latest sent delivery expires; null until one was sent.
+	ExpiresAt *time.Time `json:"expires_at"`
+	// LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.
+	LastDeliveryStatus *string `json:"last_delivery_status"`
 }
 
 // CustomerReplyResponse is a reply that left a SENT quote as it was, waiting for the seller.

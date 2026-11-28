@@ -19,6 +19,7 @@ type captureQuoteDelivery struct {
 	input    domain.QuoteDeliveryInput
 	mode     domain.QuoteDeliveryMode
 	clientID *uuid.UUID
+	viewed   []string
 }
 
 func (s *captureQuoteDelivery) Send(_ context.Context, _ domain.Tenant, quoteID uuid.UUID,
@@ -37,6 +38,11 @@ func (s *captureQuoteDelivery) Preset(_ context.Context, _ domain.Tenant, _ uuid
 
 func (*captureQuoteDelivery) ResolvePublic(context.Context, string) (*domain.PublicQuoteRepresentation, error) {
 	return nil, nil
+}
+
+func (c *captureQuoteDelivery) MarkViewed(_ context.Context, token string) error {
+	c.viewed = append(c.viewed, token)
+	return nil
 }
 
 func (*captureQuoteDelivery) PreviewPublic(context.Context, string,
@@ -71,5 +77,21 @@ func TestQuoteHandler_SendAcceptsEmailWithoutPhone(t *testing.T) {
 	if service.input.Phone != "" || service.input.Email == nil ||
 		*service.input.Email != "client@example.com" || service.input.IdempotencyKey != key {
 		t.Errorf("input = %+v, want only email and the idempotency key", service.input)
+	}
+}
+
+func TestQuoteHandler_MarkViewedAnswersNoContent(t *testing.T) {
+	service := &captureQuoteDelivery{}
+	handler := NewQuoteHandler(nil, service, nil, decimal.Zero)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Params = gin.Params{{Key: "token", Value: "tok-1"}}
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/customer/quote-sends/tok-1/viewed", nil)
+
+	handler.MarkViewed(c)
+	c.Writer.WriteHeaderNow()
+
+	if recorder.Code != http.StatusNoContent || len(service.viewed) != 1 || service.viewed[0] != "tok-1" {
+		t.Errorf("status %d, viewed %v; want 204 and the token recorded", recorder.Code, service.viewed)
 	}
 }
