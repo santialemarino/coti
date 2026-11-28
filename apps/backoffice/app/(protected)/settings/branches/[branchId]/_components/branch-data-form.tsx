@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
@@ -17,7 +16,7 @@ import {
   PendingButton,
 } from '@repo/ui/components';
 import { BranchCoreFields } from '@/app/(protected)/settings/branches/_components/branch-core-fields';
-import { updateBranch } from '@/app/(protected)/settings/branches/actions';
+import { updateBranchData } from '@/app/(protected)/settings/branches/actions';
 import { branchSchema, type BranchValues } from '@/app/(protected)/settings/branches/form-schema';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
@@ -32,7 +31,6 @@ export function BranchDataForm({ branch }: BranchDataFormProps) {
   const t = useTranslations('branches');
   const tErrors = useTranslations('common.form.errors');
   const message = useApiErrorMessage('branches');
-  const router = useRouter();
   const schema = useMemo(() => branchSchema({ field: t, shared: tErrors }), [t, tErrors]);
   const [saving, startSave] = useTransition();
 
@@ -51,14 +49,17 @@ export function BranchDataForm({ branch }: BranchDataFormProps) {
     form.clearErrors('root');
     startSave(async () => {
       try {
-        const result = await updateBranch(branch.id, { ...values, email: branch.email ?? '' });
+        const result = await updateBranchData(branch.id, {
+          name: values.name,
+          address: values.address,
+          defaultExpiryDays: values.defaultExpiryDays,
+        });
         if (!result.ok) {
           form.setError('root', { message: message(result.error) });
           return;
         }
         toast.success(t('updated', { name: values.name }));
         form.reset(values);
-        router.refresh();
       } catch {
         form.setError('root', { message: message('UNREACHABLE') });
       }

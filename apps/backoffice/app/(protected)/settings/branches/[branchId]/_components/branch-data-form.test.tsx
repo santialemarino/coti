@@ -3,17 +3,16 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BranchDataForm } from '@/app/(protected)/settings/branches/[branchId]/_components/branch-data-form';
-import { updateBranch } from '@/app/(protected)/settings/branches/actions';
+import { updateBranchData } from '@/app/(protected)/settings/branches/actions';
 import messages from '@/translations/es.json';
 
-vi.mock('@/app/(protected)/settings/branches/actions', () => ({ updateBranch: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('@/app/(protected)/settings/branches/actions', () => ({ updateBranchData: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 
 describe('BranchDataForm', () => {
-  // The data card edits the branch in place and leaves its email to the email card.
+  // The data card edits the branch in place and never sends the email, so it cannot put a stale one back.
   it('saves the data and keeps the email as it is', async () => {
-    vi.mocked(updateBranch).mockResolvedValue({ ok: true });
+    vi.mocked(updateBranchData).mockResolvedValue({ ok: true });
     render(
       <NextIntlClientProvider locale="es" messages={messages}>
         <BranchDataForm
@@ -38,10 +37,9 @@ describe('BranchDataForm', () => {
     fireEvent.submit(form);
 
     await vi.waitFor(() =>
-      expect(updateBranch).toHaveBeenCalledWith('branch-1', {
+      expect(updateBranchData).toHaveBeenCalledWith('branch-1', {
         name: 'Morón Centro',
         address: '',
-        email: 'pedidos@corralon.com',
         defaultExpiryDays: '7',
       }),
     );

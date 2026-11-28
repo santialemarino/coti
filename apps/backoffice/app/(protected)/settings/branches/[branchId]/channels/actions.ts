@@ -62,7 +62,7 @@ export async function saveWhatsAppChannel(
   } catch (error) {
     return { error: errorCodeOf(error) };
   }
-  revalidatePath(ROUTES.branchChannels(branchId));
+  revalidatePath(ROUTES.branchDetail(branchId));
   revalidatePath(ROUTES.branchSettings);
   return { ok: true };
 }
@@ -101,7 +101,7 @@ export async function connectWhatsAppSignup(
   } catch (error) {
     return { error: errorCodeOf(error) };
   }
-  revalidatePath(ROUTES.branchChannels(branchId));
+  revalidatePath(ROUTES.branchDetail(branchId));
   revalidatePath(ROUTES.branchSettings);
   return { ok: true };
 }

@@ -50,7 +50,7 @@ export default async function AccountSettingsPage() {
                 </p>
               </div>
               <Button asChild variant="outline" size="sm">
-                <Link href={ROUTES.branchChannels(branch.id)}>{t('mailboxes.configure')}</Link>
+                <Link href={ROUTES.branchDetail(branch.id)}>{t('mailboxes.configure')}</Link>
               </Button>
             </li>
           ))}
