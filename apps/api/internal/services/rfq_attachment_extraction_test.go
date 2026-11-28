@@ -45,7 +45,7 @@ func TestFoldAttachmentsIntoQuote_DoesNotRewriteAQuotePastReview(t *testing.T) {
 				CurrentStatus: status}
 
 			outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-				testRFQID, materialBlocks(), "20 bolsas de cemento")
+				testRFQID, materialBlocks(), "20 bolsas de cemento", 0)
 			if err != nil {
 				t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 			}
@@ -73,7 +73,7 @@ func TestFoldAttachmentsIntoQuote_DoesNotWriteIntoAnArchivedDraft(t *testing.T) 
 		CurrentStatus: domain.QuoteStatusDraft, ArchivedAt: &archived}
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, materialBlocks(), "20 bolsas de cemento")
+		testRFQID, materialBlocks(), "20 bolsas de cemento", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}
@@ -92,7 +92,7 @@ func TestFoldAttachmentsIntoQuote_DraftsAQuoteForAnOrderThatHasNone(t *testing.T
 	h := foldHarness(domain.RFQStatusReceived)
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, materialBlocks(), "20 bolsas de cemento")
+		testRFQID, materialBlocks(), "20 bolsas de cemento", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}
@@ -117,44 +117,38 @@ func TestFoldAttachmentsIntoQuote_DraftsAQuoteForAnOrderThatHasNone(t *testing.T
 }
 
 /*
- * An order that already has an unreviewed draft gets a NEW VERSION of the same quote, never a
- * second quote: rfq → quote is one to one and the database enforces it. The earlier version is
- * left where it is, because a seller may have been editing it.
+ * An order that already has an unreviewed draft gets the new material's lines added to that draft,
+ * never a second quote nor a second draft version: rfq → quote is one to one and a quote keeps a
+ * single draft. Only the material after the earlier readings is extracted, since the draft's lines
+ * came from those already.
  */
-func TestFoldAttachmentsIntoQuote_AddsAVersionRatherThanASecondQuote(t *testing.T) {
+func TestFoldAttachmentsIntoQuote_AddsTheNewLinesToTheExistingDraft(t *testing.T) {
 	t.Parallel()
 	h := foldHarness(domain.RFQStatusGenerated)
 	h.quotes.quoteByID = &domain.Quote{ID: testQuoteID, RFQID: testRFQID,
 		CurrentStatus: domain.QuoteStatusDraft}
 	h.quotes.currentVersionData = &domain.QuoteVersion{ID: testVersionID, QuoteID: testQuoteID,
 		VersionNumber: 1, Currency: domain.DefaultCurrency}
+	blocks := []domain.Content{domain.TextContent("10 bolsas de cal"),
+		domain.TextContent("20 bolsas de cemento")}
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, materialBlocks(), "20 bolsas de cemento")
+		testRFQID, blocks, "10 bolsas de cal\n\n20 bolsas de cemento", 1)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}
 	if outcome != domain.AttachmentFoldedIntoDraft {
 		t.Errorf("outcome = %q, want the material folded into the draft", outcome)
 	}
-	if len(h.quotes.created) != 0 {
-		t.Fatalf("created %d quotes, want none — the order already has one",
-			len(h.quotes.created))
+	if len(h.quotes.created) != 0 || len(h.quotes.versions) != 0 {
+		t.Fatalf("created %d quotes and %d versions, want none — the draft takes the lines",
+			len(h.quotes.created), len(h.quotes.versions))
 	}
-	if len(h.quotes.versions) != 1 {
-		t.Fatalf("created %d versions, want one", len(h.quotes.versions))
+	if len(h.quotes.itemBatches) != 1 || len(h.quotes.itemBatches[0]) != 1 {
+		t.Fatalf("item batches = %v, want the new line added once", h.quotes.itemBatches)
 	}
-	version := h.quotes.versions[0]
-	if version.VersionNumber != 2 {
-		t.Errorf("version number = %d, want the one after the current version",
-			version.VersionNumber)
-	}
-	if version.IsImmutable {
-		t.Error("new version is immutable, want a draft the seller can still edit")
-	}
-	if version.QuoteID != testQuoteID {
-		t.Errorf("version quote = %s, want the order's existing quote %s", version.QuoteID,
-			testQuoteID)
+	if got := h.extractor.blocks; len(got) != 1 || got[0].Text != "20 bolsas de cemento" {
+		t.Errorf("extracted from %#v, want only the new material", got)
 	}
 }
 
@@ -167,7 +161,7 @@ func TestFoldAttachmentsIntoQuote_FailsAnOrderItCouldReadNothingFor(t *testing.T
 	h := foldHarness(domain.RFQStatusReceived)
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, nil, "")
+		testRFQID, nil, "", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}
@@ -191,7 +185,7 @@ func TestFoldAttachmentsIntoQuote_LeavesAnOrderThatAlreadyHasAQuoteAlone(t *test
 		CurrentStatus: domain.QuoteStatusDraft}
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, nil, "")
+		testRFQID, nil, "", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}
@@ -211,7 +205,7 @@ func TestFoldAttachmentsIntoQuote_RefusesAnOrderItCannotRead(t *testing.T) {
 	h.rfqs.rfqRowErr = domain.ErrNotFound
 
 	if _, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(), uuid.New(),
-		materialBlocks(), "cemento"); err == nil {
+		materialBlocks(), "cemento", 0); err == nil {
 		t.Fatal("FoldAttachmentsIntoQuote() = nil, want the order lookup refused")
 	}
 	if h.extractor.calls != 0 {
@@ -240,7 +234,7 @@ func TestFoldAttachmentsIntoQuote_FlagsAnAmbiguousLineRatherThanDroppingIt(t *te
 	}
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-		testRFQID, materialBlocks(), "20 bolsas de cemento")
+		testRFQID, materialBlocks(), "20 bolsas de cemento", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v, want no error", err)
 	}

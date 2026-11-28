@@ -37,7 +37,7 @@ type StoredAttachmentReader interface {
 // against the quote's own state, whether any of it may be written.
 type attachmentFolder interface {
 	FoldAttachmentsIntoQuote(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID,
-		blocks []domain.Content, extractedText string) (domain.AttachmentFoldOutcome, error)
+		blocks []domain.Content, extractedText string, earlier int) (domain.AttachmentFoldOutcome, error)
 }
 
 /*
@@ -206,7 +206,7 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 		read = append(read, readAttachment{attachment: attachment, block: block, text: text})
 	}
 
-	blocks, extracted := orderMaterial(read, earlier)
+	blocks, extracted, previous := orderMaterial(read, earlier)
 	// Read before the fold, which removes the window of an order that turns out not to be one.
 	var window *domain.IntakeWindow
 	if j.intake != nil {
@@ -216,7 +216,7 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 		}
 	}
 	outcome, foldErr := j.folder.FoldAttachmentsIntoQuote(ctx, tenant, order[0].RFQID, blocks,
-		extracted)
+		extracted, previous)
 	if foldErr != nil {
 		return changed, errors.Join(failures, fmt.Errorf("extract rfq %s: %w", order[0].RFQID,
 			foldErr))
@@ -246,10 +246,10 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 }
 
 /*
- * orderMaterial assembles what the model reads: the files just read, plus what the order's
- * already-processed files carried. Without the second half an order whose photo was read an hour
- * ago and whose recording arrives now would be extracted from the recording alone, and the new
- * draft version would lose every line the photo had produced.
+ * orderMaterial assembles what the model reads: what the order's already-processed files carried,
+ * then the files just read, and how many blocks the first part holds. An order with no draft yet is
+ * read whole; one that already has a draft is read for its new part only, so the count lets the
+ * fold tell the two apart.
  *
  * Only stored text is reused — a recording is never transcribed twice — so an earlier image or PDF
  * contributes nothing here. That is a known gap rather than an oversight: re-reading those means
@@ -260,9 +260,9 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
  * model call that can only reproduce the draft the order already has.
  */
 func orderMaterial(read []readAttachment,
-	earlier []domain.RFQAttachment) ([]domain.Content, string) {
+	earlier []domain.RFQAttachment) ([]domain.Content, string, int) {
 	if len(read) == 0 {
-		return nil, ""
+		return nil, "", 0
 	}
 	blocks := make([]domain.Content, 0, len(read)+len(earlier))
 	texts := make([]string, 0, len(read)+len(earlier))
@@ -280,13 +280,14 @@ func orderMaterial(read []readAttachment,
 		texts = append(texts, *previous.ExtractedText)
 	}
 
+	previous := len(blocks)
 	for _, item := range read {
 		blocks = append(blocks, item.block)
 		if item.text != "" {
 			texts = append(texts, item.text)
 		}
 	}
-	return blocks, strings.Join(texts, "\n\n")
+	return blocks, strings.Join(texts, "\n\n"), previous
 }
 
 // closeOut records how far one attachment got.

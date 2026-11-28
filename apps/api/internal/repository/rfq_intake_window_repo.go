@@ -42,6 +42,26 @@ func (r *RFQIntakeWindowRepository) FindOpen(ctx context.Context, q Querier, acc
 		 ORDER BY w.opened_at DESC LIMIT 1`, accountID, branchID, channelID, senderID, now))
 }
 
+// FindAppendable returns the sender's latest window on the channel, opened since since, when its
+// order nobody has quoted yet: still being read, or a draft not put away. It returns nil otherwise,
+// including when the latest order already moved on, so a message never reaches an older one.
+func (r *RFQIntakeWindowRepository) FindAppendable(ctx context.Context, q Querier, accountID,
+	branchID, channelID uuid.UUID, senderID string, since time.Time,
+) (*domain.IntakeWindow, error) {
+	return scanIntakeWindow(q.QueryRow(ctx, `WITH latest AS (
+		   SELECT * FROM rfq_intake_window
+		    WHERE account_id = $1 AND branch_id = $2 AND channel_id = $3 AND sender_id = $4
+		    ORDER BY opened_at DESC LIMIT 1)
+		 SELECT `+intakeWindowColumns+`
+		 FROM latest w
+		 JOIN rfq ON rfq.account_id = w.account_id AND rfq.id = w.rfq_id
+		 LEFT JOIN quote ON quote.account_id = w.account_id AND quote.rfq_id = w.rfq_id
+		 WHERE w.opened_at >= $5 AND rfq.archived_at IS NULL
+		   AND ((quote.id IS NULL AND rfq.status = 'RECEIVED')
+		     OR (quote.current_status = 'DRAFT' AND quote.archived_at IS NULL))`,
+		accountID, branchID, channelID, senderID, since))
+}
+
 // Open records the window a new order was opened with.
 func (r *RFQIntakeWindowRepository) Open(ctx context.Context, q Querier,
 	in domain.NewIntakeWindow,
@@ -59,6 +79,40 @@ func (r *RFQIntakeWindowRepository) Extend(ctx context.Context, q Querier, accou
 ) error {
 	return requireOneRow(q.Exec(ctx, `UPDATE rfq_intake_window SET closes_at = $3
 		 WHERE account_id = $1 AND rfq_id = $2`, accountID, rfqID, closesAt))
+}
+
+// Reopen opens a closed window again for a later message. When the order already has its draft it
+// is marked appended from the transaction's start, the moment the rows it adds are created at; an
+// earlier mark is kept, so a split takes everything since the first. An order not drafted yet is
+// still read whole, so it is not marked.
+func (r *RFQIntakeWindowRepository) Reopen(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID, openedAt, closesAt time.Time,
+) error {
+	return requireOneRow(q.Exec(ctx, `UPDATE rfq_intake_window w
+		 SET opened_at = $3, closes_at = $4,
+		     appended_at = CASE WHEN EXISTS (SELECT 1 FROM quote
+		                                      WHERE quote.account_id = $1 AND quote.rfq_id = $2)
+		                        THEN COALESCE(w.appended_at, now()) ELSE w.appended_at END
+		 WHERE w.account_id = $1 AND w.rfq_id = $2`, accountID, rfqID, openedAt, closesAt))
+}
+
+// AddAppendedItems records draft lines a later message added to an appended order.
+func (r *RFQIntakeWindowRepository) AddAppendedItems(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID, itemIDs []uuid.UUID,
+) error {
+	_, err := q.Exec(ctx, `UPDATE rfq_intake_window
+		 SET appended_item_ids = appended_item_ids || $3::uuid[]
+		 WHERE account_id = $1 AND rfq_id = $2 AND appended_at IS NOT NULL`, accountID, rfqID, itemIDs)
+	return err
+}
+
+// ClearAppended forgets that an order was appended to, once what arrived later was split out.
+func (r *RFQIntakeWindowRepository) ClearAppended(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID,
+) error {
+	return requireOneRow(q.Exec(ctx, `UPDATE rfq_intake_window
+		 SET appended_at = NULL, appended_item_ids = '{}'
+		 WHERE account_id = $1 AND rfq_id = $2`, accountID, rfqID))
 }
 
 func requireOneRow(tag pgconn.CommandTag, err error) error {

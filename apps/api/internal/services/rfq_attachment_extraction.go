@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 
 	"github.com/santialemarino/coti/apps/api/internal/domain"
 	"github.com/santialemarino/coti/apps/api/internal/repository"
@@ -24,7 +23,7 @@ import (
  */
 func (s *RFQService) FoldAttachmentsIntoQuote(
 	ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID, blocks []domain.Content,
-	extractedText string,
+	extractedText string, earlier int,
 ) (domain.AttachmentFoldOutcome, error) {
 	if s.extractor == nil || s.generations == nil {
 		return "", fmt.Errorf("%w: the RFQ file pipeline is not fully wired", domain.ErrInvalidInput)
@@ -48,10 +47,15 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 		return domain.AttachmentHeldForSeller, nil
 	}
 
+	// A draft gains only what is new: its lines came from the earlier material already.
+	material := blocks
+	if quote != nil && earlier > 0 && earlier < len(blocks) {
+		material = blocks[earlier:]
+	}
 	pipelineCtx, cancel := context.WithTimeout(ctx, s.cfg.PipelineTimeout)
 	defer cancel()
 	extraction, items, alternatives, err := s.readMaterialsFromContent(pipelineCtx, tenant,
-		contentExtractor, blocks, extractedText)
+		contentExtractor, material, extractedText)
 	if err != nil {
 		return "", err
 	}
@@ -78,7 +82,7 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 		}
 		return domain.AttachmentFoldedIntoDraft, nil
 	}
-	if err := s.persistDraftVersion(ctx, tenant, quote, extraction, items, alternatives); err != nil {
+	if err := s.addDraftLines(ctx, tenant, quote, items, alternatives); err != nil {
 		return "", err
 	}
 	return domain.AttachmentFoldedIntoDraft, nil
@@ -126,63 +130,43 @@ func (s *RFQService) rfqWithQuote(
 }
 
 /*
- * persistDraftVersion adds a draft version to a quote that already has one, which is what "feeds
- * the draft" means once an order has been through the pipeline before. The earlier version is
- * left where it is: a seller may have been editing it, and a new version keeps that work legible
- * instead of overwriting it.
- *
- * It never creates a second quote — the order already has one, and rfq → quote is one to one.
+ * addDraftLines adds the lines newly read material carried to the quote's draft, which is what
+ * "feeds the draft" means once an order has been through the pipeline before. The lines already
+ * there stay as they are: a seller may have been editing them, and a quote keeps a single draft
+ * version. Lines added to an order a later WhatsApp message reopened are recorded on its window,
+ * so the seller can split them back out.
  */
-func (s *RFQService) persistDraftVersion(
+func (s *RFQService) addDraftLines(
 	ctx context.Context, tenant domain.Tenant, quote *domain.Quote,
-	extraction *domain.RFQExtraction, items []domain.NewQuoteItem,
-	alternatives []domain.NewQuoteItemAlternative,
+	items []domain.NewQuoteItem, alternatives []domain.NewQuoteItemAlternative,
 ) error {
 	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		current, currentErr := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID,
-			tenant.BranchID, quote.ID)
-		if currentErr != nil {
-			return currentErr
+		version, err := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
+		if err != nil {
+			return err
 		}
-
-		version, createVersionErr := s.quotes.CreateVersion(ctx, q, tenant.AccountID,
-			domain.NewQuoteVersion{
-				QuoteID:       quote.ID,
-				VersionNumber: current.VersionNumber + 1,
-				Currency:      current.Currency,
-				Total:         decimal.Zero,
-				IsImmutable:   false,
-			})
-		if createVersionErr != nil {
-			return createVersionErr
+		if version.IsImmutable {
+			return domain.ErrImmutable
 		}
-
-		createdItems, createItemsErr := s.quotes.CreateItems(ctx, q, tenant.AccountID,
-			version.ID, items)
-		if createItemsErr != nil {
-			return createItemsErr
+		created, err := s.quotes.CreateItems(ctx, q, tenant.AccountID, version.ID, items)
+		if err != nil {
+			return err
 		}
-		allAlternatives, alternativesErr := s.withConfiguredAlternatives(ctx, q, tenant.AccountID,
-			createdItems, alternatives)
-		if alternativesErr != nil {
-			return alternativesErr
+		allAlternatives, err := s.withConfiguredAlternatives(ctx, q, tenant.AccountID, created,
+			alternatives)
+		if err != nil {
+			return err
 		}
-		if _, candidatesErr := s.persistAlternatives(ctx, q, tenant.AccountID, createdItems,
-			allAlternatives); candidatesErr != nil {
-			return candidatesErr
+		if _, err := s.persistAlternatives(ctx, q, tenant.AccountID, created, allAlternatives); err != nil {
+			return err
 		}
-		generationItems, generationItemsErr := newQuoteAIGenerationItems(extraction.Lines, items)
-		if generationItemsErr != nil {
-			return generationItemsErr
+		if err := s.recalculateVersionTotal(ctx, q, tenant, version.ID); err != nil {
+			return err
 		}
-		if _, generationErr := s.generations.Create(ctx, q, tenant.AccountID,
-			newQuoteAIGeneration(quote.ID, version.ID, extraction),
-			generationItems); generationErr != nil {
-			return generationErr
+		if s.intake == nil {
+			return nil
 		}
-
-		_, updateErr := s.quotes.UpdateCurrentVersion(ctx, q, tenant.AccountID, quote.ID,
-			version.ID)
-		return updateErr
+		return s.intake.windows.AddAppendedItems(ctx, q, tenant.AccountID, quote.RFQID,
+			quoteItemIDs(created))
 	})
 }

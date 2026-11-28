@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,9 +21,31 @@ func (f *fakeRFQIntakeWindows) Get(context.Context, repository.Querier, uuid.UUI
 	return f.window, nil
 }
 
+func (f *fakeRFQIntakeWindows) ClearAppended(context.Context, repository.Querier, uuid.UUID,
+	uuid.UUID,
+) error {
+	f.window.AppendedAt, f.window.AppendedItemIDs = nil, nil
+	return nil
+}
+
+func (f *fakeRFQIntakeWindows) AddAppendedItems(_ context.Context, _ repository.Querier, _,
+	_ uuid.UUID, itemIDs []uuid.UUID,
+) error {
+	f.window.AppendedItemIDs = append(f.window.AppendedItemIDs, itemIDs...)
+	return nil
+}
+
 type fakeRFQIntakeAttachments struct {
 	files   bool
 	deleted bool
+	moved   []uuid.UUID
+}
+
+func (f *fakeRFQIntakeAttachments) MoveSince(_ context.Context, _ repository.Querier, _, _,
+	toRFQID uuid.UUID, _ time.Time,
+) error {
+	f.moved = append(f.moved, toRFQID)
+	return nil
 }
 
 func (f *fakeRFQIntakeAttachments) DeleteTextOnly(context.Context, repository.Querier, uuid.UUID,
@@ -31,6 +55,17 @@ func (f *fakeRFQIntakeAttachments) DeleteTextOnly(context.Context, repository.Qu
 	return f.deleted, nil
 }
 
+type fakeRFQIntakeMessages struct {
+	moved []uuid.UUID
+}
+
+func (f *fakeRFQIntakeMessages) MoveSince(_ context.Context, _ repository.Querier, _, _, _,
+	toRFQID uuid.UUID, _ time.Time,
+) ([]string, error) {
+	f.moved = append(f.moved, toRFQID)
+	return []string{"y 5 bolsas de cal"}, nil
+}
+
 func intakeFoldHarness(window *domain.IntakeWindow, files bool) (*rfqHarness, *fakeNonOrderMessages,
 	*fakeUnworkedRFQs, *fakeRFQIntakeAttachments,
 ) {
@@ -38,7 +73,8 @@ func intakeFoldHarness(window *domain.IntakeWindow, files bool) (*rfqHarness, *f
 	h.rfqs.rfqRow = &domain.RFQ{ID: testRFQID, AccountID: testAccountID, BranchID: testBranchID,
 		ChannelID: testChannelID, Status: domain.RFQStatusReceived}
 	attachments := &fakeRFQIntakeAttachments{files: files}
-	h.service.WithIntakeWindows(&fakeRFQIntakeWindows{window: window}, attachments)
+	h.service.WithIntakeWindows(&fakeRFQIntakeWindows{window: window}, attachments,
+		&fakeRFQIntakeMessages{}, nil)
 	return h, messages, rfqs, attachments
 }
 
@@ -48,7 +84,7 @@ func TestFoldAttachmentsIntoQuote_FilesAGreetingOnlyWindowAsANonOrder(t *testing
 	h, messages, rfqs, attachments := intakeFoldHarness(&domain.IntakeWindow{RFQID: testRFQID}, false)
 
 	outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(), testRFQID,
-		[]domain.Content{domain.TextContent("Hola, buenas tardes")}, "Hola, buenas tardes")
+		[]domain.Content{domain.TextContent("Hola, buenas tardes")}, "Hola, buenas tardes", 0)
 	if err != nil {
 		t.Fatalf("FoldAttachmentsIntoQuote() = %v", err)
 	}
@@ -84,7 +120,7 @@ func TestFoldAttachmentsIntoQuote_FailsAnOrderAWindowCannotFile(t *testing.T) {
 			t.Parallel()
 			h, messages, rfqs, _ := harness()
 			outcome, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(),
-				testRFQID, []domain.Content{domain.TextContent("Hola")}, "Hola")
+				testRFQID, []domain.Content{domain.TextContent("Hola")}, "Hola", 0)
 			if err != nil {
 				t.Fatalf("FoldAttachmentsIntoQuote() = %v", err)
 			}
@@ -95,5 +131,97 @@ func TestFoldAttachmentsIntoQuote_FailsAnOrderAWindowCannotFile(t *testing.T) {
 				t.Errorf("detached %v, deleted %v; want the order kept", messages.detached, rfqs.deleted)
 			}
 		})
+	}
+}
+
+type fakeLineRemovingQuotes struct {
+	*fakeQuoteDrafts
+	removed []uuid.UUID
+}
+
+func (f *fakeLineRemovingQuotes) DeleteAlternativesByItemIDs(context.Context, repository.Querier,
+	uuid.UUID, uuid.UUID, []uuid.UUID,
+) error {
+	return nil
+}
+
+func (f *fakeLineRemovingQuotes) DeleteItems(_ context.Context, _ repository.Querier, _, _ uuid.UUID,
+	itemIDs []uuid.UUID,
+) error {
+	f.removed = append(f.removed, itemIDs...)
+	return nil
+}
+
+type splitFixture struct {
+	h           *rfqHarness
+	quotes      *fakeLineRemovingQuotes
+	windows     *fakeRFQIntakeWindows
+	attachments *fakeRFQIntakeAttachments
+	messages    *fakeRFQIntakeMessages
+	added       uuid.UUID
+}
+
+func newSplitFixture(status domain.QuoteStatus) *splitFixture {
+	h := foldHarness(domain.RFQStatusGenerated)
+	clientID := uuid.New()
+	h.rfqs.rfqRow.ClientID = &clientID
+	f := &splitFixture{h: h, added: uuid.New(),
+		attachments: &fakeRFQIntakeAttachments{}, messages: &fakeRFQIntakeMessages{}}
+	appendedAt := time.Now()
+	f.windows = &fakeRFQIntakeWindows{window: &domain.IntakeWindow{RFQID: testRFQID,
+		AppendedAt: &appendedAt, AppendedItemIDs: []uuid.UUID{f.added, uuid.New()}}}
+	f.quotes = &fakeLineRemovingQuotes{fakeQuoteDrafts: h.quotes}
+	h.quotes.quoteByID = &domain.Quote{ID: testQuoteID, RFQID: testRFQID, CurrentStatus: status}
+	h.quotes.currentVersionData = &domain.QuoteVersion{ID: testVersionID, QuoteID: testQuoteID}
+	h.quotes.itemsByVersionID = []domain.QuoteItem{{ID: uuid.New()}, {ID: f.added}}
+	h.service.quotes = f.quotes
+	h.service.WithIntakeWindows(f.windows, f.attachments, f.messages, nil)
+	return f
+}
+
+// Splitting takes back exactly the lines a late message added, skips one the seller already removed,
+// and gives the later messages and files an order of their own.
+func TestRFQService_SplitAppended_MovesTheLateMessagesToANewOrder(t *testing.T) {
+	t.Parallel()
+	f := newSplitFixture(domain.QuoteStatusDraft)
+
+	split, err := f.h.service.SplitAppended(context.Background(), rfqTenant(), testRFQID)
+	if err != nil {
+		t.Fatalf("SplitAppended() = %v", err)
+	}
+	if len(f.quotes.removed) != 1 || f.quotes.removed[0] != f.added {
+		t.Errorf("removed lines = %v, want only the added one still on the draft", f.quotes.removed)
+	}
+	created := f.h.rfqs.created
+	if len(created) != 1 || *created[0].ID != split.ID || created[0].ClientID == nil ||
+		*created[0].ClientID != *f.h.rfqs.rfqRow.ClientID ||
+		created[0].Status != domain.RFQStatusReceived {
+		t.Fatalf("created = %#v, want one RECEIVED order for the same client", created)
+	}
+	if len(f.messages.moved) != 1 || f.messages.moved[0] != split.ID ||
+		len(f.attachments.moved) != 1 || f.attachments.moved[0] != split.ID {
+		t.Errorf("moved messages %v and files %v, want both on %v", f.messages.moved,
+			f.attachments.moved, split.ID)
+	}
+	if f.windows.window.AppendedAt != nil {
+		t.Errorf("appended at = %v, want it cleared", f.windows.window.AppendedAt)
+	}
+}
+
+func TestRFQService_SplitAppended_RefusesAQuotedOrNeverAppendedOrder(t *testing.T) {
+	t.Parallel()
+	quoted := newSplitFixture(domain.QuoteStatusQuoted)
+	never := newSplitFixture(domain.QuoteStatusDraft)
+	never.windows.window.AppendedAt = nil
+
+	for name, f := range map[string]*splitFixture{"quoted": quoted, "never appended": never} {
+		if _, err := f.h.service.SplitAppended(context.Background(), rfqTenant(),
+			testRFQID); !errors.Is(err, domain.ErrConflict) {
+			t.Errorf("%s: SplitAppended() = %v, want a conflict", name, err)
+		}
+		if len(f.h.rfqs.created) != 0 || len(f.quotes.removed) != 0 {
+			t.Errorf("%s: created %d orders, removed %v; want nothing", name, len(f.h.rfqs.created),
+				f.quotes.removed)
+		}
 	}
 }

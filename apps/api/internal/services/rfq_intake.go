@@ -3,6 +3,9 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,25 +15,162 @@ import (
 
 type rfqIntakeWindows interface {
 	Get(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
+	ClearAppended(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) error
+	AddAppendedItems(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID,
+		itemIDs []uuid.UUID) error
 }
 
 type rfqIntakeAttachments interface {
 	DeleteTextOnly(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (bool, error)
+	MoveSince(ctx context.Context, q repository.Querier, accountID, fromRFQID, toRFQID uuid.UUID,
+		since time.Time) error
+}
+
+// draftLineRemover removes lines from a draft version, alternatives first.
+type draftLineRemover interface {
+	DeleteAlternativesByItemIDs(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID,
+		itemIDs []uuid.UUID) error
+	DeleteItems(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID,
+		itemIDs []uuid.UUID) error
+}
+
+type rfqIntakeMessages interface {
+	MoveSince(ctx context.Context, q repository.Querier, accountID, branchID, fromRFQID, toRFQID uuid.UUID,
+		since time.Time) ([]string, error)
 }
 
 // rfqIntake is what the RFQ engine needs of the WhatsApp intake window.
 type rfqIntake struct {
 	windows     rfqIntakeWindows
 	attachments rfqIntakeAttachments
+	messages    rfqIntakeMessages
+	wake        func()
 }
 
 // WithIntakeWindows lets the engine file a gathered order that named no material as a message that
-// is not an order.
-func (s *RFQService) WithIntakeWindows(windows rfqIntakeWindows,
-	attachments rfqIntakeAttachments,
+// is not an order, and split what a later message added to an order back out. wake, if set, runs
+// the sweep that reads both orders after a split.
+func (s *RFQService) WithIntakeWindows(windows rfqIntakeWindows, attachments rfqIntakeAttachments,
+	messages rfqIntakeMessages, wake func(),
 ) *RFQService {
-	s.intake = &rfqIntake{windows: windows, attachments: attachments}
+	s.intake = &rfqIntake{windows: windows, attachments: attachments, messages: messages, wake: wake}
 	return s
+}
+
+// SplitAppended moves what later messages added to a gathered order into a new order: the draft
+// loses the lines they added, and the new order reads them on its own. It is refused once the order
+// was quoted, since its lines are then the seller's.
+func (s *RFQService) SplitAppended(ctx context.Context, tenant domain.Tenant,
+	rfqID uuid.UUID,
+) (*domain.RFQ, error) {
+	if s.intake == nil {
+		return nil, fmt.Errorf("%w: order splitting is not wired", domain.ErrNotConfigured)
+	}
+	if err := requireBranch(tenant, "splitting an order"); err != nil {
+		return nil, err
+	}
+	var split *domain.RFQ
+	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		rfq, err := s.rfqs.GetByID(ctx, q, tenant.AccountID, tenant.BranchID, rfqID)
+		if err != nil {
+			return err
+		}
+		window, err := s.intake.windows.Get(ctx, q, tenant.AccountID, rfqID)
+		if err != nil {
+			return err
+		}
+		if window == nil || window.AppendedAt == nil {
+			return fmt.Errorf("%w: nothing was added to this order later", domain.ErrConflict)
+		}
+		quote, err := s.quotes.GetByRFQID(ctx, q, tenant.AccountID, rfqID)
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if quote != nil && (quote.CurrentStatus != domain.QuoteStatusDraft || quote.ArchivedAt != nil) {
+			return fmt.Errorf("%w: the order was already quoted", domain.ErrConflict)
+		}
+
+		newID := uuid.New()
+		split, err = s.rfqs.Create(ctx, q, tenant.AccountID, domain.NewRFQ{ID: &newID,
+			BranchID: rfq.BranchID, ClientID: rfq.ClientID, ChannelID: rfq.ChannelID,
+			ClientLabel: rfq.ClientLabel, Status: domain.RFQStatusReceived})
+		if err != nil {
+			return err
+		}
+		texts, err := s.intake.messages.MoveSince(ctx, q, tenant.AccountID, rfq.BranchID, rfqID, newID,
+			*window.AppendedAt)
+		if err != nil {
+			return err
+		}
+		if appender, ok := s.rfqs.(rfqRawTextAppender); ok && len(texts) > 0 {
+			if err := appender.AppendRawText(ctx, q, tenant.AccountID, rfq.BranchID, newID,
+				strings.Join(texts, "\n")); err != nil {
+				return err
+			}
+		}
+		if err := s.intake.attachments.MoveSince(ctx, q, tenant.AccountID, rfqID, newID,
+			*window.AppendedAt); err != nil {
+			return err
+		}
+		if quote != nil {
+			if err := s.removeAppendedLines(ctx, q, tenant, quote, window.AppendedItemIDs); err != nil {
+				return err
+			}
+		}
+		return s.intake.windows.ClearAppended(ctx, q, tenant.AccountID, rfqID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if s.intake.wake != nil {
+		s.intake.wake()
+	}
+	return split, nil
+}
+
+// removeAppendedLines takes the lines a later message added out of the quote's draft, skipping any
+// the seller already removed.
+func (s *RFQService) removeAppendedLines(ctx context.Context, q repository.Querier,
+	tenant domain.Tenant, quote *domain.Quote, itemIDs []uuid.UUID,
+) error {
+	remover, ok := s.quotes.(draftLineRemover)
+	if !ok || len(itemIDs) == 0 {
+		return nil
+	}
+	version, err := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
+	if err != nil {
+		return err
+	}
+	items, err := s.quotes.ListItems(ctx, q, tenant.AccountID, version.ID)
+	if err != nil {
+		return err
+	}
+	appended := make(map[uuid.UUID]bool, len(itemIDs))
+	for _, id := range itemIDs {
+		appended[id] = true
+	}
+	present := make([]uuid.UUID, 0, len(itemIDs))
+	for _, item := range items {
+		if appended[item.ID] {
+			present = append(present, item.ID)
+		}
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	if err := remover.DeleteAlternativesByItemIDs(ctx, q, tenant.AccountID, version.ID, present); err != nil {
+		return err
+	}
+	if err := remover.DeleteItems(ctx, q, tenant.AccountID, version.ID, present); err != nil {
+		return err
+	}
+	return s.recalculateVersionTotal(ctx, q, tenant, version.ID)
+}
+
+// rfqRawTextAppender adds a later message's text to an order's original text.
+type rfqRawTextAppender interface {
+	AppendRawText(ctx context.Context, q repository.Querier, accountID, branchID, rfqID uuid.UUID,
+		text string) error
 }
 
 // fileIntakeNonOrder keeps what a gathered WhatsApp order's sender wrote as messages that are not

@@ -260,7 +260,8 @@ func run() error {
 		}
 	}
 	intakeWindowRepo := repository.NewRFQIntakeWindowRepository()
-	rfqService.WithIntakeWindows(intakeWindowRepo, rfqAttachmentRepo)
+	rfqService.WithIntakeWindows(intakeWindowRepo, rfqAttachmentRepo, inboundChannelMessageRepo,
+		wakeAttachments)
 	whatsAppInboundService := services.NewWhatsAppInboundService(db, inboundRoutingService,
 		inboundChannelMessageRepo, channelRepo, rfqService, channelSealer, log).
 		WithConversations(conversationService).WithContacts(contactService).

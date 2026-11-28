@@ -441,6 +441,15 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			}
 			detail.SplitFrom = split
 		}
+		if s.intake != nil {
+			window, windowErr := s.intake.windows.Get(ctx, q, tenant.AccountID, rfqID)
+			if windowErr != nil {
+				return windowErr
+			}
+			if window != nil {
+				detail.IntakeAppendedAt = window.AppendedAt
+			}
+		}
 
 		rfqChanges, rfqChangesErr := s.rfqs.ListStatusChanges(ctx, q, tenant.AccountID,
 			rfq.BranchID, rfqID)

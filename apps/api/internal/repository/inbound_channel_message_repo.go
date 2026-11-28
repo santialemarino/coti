@@ -135,6 +135,24 @@ func (r *InboundChannelMessageRepository) Dismiss(ctx context.Context, q Querier
 	return nil
 }
 
+// MoveSince moves the messages an order received from since on to the order toRFQID and returns
+// their text, oldest first.
+func (r *InboundChannelMessageRepository) MoveSince(ctx context.Context, q Querier,
+	accountID, branchID, fromRFQID, toRFQID uuid.UUID, since time.Time,
+) ([]string, error) {
+	rows, err := q.Query(ctx,
+		`WITH moved AS (
+		   UPDATE inbound_channel_message SET rfq_id = $4
+		    WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3 AND created_at >= $5
+		   RETURNING body, provider_received_at, id)
+		 SELECT body FROM moved ORDER BY provider_received_at, id`,
+		accountID, branchID, fromRFQID, toRFQID, since)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // FindSplitOrder returns the open order nearest in time that the same sender opened on the same
 // channel within window of rfqID, or nil when there is none.
 func (r *InboundChannelMessageRepository) FindSplitOrder(ctx context.Context, q Querier,

@@ -639,7 +639,8 @@ type RFQConfig struct {
 	 * cut the sweep short for a limit that does not apply to it.
 	 */
 	InlinePipelineTimeout time.Duration
-	// SplitOrderWindow is how close two orders from one sender must be for each to show the other.
+	// SplitOrderWindow is how close two orders from one sender must be for each to show the other,
+	// and how recent an unquoted order must be for a later WhatsApp message to join it.
 	SplitOrderWindow time.Duration
 	// IntakeWindowIdle is how long a WhatsApp order waits for its sender's next message before it is read.
 	IntakeWindowIdle time.Duration

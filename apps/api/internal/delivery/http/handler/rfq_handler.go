@@ -17,6 +17,7 @@ import (
 // ManualRFQService is the request-to-quote surface the manual entry handler needs.
 type ManualRFQService interface {
 	SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error
+	SplitAppended(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RFQ, error)
 	List(ctx context.Context, tenant domain.Tenant, includeArchived bool) ([]domain.RfqListItem, error)
 	CreateManual(ctx context.Context, tenant domain.Tenant, in domain.NewRfq) (*domain.RfqCreation, error)
 	GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error)
@@ -884,6 +885,7 @@ func toRfqDetailResponse(
 		QuoteHistory:         toQuoteStatusChangeResponses(detail.QuoteStatusChanges),
 		Deliveries:           toQuoteSendTrackingResponses(detail.Deliveries),
 		AcceptedByReply:      detail.AcceptedByReply(),
+		IntakeAppendedAt:     detail.IntakeAppendedAt,
 	}
 	if split := detail.SplitFrom; split != nil {
 		resp.SplitFrom = &dto.SplitOrderResponse{RFQID: split.RFQID, QuoteNumber: split.QuoteNumber,
@@ -1200,4 +1202,30 @@ func (h *RfqHandler) SetFailedArchived(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// SplitAppended moves what later WhatsApp messages added to an order into an order of its own.
+// @Summary Split later messages out of an order
+// @Tags rfqs
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param rfqId path string true "Request ID"
+// @Success 201 {object} dto.SplitAppendedResponse
+// @Failure 401,404,409 {object} dto.ErrorResponse
+// @Router /v1/rfqs/{rfqId}/split-appended [post]
+func (h *RfqHandler) SplitAppended(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(c, "rfqId")
+	if !ok {
+		return
+	}
+	split, err := h.rfqs.SplitAppended(c.Request.Context(), tenant, id)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, dto.SplitAppendedResponse{RFQID: split.ID})
 }

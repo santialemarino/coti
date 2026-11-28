@@ -3351,6 +3351,8 @@ definitions:
         type: string
       inbound_whatsapp_phone:
         type: string
+      intake_appended_at:
+        type: string
       items:
         items:
           $ref: '#/definitions/dto.QuoteItemResponse'
@@ -3927,6 +3929,11 @@ definitions:
         $ref: '#/definitions/dto.BranchResponse'
       tokens:
         $ref: '#/definitions/dto.TokenResponse'
+    type: object
+  dto.SplitAppendedResponse:
+    properties:
+      rfq_id:
+        type: string
     type: object
   dto.SplitOrderResponse:
     properties:
@@ -11623,6 +11630,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Set an RFQ's seller
+      tags:
+      - rfqs
+  /v1/rfqs/{rfqId}/split-appended:
+    post:
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Request ID
+        in: path
+        name: rfqId
+        required: true
+        type: string
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.SplitAppendedResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Split later messages out of an order
       tags:
       - rfqs
   /v1/rfqs/file-drafts:
