@@ -18,6 +18,7 @@ import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context'
 import { RfqStatusBadge } from '@/app/(protected)/rfqs/_components/rfq-status-badge';
 import { saleNextStep, type SaleNextStep } from '@/app/(protected)/rfqs/_components/sale-closure';
 import { ROUTES } from '@/config/routes';
+import { useNow } from '@/hooks/use-now';
 import { usePendingRouter } from '@/hooks/use-pending-router';
 import { formatRfqReference, type RfqRecord } from '@/lib/api/rfqs';
 import { useFormatters } from '@/lib/i18n/formatters';
@@ -58,11 +59,12 @@ export function RfqQueueCard({
   // The stack says the customer wrote; the card says what they seem to want.
   const reply =
     rfq.status === 'SENT' && rfq.customerReply ? customerReplyKind(rfq.customerReply) : null;
-  const now = Date.now();
-  const age = elapsedSince(rfq.createdAt, now);
-  const sent = rfq.status === 'SENT' && !behind;
-  const seen = sent && rfq.viewedAt ? elapsedSince(rfq.viewedAt, now) : null;
-  const expiry = sent ? expiryUrgency(rfq.expiresAt ?? null, now) : null;
+  // Null on the server: what the time decides renders in the browser only, in the seller's day.
+  const now = useNow();
+  const age = now === null ? null : elapsedSince(rfq.createdAt, now);
+  const sent = rfq.status === 'SENT' && !behind && now !== null;
+  const seen = sent && rfq.viewedAt && now !== null ? elapsedSince(rfq.viewedAt, now) : null;
+  const expiry = sent && now !== null ? expiryUrgency(rfq.expiresAt ?? null, now) : null;
   const followup = followupDue(rfq.needsFollowup, rfq.status, Boolean(rfq.archived));
   // A chased quote says whether the customer read it or never got it.
   const delivery = sent && followup ? deliveryState(rfq.lastDeliveryStatus ?? null) : null;
@@ -139,11 +141,10 @@ export function RfqQueueCard({
             </Badge>
           ) : null}
           <span
-            suppressHydrationWarning
             title={fmt.timestamp(rfq.createdAt)}
             className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums"
           >
-            {t(`list.age.${age.unit}`, { count: age.count })}
+            {age ? t(`list.age.${age.unit}`, { count: age.count }) : fmt.dateNumeric(rfq.createdAt)}
           </span>
           {rfq.total ? (
             <span className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums">
