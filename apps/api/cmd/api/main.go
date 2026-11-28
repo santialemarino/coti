@@ -439,6 +439,21 @@ func run() error {
 			defer close(attachmentDone)
 			runAttachmentWake(tickerCtx, attachmentWake, attachmentJobs, cfg.Gmail.PollInterval, cfg.Job.Timeout, log)
 		}()
+		// A restart drops the in-memory wake of every open intake window, so the sweep also looks
+		// at boot and then once per idle span.
+		go func() {
+			wakeAttachments()
+			beat := time.NewTicker(cfg.RFQ.IntakeWindowIdle)
+			defer beat.Stop()
+			for {
+				select {
+				case <-tickerCtx.Done():
+					return
+				case <-beat.C:
+					wakeAttachments()
+				}
+			}
+		}()
 	}
 	defer func() {
 		stopTicker()
