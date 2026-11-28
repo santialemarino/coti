@@ -981,7 +981,6 @@ func (s *QuoteDeliveryService) whatsAppCredentials(ctx context.Context, tenant d
 	return credentials, nil
 }
 
-// ResolvePublic returns expiry alone for expired tokens and the immutable bundle for active ones.
 // MarkViewed records that the customer saw the delivery behind token, once its page rendered.
 func (s *QuoteDeliveryService) MarkViewed(ctx context.Context, token string) error {
 	token = strings.TrimSpace(token)
@@ -997,6 +996,7 @@ func (s *QuoteDeliveryService) MarkViewed(ctx context.Context, token string) err
 	})
 }
 
+// ResolvePublic returns expiry alone for expired tokens and the immutable bundle for active ones.
 func (s *QuoteDeliveryService) ResolvePublic(ctx context.Context,
 	token string) (*domain.PublicQuoteRepresentation, error) {
 	token = strings.TrimSpace(token)
