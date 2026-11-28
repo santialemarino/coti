@@ -56,6 +56,15 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 		return "", err
 	}
 	if len(items) == 0 {
+		if quote == nil && extraction != nil {
+			filed, fileErr := s.fileIntakeNonOrder(ctx, tenant, rfqID, extraction.Kind)
+			if fileErr != nil {
+				return "", fileErr
+			}
+			if filed {
+				return domain.AttachmentFiledAsNonOrder, nil
+			}
+		}
 		s.failWithoutQuote(ctx, tenant, rfq, quote)
 		return domain.AttachmentReadNoMaterials, nil
 	}

@@ -218,6 +218,7 @@ type RFQService struct {
 	// inboundMessages decorates WhatsApp RFQs with their sender without turning that sender into
 	// a client record.
 	inboundMessages   rfqInboundMessageReader
+	intake            *rfqIntake
 	publicContacts    rfqPublicContactReader
 	publicAttachments rfqPublicAttachmentLinks
 	// handlerDecisions explains the latest conversation handler run beside a change request.

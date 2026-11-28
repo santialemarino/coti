@@ -77,7 +77,7 @@ func (r *RFQRepository) DeleteUnworked(
 	const unworked = `account_id = $1 AND branch_id = $2 AND id = $3 AND status = 'RECEIVED'
 		AND NOT EXISTS (SELECT 1 FROM quote WHERE account_id = $1 AND rfq_id = $3)
 		AND NOT EXISTS (SELECT 1 FROM rfq_attachment WHERE account_id = $1 AND rfq_id = $3)`
-	for _, child := range []string{"rfq_status_change", "client_merge_rfq"} {
+	for _, child := range []string{"rfq_status_change", "client_merge_rfq", "rfq_intake_window"} {
 		if _, err := q.Exec(ctx, `DELETE FROM `+child+` WHERE account_id = $1 AND rfq_id = $3
 			AND EXISTS (SELECT 1 FROM rfq WHERE `+unworked+`)`, accountID, branchID, rfqID); err != nil {
 			return false, err
@@ -88,6 +88,23 @@ func (r *RFQRepository) DeleteUnworked(
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// AppendRawText adds a later message's text to the order's original text, one per line.
+func (r *RFQRepository) AppendRawText(
+	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID, text string,
+) error {
+	tag, err := q.Exec(ctx, `UPDATE rfq
+		SET raw_text = CASE WHEN COALESCE(raw_text, '') = '' THEN $4 ELSE raw_text || E'\n' || $4 END,
+		    updated_at = now()
+		WHERE account_id = $1 AND branch_id = $2 AND id = $3`, accountID, branchID, rfqID, text)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
 }
 
 // SetClient attaches an account-scoped client to the quote's source RFQ.

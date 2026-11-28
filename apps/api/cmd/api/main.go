@@ -259,6 +259,7 @@ func run() error {
 		default:
 		}
 	}
+	rfqService.WithIntakeWindows(repository.NewRFQIntakeWindowRepository(), rfqAttachmentRepo)
 	var attachmentJobs *services.JobService
 	if providers.LanguageModelBound() {
 		reader := attachmentReader(db, rfqAttachmentService, rfqAttachmentRepo, channelRepo, productRepo,
