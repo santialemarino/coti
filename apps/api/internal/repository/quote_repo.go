@@ -751,6 +751,8 @@ func (r *QuoteRepository) UpdateItemQuantities(
 		 )
 		 UPDATE quote_item item
 		 SET quantity = incoming.quantity,
+		     quantity_rationale = CASE WHEN item.quantity = incoming.quantity
+		                               THEN item.quantity_rationale END,
 		     subtotal = CASE WHEN item.unit_price_snapshot IS NULL THEN NULL
 		                     ELSE incoming.quantity * item.unit_price_snapshot END
 		 FROM incoming, quote_version version
@@ -897,9 +899,11 @@ func (r *QuoteRepository) ApplyAlternativePricing(
 	return nil
 }
 
-// ListBoughtProductIDs returns which of productIDs the client bought on another quote they accepted.
-func (r *QuoteRepository) ListBoughtProductIDs(ctx context.Context, q Querier, accountID, clientID,
-	exceptQuoteID uuid.UUID, productIDs []uuid.UUID,
+// ListBoughtProductIDs returns which of productIDs the client bought on another quote they accepted,
+// within the sales the seller can see in the client's history: their branches, and for a seller,
+// their own quotes and unassigned ones.
+func (r *QuoteRepository) ListBoughtProductIDs(ctx context.Context, q Querier, tenant domain.Tenant,
+	clientID, exceptQuoteID uuid.UUID, productIDs []uuid.UUID,
 ) ([]uuid.UUID, error) {
 	if len(productIDs) == 0 {
 		return nil, nil
@@ -909,8 +913,10 @@ func (r *QuoteRepository) ListBoughtProductIDs(ctx context.Context, q Querier, a
 		JOIN quote_item item ON item.account_id = quote.account_id
 		  AND item.version_id = quote.current_version_id
 		WHERE quote.account_id = $1 AND quote.client_id = $2 AND quote.id <> $3
-		  AND quote.current_status = 'ACCEPTED' AND item.product_id = ANY($4)`,
-		accountID, clientID, exceptQuoteID, productIDs)
+		  AND quote.current_status = 'ACCEPTED' AND item.product_id = ANY($4)
+		  AND ($5::uuid[] IS NULL OR quote.branch_id = ANY($5::uuid[]))
+		  AND ($6::uuid IS NULL OR quote.seller_id = $6 OR quote.seller_id IS NULL)`,
+		tenant.AccountID, clientID, exceptQuoteID, productIDs, tenant.BranchFilter(), sellerParam(tenant))
 	if err != nil {
 		return nil, err
 	}
@@ -1585,7 +1591,9 @@ func (r *QuoteRepository) UpdateItem(
 		argIdx++
 	}
 	if in.Quantity != nil {
-		setClauses = append(setClauses, fmt.Sprintf("quantity = $%d", argIdx))
+		// A changed quantity is no longer the one its reason explained.
+		setClauses = append(setClauses, fmt.Sprintf("quantity = $%d", argIdx),
+			fmt.Sprintf("quantity_rationale = CASE WHEN quantity = $%d THEN quantity_rationale END", argIdx))
 		args = append(args, *in.Quantity)
 		argIdx++
 	}

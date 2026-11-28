@@ -16,8 +16,8 @@ type fakeBoughtQuotes struct {
 	asked []uuid.UUID
 }
 
-func (f *fakeBoughtQuotes) ListBoughtProductIDs(_ context.Context, _ repository.Querier, _, _, _ uuid.UUID,
-	productIDs []uuid.UUID,
+func (f *fakeBoughtQuotes) ListBoughtProductIDs(_ context.Context, _ repository.Querier, _ domain.Tenant,
+	_, _ uuid.UUID, productIDs []uuid.UUID,
 ) ([]uuid.UUID, error) {
 	f.asked = productIDs
 	return productIDs[:1], nil

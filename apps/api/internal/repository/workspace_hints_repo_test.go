@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+
+	"github.com/santialemarino/coti/apps/api/internal/domain"
 )
 
 // A product counts as bought when the same client accepted another quote with it; this quote, another
@@ -43,7 +46,8 @@ func TestQuoteRepository_ListBoughtProductIDs_ReadsTheClientsAcceptedSales(t *te
 			[]uuid.UUID{current, sale, otherSale, pending})
 	})
 
-	got, err := NewQuoteRepository().ListBoughtProductIDs(ctx, db.CrossAccount(), accountID, clientID,
+	got, err := NewQuoteRepository().ListBoughtProductIDs(ctx, db.CrossAccount(),
+		domain.Tenant{AccountID: accountID, Role: domain.UserRoleAdmin}, clientID,
 		current, []uuid.UUID{bought, offeredOnly})
 	if err != nil {
 		t.Fatalf("ListBoughtProductIDs() = %v", err)
@@ -124,5 +128,99 @@ func TestQuoteRepository_TouchActivity_ClearsTheFollowup(t *testing.T) {
 	if err := NewQuoteRepository().TouchActivity(ctx, db.CrossAccount(), accountID, uuid.New(),
 		quoteID); err == nil {
 		t.Error("TouchActivity() from another branch = nil, want not found")
+	}
+}
+
+// A seller sees «Lo compró antes» only for sales they can see in the client's history: their branch,
+// and their own or unassigned quotes.
+func TestQuoteRepository_ListBoughtProductIDs_StaysWithinTheSellersReach(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	accountID := seedAccount(t, db, "Bought products reach")
+	branchID := branchOf(t, db, accountID)
+	otherBranchID := seedExtraBranch(t, db, accountID, "Sucursal Oeste")
+	product := seedProduct(t, db, accountID, "Arena gruesa")
+	priceCleanup(t, db, product)
+	clientID := seedClient(t, db, accountID)
+	current, _, _ := seedQuoteChain(t, db, accountID, branchID, product)
+	elsewhere, _, _ := seedQuoteChain(t, db, accountID, otherBranchID, product)
+	for _, quote := range []uuid.UUID{current, elsewhere} {
+		if _, err := db.CrossAccount().Exec(ctx, `UPDATE quote SET client_id = $2,
+			current_status = CASE WHEN id = $3 THEN 'ACCEPTED'::quote_status ELSE current_status END
+			WHERE id = $1`, quote, clientID, elsewhere); err != nil {
+			t.Fatalf("seed quote: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		mustCleanup(t, db.CrossAccount(), `UPDATE quote SET client_id = NULL WHERE id = ANY($1)`,
+			[]uuid.UUID{current, elsewhere})
+	})
+	seller := domain.Tenant{AccountID: accountID, BranchID: branchID, UserID: uuid.New(),
+		Role: domain.UserRoleSeller}
+
+	got, err := NewQuoteRepository().ListBoughtProductIDs(ctx, db.CrossAccount(), seller, clientID,
+		current, []uuid.UUID{product})
+	if err != nil || len(got) != 0 {
+		t.Errorf("seller in another branch = %v, %v; want nothing", got, err)
+	}
+	admin := domain.Tenant{AccountID: accountID, Role: domain.UserRoleAdmin}
+	if got, err = NewQuoteRepository().ListBoughtProductIDs(ctx, db.CrossAccount(), admin, clientID,
+		current, []uuid.UUID{product}); err != nil || len(got) != 1 {
+		t.Errorf("admin = %v, %v; want the sale from the other branch", got, err)
+	}
+}
+
+// A reason explains the quantity it was given for: changing the quantity, by the seller or from a
+// customer's message, drops it, and writing the same quantity keeps it.
+func TestQuoteRepository_QuantityChangeDropsItsReason(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	accountID := seedAccount(t, db, "Quantity reason")
+	branchID := branchOf(t, db, accountID)
+	product := seedProduct(t, db, accountID, "Cemento")
+	priceCleanup(t, db, product)
+	_, versionID, itemID := seedQuoteChain(t, db, accountID, branchID, product)
+	reason := func() *string {
+		t.Helper()
+		var got *string
+		if err := db.CrossAccount().QueryRow(ctx, `SELECT quantity_rationale FROM quote_item
+			WHERE id = $1`, itemID).Scan(&got); err != nil {
+			t.Fatalf("read reason: %v", err)
+		}
+		return got
+	}
+	setReason := func() {
+		t.Helper()
+		if _, err := db.CrossAccount().Exec(ctx, `UPDATE quote_item SET quantity_rationale = 'Pidió 10'
+			WHERE id = $1`, itemID); err != nil {
+			t.Fatalf("seed reason: %v", err)
+		}
+	}
+	repo := NewQuoteRepository()
+
+	setReason()
+	if err := repo.UpdateItemQuantities(ctx, db.CrossAccount(), accountID, versionID,
+		[]domain.QuoteItemQuantityUpdate{{ItemID: itemID, Quantity: decimal.NewFromInt(10)}}); err != nil {
+		t.Fatalf("UpdateItemQuantities(same) = %v", err)
+	}
+	if reason() == nil {
+		t.Error("the same quantity dropped its reason")
+	}
+	if err := repo.UpdateItemQuantities(ctx, db.CrossAccount(), accountID, versionID,
+		[]domain.QuoteItemQuantityUpdate{{ItemID: itemID, Quantity: decimal.NewFromInt(100)}}); err != nil {
+		t.Fatalf("UpdateItemQuantities(new) = %v", err)
+	}
+	if got := reason(); got != nil {
+		t.Errorf("reason after a customer change = %q, want none", *got)
+	}
+
+	setReason()
+	quantity := decimal.NewFromInt(40)
+	if _, err := repo.UpdateItem(ctx, db.CrossAccount(), accountID, versionID, itemID,
+		domain.QuoteItemUpdate{Quantity: &quantity}); err != nil {
+		t.Fatalf("UpdateItem() = %v", err)
+	}
+	if got := reason(); got != nil {
+		t.Errorf("reason after the seller's change = %q, want none", *got)
 	}
 }
