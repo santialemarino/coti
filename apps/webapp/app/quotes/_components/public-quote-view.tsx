@@ -8,6 +8,7 @@ import { QuoteHeader } from '@/app/quotes/[token]/_components/quote-header';
 import { QuoteInfo } from '@/app/quotes/[token]/_components/quote-info';
 import { QuoteItems } from '@/app/quotes/[token]/_components/quote-items';
 import { QuoteSelectionProvider } from '@/app/quotes/[token]/_components/quote-selection-context';
+import { QuoteViewedBeacon } from '@/app/quotes/[token]/_components/quote-viewed-beacon';
 import type { PublicQuoteSelectionPreview, PublicQuoteSend } from '@/lib/api/public-quotes';
 import { getFormatters } from '@/lib/i18n/formatters-server';
 
@@ -72,6 +73,7 @@ export async function PublicQuoteView({ send, token, selectionPreviews }: Public
           <p className="text-paragraph text-foreground-muted">{t('intro')}</p>
         </div>
 
+        {token ? <QuoteViewedBeacon token={token} /> : null}
         <QuoteSelectionProvider>
           <QuoteItems
             items={quote.items}

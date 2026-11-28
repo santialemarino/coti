@@ -291,6 +291,15 @@ export async function getPublicQuoteByToken(token: string): Promise<PublicQuoteS
   return mapPublicQuoteSend((await response.json()) as PublicQuoteSendRaw);
 }
 
+// Records that the customer saw the quote; false when the API refused or could not be reached.
+export async function markPublicQuoteViewed(token: string): Promise<boolean> {
+  const response = await customerFetch(`${PUBLIC_QUOTE_PATH}/${encodeURIComponent(token)}/viewed`, {
+    method: 'POST',
+    cache: 'no-store',
+  });
+  return response.ok;
+}
+
 // PublicQuoteActionError carries the HTTP status and the API's error code behind a refused customer
 // response, so the app route can forward the right shape instead of guessing from a message string.
 export class PublicQuoteActionError extends Error {
