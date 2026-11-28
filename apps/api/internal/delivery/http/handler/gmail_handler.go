@@ -15,7 +15,7 @@ import (
 // GmailAuthorization is the OAuth connection surface used by the HTTP handler.
 type GmailAuthorization interface {
 	Start(context.Context, domain.Tenant, uuid.UUID) (string, error)
-	Complete(context.Context, string, string) error
+	Complete(context.Context, string, string) (uuid.UUID, error)
 }
 
 // GmailHandler serves the branch mailbox authorization flow.
@@ -59,13 +59,21 @@ func (h *GmailHandler) Start(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.GmailAuthorizationResponse{AuthorizationURL: url})
 }
 
-// Callback completes the single-use OAuth flow and returns to the branch settings.
+// Callback completes the single-use OAuth flow and returns to the branch it was for, or to the
+// branch list when the provider answered with an error before naming one.
 func (h *GmailHandler) Callback(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Header("Referrer-Policy", "no-referrer")
 	status := "failed"
-	if c.Query("error") == "" && h.authorization.Complete(c.Request.Context(), c.Query("state"), c.Query("code")) == nil {
-		status = "connected"
+	target := "/settings/branches"
+	if c.Query("error") == "" {
+		branchID, err := h.authorization.Complete(c.Request.Context(), c.Query("state"), c.Query("code"))
+		if err == nil {
+			status = "connected"
+		}
+		if branchID != uuid.Nil {
+			target += "/" + branchID.String()
+		}
 	}
-	c.Redirect(http.StatusSeeOther, h.backofficeURL+"/settings/branches?gmail="+status)
+	c.Redirect(http.StatusSeeOther, h.backofficeURL+target+"?gmail="+status)
 }
