@@ -1481,6 +1481,8 @@ CREATE INDEX idx_promotion_account ON promotion(account_id) WHERE is_active = TR
 CREATE INDEX idx_quote_message_quote ON quote_message(quote_id, received_at);
 CREATE UNIQUE INDEX uq_quote_message_client_action ON quote_message(client_action_id) WHERE client_action_id IS NOT NULL;
 CREATE INDEX idx_quote_send_channel_destination ON quote_send(channel_id, destination);
+-- The order list reads every send of each order's current version, whatever its status.
+CREATE INDEX idx_quote_send_version ON quote_send(account_id, version_id);
 CREATE INDEX idx_message_batch_due ON message_batch(closes_at) WHERE status = 'OPEN';
 CREATE INDEX idx_message_batch_queue ON message_batch(quote_id, closed_at) WHERE status = 'CLOSED';
 CREATE INDEX idx_message_batch_processing_started ON message_batch(processing_started_at) WHERE status = 'PROCESSING';
