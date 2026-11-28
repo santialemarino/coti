@@ -1,0 +1,288 @@
+package services
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/santialemarino/coti/apps/api/internal/config"
+	"github.com/santialemarino/coti/apps/api/internal/domain"
+	"github.com/santialemarino/coti/apps/api/internal/repository"
+)
+
+type fakeIntakeWindows struct {
+	open     *domain.IntakeWindow
+	opened   []domain.NewIntakeWindow
+	extended map[uuid.UUID]time.Time
+	windowed map[uuid.UUID]bool
+}
+
+func (f *fakeIntakeWindows) Get(_ context.Context, _ repository.Querier, _, rfqID uuid.UUID,
+) (*domain.IntakeWindow, error) {
+	if f.windowed[rfqID] {
+		return &domain.IntakeWindow{RFQID: rfqID}, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeIntakeWindows) FindOpen(context.Context, repository.Querier, uuid.UUID, uuid.UUID,
+	uuid.UUID, string, time.Time,
+) (*domain.IntakeWindow, error) {
+	return f.open, nil
+}
+
+func (f *fakeIntakeWindows) Open(_ context.Context, _ repository.Querier, in domain.NewIntakeWindow) error {
+	f.opened = append(f.opened, in)
+	return nil
+}
+
+func (f *fakeIntakeWindows) Extend(_ context.Context, _ repository.Querier, _, rfqID uuid.UUID,
+	closesAt time.Time,
+) error {
+	f.extended[rfqID] = closesAt
+	return nil
+}
+
+type fakeIntakeRFQs struct {
+	created  []domain.NewRFQ
+	appended map[uuid.UUID][]string
+}
+
+func (f *fakeIntakeRFQs) Create(_ context.Context, _ repository.Querier, _ uuid.UUID,
+	in domain.NewRFQ,
+) (*domain.RFQ, error) {
+	f.created = append(f.created, in)
+	return &domain.RFQ{ID: *in.ID}, nil
+}
+
+func (f *fakeIntakeRFQs) AppendRawText(_ context.Context, _ repository.Querier, _, _, rfqID uuid.UUID,
+	text string,
+) error {
+	f.appended[rfqID] = append(f.appended[rfqID], text)
+	return nil
+}
+
+type fakeIntakeAttachments struct {
+	batches map[uuid.UUID][]domain.NewRetainedAttachment
+}
+
+func (f *fakeIntakeAttachments) CreateInboundBatch(_ context.Context, _ repository.Querier, _, _,
+	rfqID uuid.UUID, attachments []domain.NewRetainedAttachment,
+) error {
+	f.batches[rfqID] = append(f.batches[rfqID], attachments...)
+	return nil
+}
+
+type intakeFixture struct {
+	window      *WhatsAppIntakeWindow
+	windows     *fakeIntakeWindows
+	rfqs        *fakeIntakeRFQs
+	attachments *fakeIntakeAttachments
+	waits       []time.Duration
+	now         time.Time
+}
+
+func newIntakeFixture() *intakeFixture {
+	f := &intakeFixture{
+		windows: &fakeIntakeWindows{extended: map[uuid.UUID]time.Time{},
+			windowed: map[uuid.UUID]bool{}},
+		rfqs:        &fakeIntakeRFQs{appended: map[uuid.UUID][]string{}},
+		attachments: &fakeIntakeAttachments{batches: map[uuid.UUID][]domain.NewRetainedAttachment{}},
+		now:         time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC),
+	}
+	f.window = NewWhatsAppIntakeWindow(nil, f.windows, f.rfqs, f.attachments, &fakeObjectStorage{},
+		config.RFQConfig{IntakeWindowIdle: 90 * time.Second, IntakeWindowMax: 5 * time.Minute},
+		func() {}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.window.now = func() time.Time { return f.now }
+	f.window.after = func(d time.Duration, _ func()) { f.waits = append(f.waits, d) }
+	return f
+}
+
+var intakeRoute = domain.InboundChannelRoute{AccountID: uuid.New(), BranchID: uuid.New(),
+	ChannelID: uuid.New(), ChannelType: domain.ChannelTypeWhatsApp}
+
+func intakeText(body string) domain.InboundTextMessage {
+	return domain.InboundTextMessage{ExternalMessageID: "wamid." + body, SenderID: "5491112345678",
+		Body: body}
+}
+
+func TestWhatsAppIntakeWindow_AdmitOpensAnOrderReadOnlyWhenTheSenderStops(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+
+	admitted, err := f.window.Admit(context.Background(), nil, intakeRoute, intakeText("Hola"))
+	if err != nil || admitted == nil {
+		t.Fatalf("Admit() = %v, %v; want an order", admitted, err)
+	}
+	if len(f.rfqs.created) != 1 || *f.rfqs.created[0].ID != admitted.RFQID ||
+		f.rfqs.created[0].Status != domain.RFQStatusReceived || *f.rfqs.created[0].RawText != "Hola" {
+		t.Errorf("created = %#v, want one RECEIVED order holding the text", f.rfqs.created)
+	}
+	if len(f.windows.opened) != 1 || !f.windows.opened[0].ClosesAt.Equal(f.now.Add(90*time.Second)) ||
+		f.windows.opened[0].SenderID != "5491112345678" {
+		t.Errorf("opened = %#v, want the sender's window closing after the idle span", f.windows.opened)
+	}
+	files := f.attachments.batches[admitted.RFQID]
+	if len(files) != 1 || files[0].Type != domain.AttachmentTypeText ||
+		files[0].Status != domain.AttachmentProcessingPending {
+		t.Errorf("files = %#v, want the text waiting for the sweep", files)
+	}
+	if len(f.waits) != 1 || f.waits[0] < 90*time.Second {
+		t.Errorf("sweep wakes = %v, want one after the window closes", f.waits)
+	}
+}
+
+// Each message restarts the idle span, but the cap since the first message bounds it: a sender who
+// keeps writing still gets their order read.
+func TestWhatsAppIntakeWindow_AdmitExtendsAnOpenWindowUpToTheCap(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+	rfqID := uuid.New()
+	f.windows.open = &domain.IntakeWindow{RFQID: rfqID, OpenedAt: f.now.Add(-4 * time.Minute),
+		ClosesAt: f.now.Add(30 * time.Second)}
+
+	admitted, err := f.window.Admit(context.Background(), nil, intakeRoute, intakeText("y 5 de cal"))
+	if err != nil || admitted == nil || admitted.RFQID != rfqID {
+		t.Fatalf("Admit() = %v, %v; want the open order", admitted, err)
+	}
+	if want := f.now.Add(time.Minute); !f.windows.extended[rfqID].Equal(want) {
+		t.Errorf("closes = %v, want the cap at %v", f.windows.extended[rfqID], want)
+	}
+	if len(f.rfqs.created) != 0 || len(f.windows.opened) != 0 {
+		t.Errorf("created %d orders and %d windows, want none", len(f.rfqs.created), len(f.windows.opened))
+	}
+	if got := f.rfqs.appended[rfqID]; len(got) != 1 || got[0] != "y 5 de cal" {
+		t.Errorf("raw text appended = %v, want the new message", got)
+	}
+	if len(f.attachments.batches[rfqID]) != 1 {
+		t.Errorf("files = %v, want the message stored on the open order", f.attachments.batches[rfqID])
+	}
+}
+
+// A file no format reads, sent alone, opens no window: it stays the failed order it always was.
+func TestWhatsAppIntakeWindow_AdmitLeavesAnUnreadableFileAlone(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+	message := domain.InboundTextMessage{ExternalMessageID: "wamid.sticker", SenderID: "549111",
+		Media: &domain.InboundMedia{ProviderID: "media-1", MediaType: "application/x-unknown"}}
+
+	admitted, err := f.window.Admit(context.Background(), nil, intakeRoute, message)
+	if err != nil || admitted != nil {
+		t.Fatalf("Admit() = %v, %v; want no window", admitted, err)
+	}
+	if len(f.rfqs.created)+len(f.windows.opened)+len(f.attachments.batches) != 0 {
+		t.Errorf("wrote %d orders, %d windows, %d batches; want nothing", len(f.rfqs.created),
+			len(f.windows.opened), len(f.attachments.batches))
+	}
+}
+
+type fakeInboundContacts struct {
+	completed []domain.ContactReplyContext
+}
+
+func (f *fakeInboundContacts) RecordInbound(context.Context, repository.Querier,
+	domain.InboundChannelRoute, uuid.UUID, domain.ChannelType, string, string,
+	domain.ClientContactHints,
+) error {
+	return nil
+}
+
+func (f *fakeInboundContacts) CompleteInbound(_ context.Context, _ domain.InboundChannelRoute,
+	_ domain.ChannelType, _ string, reply domain.ContactReplyContext,
+) error {
+	f.completed = append(f.completed, reply)
+	return nil
+}
+
+// A message that joins a window is neither read nor answered on arrival: both wait for the window.
+func TestWhatsAppInboundService_IngestDefersAWindowedOrder(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+	contacts := &fakeInboundContacts{}
+	service, messages, rfqs, db := inboundTestService(&fakeWhatsAppInboundConversations{})
+	service.WithContacts(contacts).WithIntakeWindow(f.window)
+
+	for range 2 {
+		if err := service.Ingest(context.Background(), inboundTestMessage()); err != nil {
+			t.Fatalf("Ingest() = %v", err)
+		}
+		f.windows.windowed[*messages.first.RFQID] = true
+	}
+	if len(rfqs.inputs) != 0 {
+		t.Errorf("RFQ drafts = %d, want none before the window closes, retry included", len(rfqs.inputs))
+	}
+	if len(contacts.completed) != 0 {
+		t.Errorf("replies = %v, want none before the window closes", contacts.completed)
+	}
+	if *messages.reserved[0].RFQID != *f.rfqs.created[0].ID {
+		t.Errorf("reserved RFQ = %v, want the window's order %v", *messages.reserved[0].RFQID,
+			*f.rfqs.created[0].ID)
+	}
+	if db.locks[0] != db.locks[1] || db.locks[0] == "" {
+		t.Errorf("locks = %v, want one per sender", db.locks)
+	}
+}
+
+type fakeIntakeCloser struct {
+	window   *domain.IntakeWindow
+	outcomes []domain.AttachmentFoldOutcome
+}
+
+func (f *fakeIntakeCloser) IntakeWindow(context.Context, domain.Tenant, uuid.UUID,
+) (*domain.IntakeWindow, error) {
+	return f.window, nil
+}
+
+func (f *fakeIntakeCloser) CloseIntake(_ context.Context, _ domain.IntakeWindow,
+	outcome domain.AttachmentFoldOutcome,
+) error {
+	f.outcomes = append(f.outcomes, outcome)
+	return nil
+}
+
+func TestAttachmentExtractionJob_Run_AnswersAGatheredOrderOnceRead(t *testing.T) {
+	t.Parallel()
+	rfqID := uuid.New()
+	closer := &fakeIntakeCloser{window: &domain.IntakeWindow{RFQID: rfqID}}
+	repo := &fakeClaimRepo{claim: []domain.ClaimedAttachment{claimedIn(rfqID, domain.AttachmentTypeText)}}
+	job := attachmentJob(repo, textReader("dos bolsas"), &fakeFolder{}).WithIntake(closer)
+
+	if _, err := job.Run(context.Background(), nil); err != nil {
+		t.Fatalf("Run() = %v", err)
+	}
+	if len(closer.outcomes) != 1 || closer.outcomes[0] != domain.AttachmentFoldedIntoDraft {
+		t.Errorf("replies = %v, want one after the order became a draft", closer.outcomes)
+	}
+
+	closer.window = nil
+	repo.claim = []domain.ClaimedAttachment{claimedIn(uuid.New(), domain.AttachmentTypeText)}
+	if _, err := job.Run(context.Background(), nil); err != nil {
+		t.Fatalf("Run() = %v", err)
+	}
+	if len(closer.outcomes) != 1 {
+		t.Errorf("replies = %v, want none for an order no window gathered", closer.outcomes)
+	}
+}
+
+func TestWhatsAppIntakeWindow_CloseIntakeAcknowledgesOnlyADraft(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+	contacts := &fakeInboundContacts{}
+	f.window.WithContacts(contacts)
+	window := domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678"}
+
+	for _, outcome := range []domain.AttachmentFoldOutcome{domain.AttachmentFoldedIntoDraft,
+		domain.AttachmentFiledAsNonOrder} {
+		if err := f.window.CloseIntake(context.Background(), window, outcome); err != nil {
+			t.Fatalf("CloseIntake(%s) = %v", outcome, err)
+		}
+	}
+	if len(contacts.completed) != 2 || contacts.completed[0].ReceivedRFQ == nil ||
+		*contacts.completed[0].ReceivedRFQ != window.RFQID || contacts.completed[1].ReceivedRFQ != nil {
+		t.Errorf("replies = %#v, want the acknowledgement for the draft only", contacts.completed)
+	}
+}
