@@ -2,14 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import {
-  BuildingIcon,
-  MailIcon,
-  PencilIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  XCircleIcon,
-} from 'lucide-react';
+import { BuildingIcon, PlusIcon, RotateCcwIcon, XCircleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -34,15 +27,11 @@ import {
   closeBranch,
   createBranch,
   reopenBranch,
-  updateBranch,
 } from '@/app/(protected)/settings/branches/actions';
 import type { BranchValues } from '@/app/(protected)/settings/branches/form-schema';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
-import { errorCodeOf } from '@/lib/api/errors';
-import { startGmailAuthorization } from '@/lib/api/gmail';
-import { isTestMailbox } from '@/lib/utils/mailbox';
 
 const COLUMN_COUNT = 7;
 
@@ -54,8 +43,7 @@ interface BranchTableProps {
 export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
   const t = useTranslations('branches');
   const message = useApiErrorMessage('branches');
-  const gmailMessage = useApiErrorMessage('branches.gmail');
-  const [form, setForm] = useState<{ mode: 'create' | 'edit'; branch: Branch | null } | null>(null);
+  const [creating, setCreating] = useState(false);
   const [closing, setClosing] = useState<Branch | null>(null);
   const [error, setError] = useState<string | null>(null);
   /*
@@ -65,42 +53,23 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
   const [saving, startSave] = useTransition();
   const [removing, startRemove] = useTransition();
   const [reopening, startReopen] = useTransition();
-  const [connecting, startConnect] = useTransition();
-  const busy = saving || removing || reopening || connecting;
+  const busy = saving || removing || reopening;
   // The account needs one active branch, so the last one offers no close; the note says why.
   const soleActive = branches.filter((branch) => branch.isActive).length === 1;
 
-  function onConnectGmail(branch: Branch) {
-    const address = branch.email;
-    if (!address) return;
-    setError(null);
-    startConnect(async () => {
-      try {
-        const url = await startGmailAuthorization(branch.id, address);
-        window.location.assign(url);
-      } catch (error) {
-        setError(gmailMessage(errorCodeOf(error)));
-      }
-    });
-  }
-
+  // Editing lives on the branch's own page; the table only opens new ones.
   function onSubmit(values: BranchValues) {
-    const target = form;
-    if (!target) return;
     setError(null);
     startSave(async () => {
-      const result =
-        target.mode === 'edit' && target.branch
-          ? await updateBranch(target.branch.id, values)
-          : await createBranch(values);
+      const result = await createBranch(values);
       if (!result.ok) {
         setError(message(result.error));
         return;
       }
       // A confirmation of something just done is transient, so it is a toast; the standing
       // message about what is on screen is the Callout above.
-      toast.success(t(target.mode === 'edit' ? 'updated' : 'created', { name: values.name }));
-      setForm(null);
+      toast.success(t('created', { name: values.name }));
+      setCreating(false);
     });
   }
 
@@ -144,7 +113,7 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
       ) : null}
 
       <div className="flex sm:justify-end">
-        <Button disabled={busy} onClick={() => setForm({ mode: 'create', branch: null })}>
+        <Button disabled={busy} onClick={() => setCreating(true)}>
           <PlusIcon aria-hidden="true" />
           {t('add')}
         </Button>
@@ -175,20 +144,19 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
             branches.map((branch) => (
               <TableRow key={branch.id}>
                 <TableCell className="text-paragraph-sm-medium text-foreground">
-                  {branch.name}
+                  {branch.isActive ? (
+                    <InlineLink asChild>
+                      <Link href={ROUTES.branchDetail(branch.id)}>{branch.name}</Link>
+                    </InlineLink>
+                  ) : (
+                    branch.name
+                  )}
                 </TableCell>
                 <TableCell className={branch.address ? undefined : 'text-foreground-subtle'}>
                   {branch.address ?? t('table.noAddress')}
                 </TableCell>
                 <TableCell>
-                  <div className="flex flex-col items-start gap-y-1">
-                    <span className="wrap-anywhere">{branch.email ?? t('table.noEmail')}</span>
-                    {branch.isActive ? (
-                      <InlineLink asChild>
-                        <Link href={ROUTES.branchChannels(branch.id)}>{t('table.channels')}</Link>
-                      </InlineLink>
-                    ) : null}
-                  </div>
+                  <span className="wrap-anywhere">{branch.email ?? t('table.noEmail')}</span>
                 </TableCell>
                 <TableCell kind="count">
                   {t('expiryDays', { count: branch.defaultExpiryDays })}
@@ -201,20 +169,6 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
                 </TableCell>
                 <TableCell kind="actionsWide">
                   <div className="flex justify-center gap-x-1">
-                    {branch.isActive && branch.email && !isTestMailbox(branch.email) ? (
-                      <RowActionButton
-                        icon={MailIcon}
-                        label={t('gmail.connect')}
-                        disabled={busy}
-                        onClick={() => onConnectGmail(branch)}
-                      />
-                    ) : null}
-                    <RowActionButton
-                      icon={PencilIcon}
-                      label={t('edit.action')}
-                      disabled={busy}
-                      onClick={() => setForm({ mode: 'edit', branch })}
-                    />
                     {branch.isActive && soleActive ? null : branch.isActive ? (
                       <RowActionButton
                         icon={XCircleIcon}
@@ -243,10 +197,10 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
       ) : null}
 
       <BranchFormDialog
-        open={form !== null}
-        onOpenChange={(open) => !open && !saving && setForm(null)}
-        mode={form?.mode ?? 'create'}
-        branch={form?.branch ?? null}
+        open={creating}
+        onOpenChange={(open) => !open && !saving && setCreating(false)}
+        mode="create"
+        branch={null}
         onSubmit={onSubmit}
         pending={saving}
       />

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import BranchChannelsPage from '@/app/(protected)/settings/branches/[branchId]/channels/page';
+import BranchDetailPage from '@/app/(protected)/settings/branches/[branchId]/page';
 import { getBranchChannels } from '@/lib/api/branch-channels';
 import { getBranches } from '@/lib/api/branches';
 import { requireAdmin } from '@/lib/auth/session';
@@ -11,7 +11,10 @@ vi.mock('next/navigation', () => ({
     throw new Error('not found');
   },
 }));
-vi.mock('@/lib/api/branch-channels', () => ({ getBranchChannels: vi.fn() }));
+vi.mock('@/lib/api/branch-channels', () => ({
+  getBranchChannels: vi.fn(),
+  getWhatsAppSignupSettings: vi.fn(),
+}));
 vi.mock('@/lib/api/branches', () => ({ getBranches: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ requireAdmin: vi.fn() }));
 
@@ -30,16 +33,22 @@ beforeEach(() => {
   vi.mocked(getBranchChannels).mockResolvedValue([]);
 });
 
-describe('BranchChannelsPage', () => {
+describe('BranchDetailPage', () => {
   it('requires an administrator and reads the branch named in the route', async () => {
-    await BranchChannelsPage({ params: Promise.resolve({ branchId: BRANCH.id }) });
+    await BranchDetailPage({
+      params: Promise.resolve({ branchId: BRANCH.id }),
+      searchParams: Promise.resolve({}),
+    });
     expect(requireAdmin).toHaveBeenCalledOnce();
     expect(getBranchChannels).toHaveBeenCalledWith(BRANCH.id);
   });
 
   it('does not request channels for a branch outside the authenticated account', async () => {
     await expect(
-      BranchChannelsPage({ params: Promise.resolve({ branchId: 'other-account-branch' }) }),
+      BranchDetailPage({
+        params: Promise.resolve({ branchId: 'other-account-branch' }),
+        searchParams: Promise.resolve({}),
+      }),
     ).rejects.toThrow('not found');
     expect(getBranchChannels).not.toHaveBeenCalled();
   });

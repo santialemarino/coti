@@ -524,6 +524,10 @@
       "title": "Canales de la sucursal",
       "description": "Configurá el correo y WhatsApp de cada sucursal."
     },
+    "branchDetail": {
+      "title": "Sucursal",
+      "description": "Datos y canales de la sucursal."
+    },
     "onboardingSettings": {
       "title": "Configuración inicial",
       "description": "Los pasos que faltan para terminar de configurar la cuenta."
@@ -2737,6 +2741,16 @@
     "backToBranches": "Volver a sucursales"
   },
   "branches": {
+    "detail": {
+      "description": "Sus datos y los canales por los que recibe pedidos y envía cotizaciones.",
+      "data": "Datos",
+      "channels": "Canales"
+    },
+    "emailEdit": {
+      "title": "Correo de la sucursal",
+      "description": "La casilla donde los clientes mandan sus pedidos.",
+      "saved": "Guardamos el correo de la sucursal."
+    },
     "title": "Sucursales",
     "add": "Agregar sucursal",
     "cancel": "Cancelar",

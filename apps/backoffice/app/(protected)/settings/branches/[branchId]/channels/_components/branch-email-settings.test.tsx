@@ -59,3 +59,29 @@ describe('BranchEmailSettings', () => {
     expect(startGmailAuthorization).toHaveBeenCalledWith('branch-1', 'pedidos@gmail.com');
   });
 });
+
+describe('editing the email', () => {
+  // The email has one place: its own card, which asks for it alone and keeps the rest of the branch.
+  it('opens the email alone and saves it with the branch as it is', async () => {
+    const { updateBranch } = await import('@/app/(protected)/settings/branches/actions');
+    vi.mocked(updateBranch).mockResolvedValue({ ok: true });
+    renderSettings('pedidos@corralon.test');
+
+    fireEvent.click(screen.getByRole('button', { name: copy.editEmail }));
+    const input = await screen.findByRole('textbox');
+    expect(document.querySelector('input[name="name"]')).toBeNull();
+    fireEvent.change(input, { target: { value: 'ventas@corralon.com' } });
+    const form = input.closest('form');
+    if (!form) throw new Error('no form in the dialog');
+    fireEvent.submit(form);
+
+    await vi.waitFor(() =>
+      expect(updateBranch).toHaveBeenCalledWith('branch-1', {
+        name: 'Moron',
+        address: '',
+        email: 'ventas@corralon.com',
+        defaultExpiryDays: '7',
+      }),
+    );
+  });
+});
