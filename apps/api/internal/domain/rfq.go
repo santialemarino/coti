@@ -274,6 +274,8 @@ type RfqDetail struct {
 	PublicContact *PublicRFQContact
 	// SplitFrom is the nearest other open order the same sender opened shortly before or after this one.
 	SplitFrom *SplitOrder
+	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
+	BoughtProductIDs []uuid.UUID
 	// IntakeAppendedAt is when a later WhatsApp message joined this order, which the seller can split
 	// back out while the order is unquoted.
 	IntakeAppendedAt *time.Time

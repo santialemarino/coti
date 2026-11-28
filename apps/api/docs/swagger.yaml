@@ -899,6 +899,24 @@ definitions:
       unchanged_rows:
         type: integer
     type: object
+  dto.ConfirmSuggestedRequest:
+    properties:
+      item_ids:
+        items:
+          type: string
+        maxItems: 200
+        minItems: 1
+        type: array
+    required:
+    - item_ids
+    type: object
+  dto.ConfirmSuggestedResponse:
+    properties:
+      item_ids:
+        items:
+          type: string
+        type: array
+    type: object
   dto.ConnectWhatsAppSignupRequest:
     properties:
       business_account_id:
@@ -1114,6 +1132,10 @@ definitions:
         type: string
       body:
         type: string
+      other_live_quotes:
+        description: OtherLiveQuotes is how many other open quotes the client had
+          when this message arrived.
+        type: integer
       received_at:
         type: string
     type: object
@@ -3331,6 +3353,12 @@ definitions:
             $ref: '#/definitions/dto.QuoteItemAlternativeResponse'
           type: array
         type: object
+      bought_product_ids:
+        description: BoughtProductIDs are the products offered on doubtful lines that
+          the client bought before.
+        items:
+          type: string
+        type: array
       changes_requested:
         $ref: '#/definitions/dto.ChangeRequestDiffResponse'
       client_actions:
@@ -9721,6 +9749,35 @@ paths:
       summary: Complete a combo on a quote
       tags:
       - quotes
+  /v1/quotes/{quoteId}/contacted:
+    post:
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Quote id
+        in: path
+        name: quoteId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mark the client as contacted
+      tags:
+      - quotes
   /v1/quotes/{quoteId}/customer-reply/read:
     post:
       description: Settles the pending replies that left a sent quote unchanged up
@@ -10644,6 +10701,55 @@ paths:
       security:
       - BearerAuth: []
       summary: Add a suggested quote recommendation
+      tags:
+      - quotes
+  /v1/quotes/{quoteId}/items/confirm-suggested:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Quote id
+        in: path
+        name: quoteId
+        required: true
+        type: string
+      - description: Lines to confirm
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ConfirmSuggestedRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ConfirmSuggestedResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Confirm several suggested lines at once
       tags:
       - quotes
   /v1/quotes/{quoteId}/message-batches/{batchId}/retry:

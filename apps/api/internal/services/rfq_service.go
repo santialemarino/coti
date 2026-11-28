@@ -528,6 +528,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 					return altErr
 				}
 				detail.Alternatives = alternatives
+				bought, boughtErr := s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
+				if boughtErr != nil {
+					return boughtErr
+				}
+				detail.BoughtProductIDs = bought
 
 				detail.Discounts = []domain.QuoteDiscount{}
 				if s.discounts != nil {

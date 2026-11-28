@@ -897,6 +897,61 @@ func (r *QuoteRepository) ApplyAlternativePricing(
 	return nil
 }
 
+// ListBoughtProductIDs returns which of productIDs the client bought on another quote they accepted.
+func (r *QuoteRepository) ListBoughtProductIDs(ctx context.Context, q Querier, accountID, clientID,
+	exceptQuoteID uuid.UUID, productIDs []uuid.UUID,
+) ([]uuid.UUID, error) {
+	if len(productIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, `SELECT DISTINCT item.product_id
+		FROM quote
+		JOIN quote_item item ON item.account_id = quote.account_id
+		  AND item.version_id = quote.current_version_id
+		WHERE quote.account_id = $1 AND quote.client_id = $2 AND quote.id <> $3
+		  AND quote.current_status = 'ACCEPTED' AND item.product_id = ANY($4)`,
+		accountID, clientID, exceptQuoteID, productIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// ConfirmSuggested settles the AMBIGUOUS lines among itemIDs that carry a proposed product, as
+// confirming each one would, and returns the ones it settled.
+func (r *QuoteRepository) ConfirmSuggested(ctx context.Context, q Querier, accountID, versionID uuid.UUID,
+	itemIDs []uuid.UUID,
+) ([]uuid.UUID, error) {
+	rows, err := q.Query(ctx, `UPDATE quote_item item
+		SET match_status = 'MATCHED', confidence_score = NULL
+		FROM quote_version version
+		WHERE item.account_id = $1 AND item.version_id = $2 AND item.id = ANY($3)
+		  AND item.match_status = 'AMBIGUOUS' AND item.product_id IS NOT NULL
+		  AND version.account_id = $1 AND version.id = $2 AND version.is_immutable = FALSE
+		RETURNING item.id`, accountID, versionID, itemIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// TouchActivity records seller activity on a quote outside Coti; like any write, it clears the
+// follow-up flag (set_quote_updated_at) and restarts the time it counts from.
+func (r *QuoteRepository) TouchActivity(ctx context.Context, q Querier, accountID, branchID,
+	quoteID uuid.UUID,
+) error {
+	tag, err := q.Exec(ctx, `UPDATE quote SET updated_at = now()
+		WHERE account_id = $1 AND branch_id = $2 AND id = $3 AND archived_at IS NULL`,
+		accountID, branchID, quoteID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 // ListAlternativesByItemIDs loads the candidates offered for the given lines, keyed by line and
 // ranked best first. The catalog identity is joined rather than frozen, so a product renamed since
 // the match reads under its current name — the same as the product the line itself matched.
