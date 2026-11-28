@@ -193,8 +193,10 @@ type SplitAppendedResponse struct {
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
-	SplitFrom            *SplitOrderResponse                       `json:"split_from,omitempty"`
-	IntakeAppendedAt     *time.Time                                `json:"intake_appended_at,omitempty"`
+	SplitFrom        *SplitOrderResponse `json:"split_from,omitempty"`
+	IntakeAppendedAt *time.Time          `json:"intake_appended_at,omitempty"`
+	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
+	BoughtProductIDs     []uuid.UUID                               `json:"bought_product_ids,omitempty"`
 	PublicContact        *PublicRFQContactResponse                 `json:"public_contact,omitempty"`
 	OriginalText         *string                                   `json:"original_text,omitempty"`
 	PublicAttachments    []RFQAttachmentResponse                   `json:"public_attachments,omitempty"`
@@ -307,6 +309,18 @@ type ConversationMessageResponse struct {
 	Author     string    `json:"author" enums:"CLIENT,SELLER,SYSTEM"`
 	Body       string    `json:"body"`
 	ReceivedAt time.Time `json:"received_at"`
+	// OtherLiveQuotes is how many other open quotes the client had when this message arrived.
+	OtherLiveQuotes int `json:"other_live_quotes,omitempty"`
+}
+
+// ConfirmSuggestedRequest names the ambiguous lines to settle with their proposed products.
+type ConfirmSuggestedRequest struct {
+	ItemIDs []uuid.UUID `json:"item_ids" binding:"required,min=1,max=200"`
+}
+
+// ConfirmSuggestedResponse is the lines that were settled.
+type ConfirmSuggestedResponse struct {
+	ItemIDs []uuid.UUID `json:"item_ids"`
 }
 
 // ConversationDecisionResponse is the handler's run on a batch and the seller's decision on it.

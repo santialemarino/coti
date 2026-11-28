@@ -8165,6 +8165,52 @@
                 }
             }
         },
+        "/v1/quotes/{quoteId}/contacted": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "quotes"
+                ],
+                "summary": "Mark the client as contacted",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Quote id",
+                        "name": "quoteId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/quotes/{quoteId}/customer-reply/read": {
             "post": {
                 "security": [
@@ -8995,6 +9041,82 @@
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.QuoteItemResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/quotes/{quoteId}/items/confirm-suggested": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quotes"
+                ],
+                "summary": "Confirm several suggested lines at once",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Quote id",
+                        "name": "quoteId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Lines to confirm",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ConfirmSuggestedRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ConfirmSuggestedResponse"
                         }
                     },
                     "400": {
@@ -13267,6 +13389,33 @@
                 }
             }
         },
+        "dto.ConfirmSuggestedRequest": {
+            "type": "object",
+            "required": [
+                "item_ids"
+            ],
+            "properties": {
+                "item_ids": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dto.ConfirmSuggestedResponse": {
+            "type": "object",
+            "properties": {
+                "item_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "dto.ConnectWhatsAppSignupRequest": {
             "type": "object",
             "required": [
@@ -13561,6 +13710,10 @@
                 },
                 "body": {
                     "type": "string"
+                },
+                "other_live_quotes": {
+                    "description": "OtherLiveQuotes is how many other open quotes the client had when this message arrived.",
+                    "type": "integer"
                 },
                 "received_at": {
                     "type": "string"
@@ -16783,6 +16936,13 @@
                         "items": {
                             "$ref": "#/definitions/dto.QuoteItemAlternativeResponse"
                         }
+                    }
+                },
+                "bought_product_ids": {
+                    "description": "BoughtProductIDs are the products offered on doubtful lines that the client bought before.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "changes_requested": {
