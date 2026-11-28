@@ -12,7 +12,7 @@ import (
 
 // boughtProductLister finds which products a client bought on other quotes they accepted.
 type boughtProductLister interface {
-	ListBoughtProductIDs(ctx context.Context, q repository.Querier, accountID, clientID,
+	ListBoughtProductIDs(ctx context.Context, q repository.Querier, tenant domain.Tenant, clientID,
 		exceptQuoteID uuid.UUID, productIDs []uuid.UUID) ([]uuid.UUID, error)
 }
 
@@ -56,7 +56,7 @@ func (s *RFQService) boughtProducts(ctx context.Context, q repository.Querier, t
 			add(alternative.ProductID)
 		}
 	}
-	return lister.ListBoughtProductIDs(ctx, q, tenant.AccountID, *quote.ClientID, quote.ID, productIDs)
+	return lister.ListBoughtProductIDs(ctx, q, tenant, *quote.ClientID, quote.ID, productIDs)
 }
 
 // ConfirmSuggested settles the chosen ambiguous lines with the product each was proposed, in one
