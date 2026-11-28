@@ -232,3 +232,24 @@ describe('RfqConversation', () => {
     expect(view.queryByText(copy.pending)).toBeNull();
   });
 });
+
+describe('another open quote', () => {
+  it("asks whether a message was meant for the client's other open quote", () => {
+    const view = renderConversation({
+      batches: [
+        batch('a', {
+          messages: [
+            { author: 'CLIENT', body: 'sumale 5', received_at: BASE_TIME, other_live_quotes: 1 },
+          ],
+        }),
+      ],
+      pending: [],
+      seller_messages: [],
+      can_discard_ai_changes: false,
+    });
+
+    expect(
+      view.getByText('Este cliente tiene otra cotización abierta: ¿era para esa?'),
+    ).toBeTruthy();
+  });
+});

@@ -25,6 +25,8 @@ import type { RecommendationType } from '@/lib/api/rfqs';
 
 export type ProductSuggestion = CatalogProduct & {
   recommendationType?: RecommendationType | null;
+  // The client bought it on another accepted quote; it only labels and orders, never chooses.
+  boughtBefore?: boolean;
 };
 
 interface ProductSearchDialogProps {
@@ -254,6 +256,11 @@ export function ProductSearchDialog({
                             </p>
                           </div>
                           <span className="flex shrink-0 items-center gap-x-2 text-paragraph-xs text-foreground-muted">
+                            {suggestedIds.has(product.id) && product.boughtBefore ? (
+                              <Badge tone="success" size="sm">
+                                {t('boughtBefore')}
+                              </Badge>
+                            ) : null}
                             {suggestedIds.has(product.id) && (
                               <Badge tone="brand" size="sm">
                                 {suggestedLabel(product)}
