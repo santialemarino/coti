@@ -10,7 +10,9 @@ import {
   useState,
 } from 'react';
 
+import { actionCount } from '@/app/(protected)/rfqs/_components/rfq-queue-groups';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
+import { useTabCount } from '@/hooks/use-tab-count';
 import type { RfqRecord } from '@/lib/api/rfqs';
 import { fetchQueue } from '@/lib/api/rfqs-client';
 
@@ -104,6 +106,7 @@ export function RfqListProvider({
   const invoicingEnabled = invoicing.enabled;
   const invoiceOnPayment = invoicing.onPayment;
   const [records, setRecords] = useState(initialRecords);
+  useTabCount(actionCount(records));
   const [loadFailed, setLoadFailed] = useState(initialLoadFailed);
   const [archivedState, setArchivedState] = useState<ArchivedState>('idle');
   // Bumped by every newer source of truth, so a re-read that lands after one is dropped instead of

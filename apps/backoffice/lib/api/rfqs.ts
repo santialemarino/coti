@@ -72,7 +72,15 @@ export interface RfqRecord {
   acceptanceUnconfirmed?: boolean;
   // The latest unread reply that left a sent quote as it was; null when there is none.
   customerReply?: CustomerReply | null;
+  // When the customer first saw a delivery of the quote; null until they did.
+  viewedAt?: string | null;
+  // When the latest sent delivery expires; null until one was sent.
+  expiresAt?: string | null;
+  // How the latest message carrying the quote went; null until one was sent.
+  lastDeliveryStatus?: SendTrackingStatus | null;
 }
+
+export type SendTrackingStatus = 'PENDING' | 'SENT' | 'DELIVERED' | 'VIEWED' | 'FAILED';
 
 // The reasons a reply that changed nothing is recorded under.
 export type CustomerReplyReason = Extract<
@@ -124,6 +132,9 @@ export interface RfqListItem {
   sale_complete: boolean;
   acceptance_unconfirmed?: boolean;
   customer_reply?: CustomerReplyRaw | null;
+  viewed_at?: string | null;
+  expires_at?: string | null;
+  last_delivery_status?: string | null;
 }
 
 export function mapListItem(item: RfqListItem): RfqRecord {
@@ -158,6 +169,9 @@ export function mapListItem(item: RfqListItem): RfqRecord {
           createdAt: item.customer_reply.created_at,
         }
       : null,
+    viewedAt: item.viewed_at ?? null,
+    expiresAt: item.expires_at ?? null,
+    lastDeliveryStatus: (item.last_delivery_status as SendTrackingStatus | null) ?? null,
   };
 }
 

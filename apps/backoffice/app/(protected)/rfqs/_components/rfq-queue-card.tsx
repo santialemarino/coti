@@ -9,6 +9,11 @@ import {
   customerReplyKind,
 } from '@/app/(protected)/rfqs/_components/customer-reply';
 import { FollowupBadge, followupDue } from '@/app/(protected)/rfqs/_components/followup-badge';
+import {
+  deliveryState,
+  elapsedSince,
+  expiryUrgency,
+} from '@/app/(protected)/rfqs/_components/queue-urgency';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { RfqStatusBadge } from '@/app/(protected)/rfqs/_components/rfq-status-badge';
 import { saleNextStep, type SaleNextStep } from '@/app/(protected)/rfqs/_components/sale-closure';
@@ -53,6 +58,14 @@ export function RfqQueueCard({
   // The stack says the customer wrote; the card says what they seem to want.
   const reply =
     rfq.status === 'SENT' && rfq.customerReply ? customerReplyKind(rfq.customerReply) : null;
+  const now = Date.now();
+  const age = elapsedSince(rfq.createdAt, now);
+  const sent = rfq.status === 'SENT' && !behind;
+  const seen = sent && rfq.viewedAt ? elapsedSince(rfq.viewedAt, now) : null;
+  const expiry = sent ? expiryUrgency(rfq.expiresAt ?? null, now) : null;
+  const followup = followupDue(rfq.needsFollowup, rfq.status, Boolean(rfq.archived));
+  // A chased quote says whether the customer read it or never got it.
+  const delivery = sent && followup ? deliveryState(rfq.lastDeliveryStatus ?? null) : null;
 
   /*
    * The step is a sibling laid over the card's own button, never inside it: a button cannot hold
@@ -99,8 +112,21 @@ export function RfqQueueCard({
           {rfq.processing || rfq.status === 'RECEIVED' ? (
             <RfqStatusBadge status={rfq.status} processing={rfq.processing} size="sm" />
           ) : null}
-          {followupDue(rfq.needsFollowup, rfq.status, Boolean(rfq.archived)) ? (
-            <FollowupBadge flaggedAt={rfq.followupFlaggedAt} size="sm" />
+          {followup ? <FollowupBadge flaggedAt={rfq.followupFlaggedAt} size="sm" /> : null}
+          {delivery ? (
+            <Badge tone={delivery === 'notDelivered' ? 'danger' : 'neutral'} size="sm">
+              {t(`list.delivery.${delivery}`)}
+            </Badge>
+          ) : null}
+          {seen && delivery !== 'read' ? (
+            <Badge tone="brand" size="sm">
+              {t('list.seen', { when: t(`list.age.${seen.unit}`, { count: seen.count }) })}
+            </Badge>
+          ) : null}
+          {expiry ? (
+            <Badge tone={expiry === 'expired' ? 'danger' : 'warning'} size="sm">
+              {t(`list.expiry.${expiry}`)}
+            </Badge>
           ) : null}
           {reply ? (
             <Badge tone={CUSTOMER_REPLY_TONES[reply]} size="sm">
@@ -112,9 +138,18 @@ export function RfqQueueCard({
               {t('list.toReview', { count: rfq.reviewCount })}
             </Badge>
           ) : null}
-          <span className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums">
-            {fmt.dateNumeric(rfq.createdAt)}
+          <span
+            suppressHydrationWarning
+            title={fmt.timestamp(rfq.createdAt)}
+            className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums"
+          >
+            {t(`list.age.${age.unit}`, { count: age.count })}
           </span>
+          {rfq.total ? (
+            <span className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums">
+              {fmt.currency(rfq.total)}
+            </span>
+          ) : null}
         </span>
         {step ? <span aria-hidden="true" className="h-8 shrink-0" /> : null}
         {stacked ? (
