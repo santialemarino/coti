@@ -71,6 +71,11 @@ function MessageList({ messages }: MessageListProps) {
             <p className="text-paragraph-sm text-foreground whitespace-pre-line wrap-anywhere">
               {message.body.replaceAll(QUOTE_LINK_PLACEHOLDER, t('quoteLink'))}
             </p>
+            {!fromSeller && message.other_live_quotes ? (
+              <p className="text-paragraph-xs text-foreground-muted">
+                {t('otherLiveQuotes', { count: message.other_live_quotes })}
+              </p>
+            ) : null}
           </li>
         );
       })}

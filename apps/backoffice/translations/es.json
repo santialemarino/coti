@@ -1693,6 +1693,11 @@
         },
         "followup": {
           "title": "Requiere seguimiento",
+          "contacted": {
+            "button": "Ya le escribí",
+            "pending": "Guardando…",
+            "done": "Listo: el seguimiento se reinicia"
+          },
           "customer": "El cliente no respondió desde el {date}. Escribile para retomar la cotización.",
           "customerUndated": "El cliente todavía no respondió. Escribile para retomar la cotización.",
           "seller": "La cotización no avanza desde el {date}. Revisala y enviala al cliente.",
@@ -1783,6 +1788,16 @@
         "taughtBySeller": "Elegido por una corrección de un vendedor",
         "select": "Seleccionar",
         "suggested": "Sugerido",
+        "boughtBefore": "Lo compró antes",
+        "quantityRationale": "Por qué esta cantidad: {reason}",
+        "confirmSuggested": {
+          "button": "Confirmar sugeridos ({count})",
+          "title": "Confirmar los productos sugeridos",
+          "description": "{count, plural, one {Se confirma # línea} other {Se confirman # líneas}} con el producto propuesto: {lines}.",
+          "confirm": "Confirmar",
+          "pending": "Confirmando…",
+          "done": "{count, plural, one {Se confirmó # línea} other {Se confirmaron # líneas}}"
+        },
         "recommendationType": {
           "ECONOMY": "Alternativa económica",
           "PREMIUM": "Alternativa premium",
@@ -2066,6 +2081,7 @@
         }
       },
       "conversation": {
+        "otherLiveQuotes": "{count, plural, one {Este cliente tiene otra cotización abierta: ¿era para esa?} other {Este cliente tiene # cotizaciones abiertas más: ¿era para otra?}}",
         "title": "Conversación con el cliente",
         "customer": "Cliente",
         "seller": "Cotización enviada",

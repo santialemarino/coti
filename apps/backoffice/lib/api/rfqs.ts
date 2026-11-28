@@ -206,6 +206,8 @@ export interface RfqDetailResponse {
   accepted_by_reply?: boolean;
   // The other open order the same sender opened shortly before or after this one.
   split_from?: SplitOrderResponse;
+  // Products offered on doubtful lines that the client bought on another accepted quote.
+  bought_product_ids?: string[];
   // When a later WhatsApp message joined this order after it was drafted; the seller can split it out.
   intake_appended_at?: string;
 }
@@ -592,6 +594,8 @@ export interface ConversationMessage {
   author: 'CLIENT' | 'SELLER' | 'SYSTEM';
   body: string;
   received_at: string;
+  // How many other open quotes the client had when this message arrived.
+  other_live_quotes?: number;
 }
 
 export interface ConversationDecision {
