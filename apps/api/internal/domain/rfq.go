@@ -119,6 +119,12 @@ type RfqListItem struct {
 	AcceptanceUnconfirmed bool
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; nil when none.
 	CustomerReply *CustomerReply
+	// ViewedAt is when the customer first saw a delivery of the quote; nil until they did.
+	ViewedAt *time.Time
+	// ExpiresAt is when the latest sent delivery of the quote expires; nil until one was sent.
+	ExpiresAt *time.Time
+	// LastDeliveryStatus is how the latest message carrying the quote went; nil until one was sent.
+	LastDeliveryStatus *SendTrackingStatus
 }
 
 // CustomerReply is a reply recorded on a SENT quote without changing it, waiting for the seller.

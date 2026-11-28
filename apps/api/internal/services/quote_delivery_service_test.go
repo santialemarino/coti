@@ -45,6 +45,17 @@ type fakePublicQuoteSends struct {
 	send      *domain.QuoteSend
 	err       error
 	reads     []string
+	viewed    []string
+}
+
+func (f *fakePublicQuoteSends) MarkViewed(_ context.Context, _ repository.Querier, accountID uuid.UUID,
+	token string,
+) error {
+	if accountID != f.accountID {
+		return errors.New("marked under another account")
+	}
+	f.viewed = append(f.viewed, token)
+	return nil
 }
 
 func (f *fakePublicQuoteSends) ListByOperation(context.Context, repository.Querier, uuid.UUID,
@@ -973,5 +984,29 @@ func TestQuoteDeliveryService_RespondPublic_RejectionFeedback(t *testing.T) {
 	action := h.clientActions.created[0]
 	if action.Comment == nil || *action.Comment != "Delivery takes too long." || action.VersionID != testVersionID || *action.QuoteSendID != send.ID {
 		t.Fatalf("feedback not pinned to the delivery: %+v", action)
+	}
+}
+
+// A portal view is recorded under the token's own account, and an unknown token records nothing.
+func TestQuoteDeliveryService_MarkViewedRecordsUnderTheTokensAccount(t *testing.T) {
+	t.Parallel()
+	h := newQuoteActionHarness()
+
+	if err := h.service.MarkViewed(context.Background(), " "+h.token+" "); err != nil {
+		t.Fatalf("MarkViewed() = %v", err)
+	}
+	if len(h.sends.viewed) != 1 || h.sends.viewed[0] != h.token {
+		t.Errorf("viewed = %v, want the trimmed token once", h.sends.viewed)
+	}
+
+	h.sends.err = domain.ErrNotFound
+	if err := h.service.MarkViewed(context.Background(), "unknown"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("MarkViewed(unknown) = %v, want not found", err)
+	}
+	if err := h.service.MarkViewed(context.Background(), "  "); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("MarkViewed(blank) = %v, want not found", err)
+	}
+	if len(h.sends.viewed) != 1 {
+		t.Errorf("viewed = %v, want nothing more", h.sends.viewed)
 	}
 }

@@ -216,7 +216,8 @@ const rfqListColumns = `r.id, r.client_id,
 		        COALESCE(lines.to_review, 0),
 		        ` + rfqClosureColumns + `,
 		        q.acceptance_unconfirmed_at IS NOT NULL,
-		        reply.reason, reply.reply_acceptance, reply.created_at`
+		        reply.reason, reply.reply_acceptance, reply.created_at,
+		        delivery.viewed_at, delivery.expires_at, operation.last_status`
 
 // rfqListJoins reaches every table rfqListColumns reads. It binds the invoice environment at $5 and
 // the record-only reply reasons at $6.
@@ -229,7 +230,8 @@ var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.acc
 		 LEFT JOIN quote_version qt ON qt.id = q.current_version_id AND qt.account_id = r.account_id
 		 ` + rfqCurrentLineCounts + `
 		 ` + rfqClosureJoins + `
-		 ` + rfqCustomerReply
+		 ` + rfqCustomerReply + `
+		 ` + rfqDelivery
 
 // rfqCustomerReply is the newest reply on a SENT quote's current version that changed nothing and
 // the seller has not settled, read since the quote last became SENT: an undone acceptance or a
@@ -249,6 +251,34 @@ const rfqCustomerReply = `LEFT JOIN LATERAL (
 		   ORDER BY hd.created_at DESC, hd.id DESC
 		   LIMIT 1
 		 ) reply ON TRUE`
+
+/*
+ * rfqDelivery is what the customer did with the version they were sent, the quote's current one:
+ * when they first saw it through any link (the quote's or a follow-up's), when its sent delivery
+ * expires, and how the latest message went. One send operation can reach several phones and
+ * addresses at once, all created together, so the latest operation reports its best outcome.
+ */
+const rfqDelivery = `LEFT JOIN LATERAL (
+		   SELECT min(s.viewed_at) AS viewed_at,
+		          max(s.expires_at) FILTER (WHERE s.sent_at IS NOT NULL AND s.purpose = 'QUOTE') AS expires_at
+		   FROM quote_send s
+		   WHERE s.account_id = r.account_id AND s.version_id = q.current_version_id
+		 ) delivery ON TRUE
+		 LEFT JOIN LATERAL (
+		   SELECT (ARRAY['FAILED', 'SENT', 'DELIVERED', 'VIEWED'])[max(CASE s.tracking_status
+		            WHEN 'FAILED' THEN 1 WHEN 'SENT' THEN 2 WHEN 'DELIVERED' THEN 3 WHEN 'VIEWED' THEN 4 END)]
+		            AS last_status
+		   FROM quote_send s
+		   JOIN channel ch ON ch.account_id = s.account_id AND ch.id = s.channel_id
+		   WHERE s.account_id = r.account_id AND s.version_id = q.current_version_id
+		     AND ch.type <> 'WEBAPP'
+		     AND s.idempotency_key = (
+		       SELECT latest.idempotency_key FROM quote_send latest
+		       JOIN channel lc ON lc.account_id = latest.account_id AND lc.id = latest.channel_id
+		       WHERE latest.account_id = r.account_id AND latest.version_id = q.current_version_id
+		         AND lc.type <> 'WEBAPP'
+		       ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
+		 ) operation ON TRUE`
 
 // rfqCurrentLineCounts counts the lines of the quote's current version, and those matching left
 // for the seller: an earlier version's lines are history, not work.
@@ -335,6 +365,7 @@ func scanRfqListItem(row pgx.Row) (*domain.RfqListItem, error) {
 		&item.Closure.PaidAt, &item.Closure.PaidBy, &item.Closure.InvoiceWaivedAt,
 		&item.Closure.InvoiceWaivedBy, &item.Closure.Invoiced, &item.Closure.InvoicePending, &item.Closure.InvoicingEnabled,
 		&item.AcceptanceUnconfirmed, &replyReason, &replyAcceptance, &replyAt,
+		&item.ViewedAt, &item.ExpiresAt, &item.LastDeliveryStatus,
 	); err != nil {
 		return nil, err
 	}
