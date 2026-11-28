@@ -238,6 +238,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 	// pool, an admin steers the whole branch.
 	rfqs.PUT("/:rfqId/seller", middleware.RequireAdmin(), h.Rfq.SetSeller)
 	rfqs.PUT("/:rfqId/archive", h.Rfq.SetFailedArchived)
+	rfqs.POST("/:rfqId/split-appended", h.Rfq.SplitAppended)
 	rfqs.GET("/:rfqId/attachments", h.RFQAttachment.List)
 	rfqs.POST("/:rfqId/attachments", h.RFQAttachment.Upload)
 	inbound := verified.Group("/inbound-messages")

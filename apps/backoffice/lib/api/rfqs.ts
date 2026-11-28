@@ -192,6 +192,8 @@ export interface RfqDetailResponse {
   accepted_by_reply?: boolean;
   // The other open order the same sender opened shortly before or after this one.
   split_from?: SplitOrderResponse;
+  // When a later WhatsApp message joined this order after it was drafted; the seller can split it out.
+  intake_appended_at?: string;
 }
 
 export interface SplitOrderResponse {

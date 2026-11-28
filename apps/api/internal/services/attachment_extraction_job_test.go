@@ -96,7 +96,7 @@ type fakeFolder struct {
 
 func (f *fakeFolder) FoldAttachmentsIntoQuote(ctx context.Context, _ domain.Tenant,
 	rfqID uuid.UUID, blocks []domain.Content,
-	extracted string) (domain.AttachmentFoldOutcome, error) {
+	extracted string, _ int) (domain.AttachmentFoldOutcome, error) {
 	f.calls = append(f.calls, foldCall{rfqID: rfqID, blocks: blocks, extracted: extracted,
 		scope: domain.AIUsageScopeFrom(ctx)})
 	if f.err != nil {

@@ -15,10 +15,13 @@ import (
 )
 
 type fakeIntakeWindows struct {
-	open     *domain.IntakeWindow
-	opened   []domain.NewIntakeWindow
-	extended map[uuid.UUID]time.Time
-	windowed map[uuid.UUID]bool
+	open       *domain.IntakeWindow
+	appendable *domain.IntakeWindow
+	since      time.Time
+	opened     []domain.NewIntakeWindow
+	extended   map[uuid.UUID]time.Time
+	reopened   map[uuid.UUID]time.Time
+	windowed   map[uuid.UUID]bool
 }
 
 func (f *fakeIntakeWindows) Get(_ context.Context, _ repository.Querier, _, rfqID uuid.UUID,
@@ -35,6 +38,13 @@ func (f *fakeIntakeWindows) FindOpen(context.Context, repository.Querier, uuid.U
 	return f.open, nil
 }
 
+func (f *fakeIntakeWindows) FindAppendable(_ context.Context, _ repository.Querier, _, _, _ uuid.UUID,
+	_ string, since time.Time,
+) (*domain.IntakeWindow, error) {
+	f.since = since
+	return f.appendable, nil
+}
+
 func (f *fakeIntakeWindows) Open(_ context.Context, _ repository.Querier, in domain.NewIntakeWindow) error {
 	f.opened = append(f.opened, in)
 	return nil
@@ -44,6 +54,13 @@ func (f *fakeIntakeWindows) Extend(_ context.Context, _ repository.Querier, _, r
 	closesAt time.Time,
 ) error {
 	f.extended[rfqID] = closesAt
+	return nil
+}
+
+func (f *fakeIntakeWindows) Reopen(_ context.Context, _ repository.Querier, _, rfqID uuid.UUID,
+	_, closesAt time.Time,
+) error {
+	f.reopened[rfqID] = closesAt
 	return nil
 }
 
@@ -89,14 +106,14 @@ type intakeFixture struct {
 func newIntakeFixture() *intakeFixture {
 	f := &intakeFixture{
 		windows: &fakeIntakeWindows{extended: map[uuid.UUID]time.Time{},
-			windowed: map[uuid.UUID]bool{}},
+			reopened: map[uuid.UUID]time.Time{}, windowed: map[uuid.UUID]bool{}},
 		rfqs:        &fakeIntakeRFQs{appended: map[uuid.UUID][]string{}},
 		attachments: &fakeIntakeAttachments{batches: map[uuid.UUID][]domain.NewRetainedAttachment{}},
 		now:         time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC),
 	}
 	f.window = NewWhatsAppIntakeWindow(nil, f.windows, f.rfqs, f.attachments, &fakeObjectStorage{},
-		config.RFQConfig{IntakeWindowIdle: 90 * time.Second, IntakeWindowMax: 5 * time.Minute},
-		func() {}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		config.RFQConfig{IntakeWindowIdle: 90 * time.Second, IntakeWindowMax: 5 * time.Minute,
+			SplitOrderWindow: time.Hour}, func() {}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.window.now = func() time.Time { return f.now }
 	f.window.after = func(d time.Duration, _ func()) { f.waits = append(f.waits, d) }
 	return f
@@ -134,6 +151,9 @@ func TestWhatsAppIntakeWindow_AdmitOpensAnOrderReadOnlyWhenTheSenderStops(t *tes
 	if len(f.waits) != 1 || f.waits[0] < 90*time.Second {
 		t.Errorf("sweep wakes = %v, want one after the window closes", f.waits)
 	}
+	if !f.windows.since.Equal(f.now.Add(-time.Hour)) {
+		t.Errorf("appendable since = %v, want the split-order window back", f.windows.since)
+	}
 }
 
 // Each message restarts the idle span, but the cap since the first message bounds it: a sender who
@@ -160,6 +180,30 @@ func TestWhatsAppIntakeWindow_AdmitExtendsAnOpenWindowUpToTheCap(t *testing.T) {
 	}
 	if len(f.attachments.batches[rfqID]) != 1 {
 		t.Errorf("files = %v, want the message stored on the open order", f.attachments.batches[rfqID])
+	}
+}
+
+// A message after the window closed joins the sender's unquoted order, stored there for the sweep.
+func TestWhatsAppIntakeWindow_AdmitReopensTheSendersUnquotedOrder(t *testing.T) {
+	t.Parallel()
+	f := newIntakeFixture()
+	rfqID := uuid.New()
+	f.windows.appendable = &domain.IntakeWindow{RFQID: rfqID, OpenedAt: f.now.Add(-20 * time.Minute)}
+
+	admitted, err := f.window.Admit(context.Background(), nil, intakeRoute,
+		intakeText("agregá 2 baldes de hidrófugo"))
+	if err != nil || admitted == nil || admitted.RFQID != rfqID {
+		t.Fatalf("Admit() = %v, %v; want the earlier order", admitted, err)
+	}
+	if want := f.now.Add(90 * time.Second); !f.windows.reopened[rfqID].Equal(want) {
+		t.Errorf("reopened until %v, want %v", f.windows.reopened[rfqID], want)
+	}
+	if files := f.attachments.batches[rfqID]; len(files) != 1 ||
+		files[0].Status != domain.AttachmentProcessingPending {
+		t.Errorf("files = %#v, want the late message waiting on the earlier order", files)
+	}
+	if len(f.rfqs.created) != 0 {
+		t.Errorf("created = %#v, want no new order", f.rfqs.created)
 	}
 }
 

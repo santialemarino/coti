@@ -794,6 +794,19 @@ export async function addComboItems(
   return body.items;
 }
 
+// Moves what later WhatsApp messages added to an order into a new order; returns its ID.
+export async function splitAppendedRfq(rfqId: string, branchId: string): Promise<string> {
+  const response = await fetch(`/api/rfqs/${encodeURIComponent(rfqId)}/split-appended`, {
+    method: 'POST',
+    headers: branchHeaders(branchId, true),
+    body: '{}',
+    cache: 'no-store',
+  });
+  if (!response.ok) await throwApiError(response);
+  const body = (await response.json()) as { rfq_id: string };
+  return body.rfq_id;
+}
+
 export async function setFailedRfqArchived(
   rfqId: string,
   archived: boolean,

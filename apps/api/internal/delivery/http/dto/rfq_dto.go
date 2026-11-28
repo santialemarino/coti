@@ -178,11 +178,17 @@ type SplitOrderResponse struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// SplitAppendedResponse is the order a split moved the later messages into.
+type SplitAppendedResponse struct {
+	RFQID uuid.UUID `json:"rfq_id"`
+}
+
 // RfqDetailResponse is returned by GET /v1/rfqs/{rfqId}. It includes the RFQ
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
 	SplitFrom            *SplitOrderResponse                       `json:"split_from,omitempty"`
+	IntakeAppendedAt     *time.Time                                `json:"intake_appended_at,omitempty"`
 	PublicContact        *PublicRFQContactResponse                 `json:"public_contact,omitempty"`
 	OriginalText         *string                                   `json:"original_text,omitempty"`
 	PublicAttachments    []RFQAttachmentResponse                   `json:"public_attachments,omitempty"`

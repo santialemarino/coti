@@ -17,8 +17,12 @@ type intakeWindowStore interface {
 	Get(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
 	FindOpen(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID,
 		senderID string, now time.Time) (*domain.IntakeWindow, error)
+	FindAppendable(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID,
+		senderID string, since time.Time) (*domain.IntakeWindow, error)
 	Open(ctx context.Context, q repository.Querier, in domain.NewIntakeWindow) error
 	Extend(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID, closesAt time.Time) error
+	Reopen(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID,
+		openedAt, closesAt time.Time) error
 }
 
 type intakeWindowRFQs interface {
@@ -44,6 +48,9 @@ type admittedMessage struct {
  * become a failed greeting and three partial orders. Each message is stored on the order as a file
  * and nothing is read until the sender has been quiet for the idle span, or the cap since the first
  * message passes; the attachment sweep then reads the whole order at once.
+ *
+ * A message that arrives after the window closed still joins the sender's latest order while no
+ * one has quoted it, and marks it appended so the seller can split it back out.
  */
 type WhatsAppIntakeWindow struct {
 	db          tenantTxRunner
@@ -106,6 +113,18 @@ func (w *WhatsAppIntakeWindow) Admit(ctx context.Context, q repository.Querier,
 		return nil, nil
 	}
 	closes := domain.IntakeWindowClose(now, now, w.cfg.IntakeWindowIdle, w.cfg.IntakeWindowMax)
+	earlier, err := w.windows.FindAppendable(ctx, q, route.AccountID, route.BranchID,
+		route.ChannelID, message.SenderID, now.Add(-w.cfg.SplitOrderWindow))
+	if err != nil {
+		return nil, err
+	}
+	if earlier != nil {
+		if err := w.windows.Reopen(ctx, q, route.AccountID, earlier.RFQID, now, closes); err != nil {
+			return nil, err
+		}
+		return w.add(ctx, q, route, earlier.RFQID, message, text, closes)
+	}
+
 	rfqID := uuid.New()
 	files, err := whatsAppMessageFiles(ctx, w.storage, route.AccountID, rfqID, message)
 	if err != nil {

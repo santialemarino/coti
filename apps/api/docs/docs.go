@@ -11185,6 +11185,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/rfqs/{rfqId}/split-appended": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Split later messages out of an order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SplitAppendedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/sellers": {
             "get": {
                 "security": [
@@ -16727,6 +16782,9 @@ const docTemplate = `{
                 "inbound_whatsapp_phone": {
                     "type": "string"
                 },
+                "intake_appended_at": {
+                    "type": "string"
+                },
                 "items": {
                     "type": "array",
                     "items": {
@@ -17570,6 +17628,14 @@ const docTemplate = `{
                 },
                 "tokens": {
                     "$ref": "#/definitions/dto.TokenResponse"
+                }
+            }
+        },
+        "dto.SplitAppendedResponse": {
+            "type": "object",
+            "properties": {
+                "rfq_id": {
+                    "type": "string"
                 }
             }
         },

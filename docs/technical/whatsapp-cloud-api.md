@@ -156,8 +156,14 @@ What the window gathered decides what follows:
   and the order the window opened is removed.
 - **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.
 
-A message that arrives after the window closed opens a new order, shown beside the earlier one with
-«Otro pedido de este cliente».
+A message that arrives after the window closed joins the sender's latest order, opened within
+`RFQ_SPLIT_ORDER_WINDOW_MINUTES`, while no one has quoted it (still being read, or a draft not
+archived). The sweep reads only the new material and adds its lines to the draft, never a second
+draft version; the order is marked appended and the window records the lines it added. The seller
+sees «Se sumaron mensajes que llegaron después» with «Separar en otro pedido»
+(`POST /v1/rfqs/{rfqId}/split-appended`), which removes those lines from the draft, moves the later
+messages and their files to a new order, and has the sweep read it. Once the order was quoted, a
+later message is a new order, shown with «Otro pedido de este cliente».
 
 A **reaction** (👍 on a quote message) is materialized as a message whose text is the emoji, but only
 when its sender has a live quote conversation: it joins that conversation like any reply, and with no

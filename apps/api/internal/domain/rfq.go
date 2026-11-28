@@ -268,6 +268,9 @@ type RfqDetail struct {
 	PublicContact *PublicRFQContact
 	// SplitFrom is the nearest other open order the same sender opened shortly before or after this one.
 	SplitFrom *SplitOrder
+	// IntakeAppendedAt is when a later WhatsApp message joined this order, which the seller can split
+	// back out while the order is unquoted.
+	IntakeAppendedAt *time.Time
 	// OriginalText is the order exactly as it arrived, on every channel.
 	OriginalText      *string
 	PublicAttachments []AttachmentLink

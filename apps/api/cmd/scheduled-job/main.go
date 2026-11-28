@@ -127,7 +127,7 @@ func run() error {
 	// A gathered WhatsApp order that named no material is filed as a message, as the API's sweep does.
 	inboundMessageRepo := repository.NewInboundChannelMessageRepository()
 	rfqService.WithInboundMessages(inboundMessageRepo).
-		WithIntakeWindows(repository.NewRFQIntakeWindowRepository(), attachmentRepo)
+		WithIntakeWindows(repository.NewRFQIntakeWindowRepository(), attachmentRepo, inboundMessageRepo, nil)
 	// The same handler the API's ticker runs: the job is only its backstop.
 	messageBatchRepo := repository.NewMessageBatchRepository()
 	var changeProposer domain.ChangeRequestHandler
