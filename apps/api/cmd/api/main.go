@@ -307,6 +307,7 @@ func run() error {
 			rfqAttachmentRepo, channelRepo, objectStorage.Storage, cfg.Storage.MaxFileSize).
 			WithContacts(contactService).
 			WithThreads(inboundChannelMessageRepo, intakeWindowRepo, rfqRepo).
+			WithConversations(conversationService).
 			WithRecordedCallback(wakeAttachments)
 		gmailWorker = services.NewGmailSyncWorker(db, mailboxes, channelSealer,
 			gmail.NewFactory(cfg.Gmail), services.NewEmailSyncService(intake), cfg.Gmail.PollInterval, log)

@@ -62,6 +62,14 @@ synchronization can resume without reprocessing already recorded messages.
 
 Automated mail — `Auto-Submitted`, `Precedence` bulk/list/junk or mailing-list headers, or a
 no-reply/bounce sender — is kept as a non-order of kind `AUTOMATED` with no RFQ and no stored file.
+A mail from an address a live quote was sent to continues that quote's conversation, as a WhatsApp
+message does (see [Conversation routing](whatsapp-cloud-api.md#conversation-routing)): a reply goes
+to the quote of its own thread's order when that quote is live and was sent to the sender, and any
+other mail to the sender's newest live quote, or the one it names in its subject or text. Only the
+reply's own text is kept, and the conversation handler decides whether it changes the quote, answers
+it or is a new order. A reply whose thread's order is closed does not move to another quote. A mail
+carrying files, and a forward, always opens an order, since a conversation keeps no files.
+
 Each stored message keeps its `Message-ID` and Gmail thread id. A reply (one carrying `In-Reply-To`
 or `References`) from the same sender joins the order its thread belongs to while that order is
 still open to new material: received and not yet read, or with a draft quote not yet sent. Only the
