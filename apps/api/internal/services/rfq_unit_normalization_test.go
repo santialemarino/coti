@@ -35,6 +35,9 @@ func TestRFQService_NormalizesCommercialUnits(t *testing.T) {
 		{"unknown", "10", "extrañas", "Cemento 50 kg", "bolsa", "10", "extrañas", true},
 		{"different containers", "2", "balde", "Cemento 50 kg", "bolsa", "2", "balde", true},
 		{"partial bag needs review", "75", "kg", "Cemento 50 kg", "bolsa", "75", "kg", true},
+		{"fraction package needs review", "2", "kg", "Pastina 1/2 kg", "bolsa", "2", "kg", true},
+		{"thousands package needs review", "3", "tn", "Arena big bag 1.000 kg", "bolsa", "3", "tn", true},
+		{"decimal package still converts", "3", "kg", "Pastina 1,5 kg", "bolsa", "2", "bolsa", false},
 		{"missing quantity", "0", "bolsas", "Cemento 50 kg", "bolsa", "0", "bolsa", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
