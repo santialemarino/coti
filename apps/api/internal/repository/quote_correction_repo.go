@@ -90,13 +90,21 @@ func (r *QuoteCorrectionRepository) Enqueue(ctx context.Context, q Querier, acco
 	return pending, err
 }
 
+// normalizedPhrase spells a column the way normalizeCorrectionSource does: lower case, every run of
+// whitespace, non-breaking spaces included, one space, none at the ends.
+func normalizedPhrase(column string) string {
+	return `lower(btrim(regexp_replace(` + column + `, '[\s\u00a0]+', ' ', 'g')))`
+}
+
 // synonymSuggestionFilter keeps the catalog corrections sellers repeated at least $2 times, to an
-// active product, that nobody dismissed and that are neither its name nor already its synonym.
-const synonymSuggestionFilter = `m.account_id = $1 AND m.kind = 'CATALOG' AND m.support_count >= $2
+// active product, that nobody dismissed, that fit a synonym's 255 characters and that are neither
+// its name nor already its synonym.
+var synonymSuggestionFilter = `m.account_id = $1 AND m.kind = 'CATALOG' AND m.support_count >= $2
 	AND m.synonym_dismissed_at IS NULL AND p.is_active
-	AND lower(regexp_replace(btrim(p.canonical_name), '\s+', ' ', 'g')) <> m.normalized_source
+	AND char_length(m.normalized_source) <= 255
+	AND ` + normalizedPhrase("p.canonical_name") + ` <> m.normalized_source
 	AND NOT EXISTS (SELECT 1 FROM product_synonym s WHERE s.account_id = $1 AND s.product_id = p.id
-	                AND lower(regexp_replace(btrim(s.term), '\s+', ' ', 'g')) = m.normalized_source)`
+	                AND ` + normalizedPhrase("s.term") + ` = m.normalized_source)`
 
 const synonymSuggestionColumns = `m.id, m.source_text, m.support_count, p.id, p.code,
 	p.canonical_name, m.last_seen_at`
