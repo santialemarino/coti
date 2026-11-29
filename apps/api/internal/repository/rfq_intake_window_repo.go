@@ -71,6 +71,42 @@ func (r *RFQIntakeWindowRepository) FindAppendable(ctx context.Context, q Querie
 		accountID, branchID, channelID, senderID, since))
 }
 
+// Appendable reports whether rfqID can still take later material: nobody has quoted it yet, so it is
+// still being read or is a draft not put away.
+func (r *RFQIntakeWindowRepository) Appendable(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID,
+) (bool, error) {
+	var appendable bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (
+		   SELECT 1 FROM rfq
+		   LEFT JOIN quote ON quote.account_id = rfq.account_id AND quote.rfq_id = rfq.id
+		   WHERE rfq.account_id = $1 AND rfq.id = $2 AND rfq.archived_at IS NULL
+		     AND ((quote.id IS NULL AND rfq.status = 'RECEIVED')
+		       OR (quote.current_status = 'DRAFT' AND quote.archived_at IS NULL)))`,
+		accountID, rfqID).Scan(&appendable)
+	return appendable, err
+}
+
+// MarkAppended records that later material joined rfqID at at, in its window, opening one for an order
+// that never had one. As with Reopen, only a drafted order is marked, and the earliest mark is kept.
+func (r *RFQIntakeWindowRepository) MarkAppended(ctx context.Context, q Querier,
+	in domain.NewIntakeWindow,
+) error {
+	_, err := q.Exec(ctx, `INSERT INTO rfq_intake_window
+		 (account_id, rfq_id, branch_id, channel_id, sender_id, opened_at, closes_at, appended_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7,
+		         CASE WHEN EXISTS (SELECT 1 FROM quote WHERE quote.account_id = $1 AND quote.rfq_id = $2)
+		              THEN now() END)
+		 ON CONFLICT (account_id, rfq_id) DO UPDATE
+		 SET opened_at = EXCLUDED.opened_at, closes_at = EXCLUDED.closes_at,
+		     appended_at = CASE WHEN EXISTS (SELECT 1 FROM quote
+		                                      WHERE quote.account_id = $1 AND quote.rfq_id = $2)
+		                        THEN COALESCE(rfq_intake_window.appended_at, now())
+		                        ELSE rfq_intake_window.appended_at END`,
+		in.AccountID, in.RFQID, in.BranchID, in.ChannelID, in.SenderID, in.OpenedAt, in.ClosesAt)
+	return err
+}
+
 // Open records the window a new order was opened with.
 func (r *RFQIntakeWindowRepository) Open(ctx context.Context, q Querier,
 	in domain.NewIntakeWindow,

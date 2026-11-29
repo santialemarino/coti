@@ -2,6 +2,7 @@ package gmail
 
 import (
 	"encoding/base64"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -118,5 +119,45 @@ func TestDecodeRaw_BoundsAndDecodesGmailBase64URL(t *testing.T) {
 	}
 	if _, err := DecodeRaw("invalid!", 100); err == nil {
 		t.Fatal("invalid base64url must be refused")
+	}
+}
+
+func TestParseMessage_ListsTheMessagesAReplyAnswers(t *testing.T) {
+	raw := strings.Join([]string{
+		"From: cliente@example.com",
+		"In-Reply-To: <b@mail.test>",
+		"References: <a@mail.test>\r\n <b@mail.test> <no-at-sign> <c@mail.test>",
+		"Content-Type: text/plain", "", "Dale, mandame 30", "",
+	}, "\r\n")
+	message, err := ParseMessage([]byte(raw), 1024, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"<b@mail.test>", "<a@mail.test>", "<c@mail.test>"}
+	if strings.Join(message.Referenced, " ") != strings.Join(want, " ") {
+		t.Errorf("referenced = %q, want %q", message.Referenced, want)
+	}
+
+	long := make([]string, 0, maxReferencedMessageIDs+10)
+	for i := range maxReferencedMessageIDs + 10 {
+		long = append(long, "<m"+strconv.Itoa(i)+"@mail.test>")
+	}
+	raw = strings.Join([]string{"From: cliente@example.com", "References: " + strings.Join(long, " "), "Content-Type: text/plain", "", "x", ""}, "\r\n")
+	if message, err = ParseMessage([]byte(raw), 1024, 20); err != nil {
+		t.Fatal(err)
+	}
+	if len(message.Referenced) != maxReferencedMessageIDs {
+		t.Errorf("a long References kept %d ids, want %d", len(message.Referenced), maxReferencedMessageIDs)
+	}
+}
+
+func TestValidThreadID_AcceptsOnlyGmailHex(t *testing.T) {
+	for id, want := range map[string]bool{
+		"18c2f0a9b1d3e4f5": true, "": false, "18c2 f0": false, "<a@b>": false,
+		strings.Repeat("a", 65): false,
+	} {
+		if got := validThreadID(id); got != want {
+			t.Errorf("validThreadID(%q) = %v, want %v", id, got, want)
+		}
 	}
 }

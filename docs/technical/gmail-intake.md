@@ -62,9 +62,13 @@ synchronization can resume without reprocessing already recorded messages.
 
 Automated mail — `Auto-Submitted`, `Precedence` bulk/list/junk or mailing-list headers, or a
 no-reply/bounce sender — is kept as a non-order of kind `AUTOMATED` with no RFQ and no stored file.
-Every other new inbox message is treated as a separate request, including unrelated mail and
-replies to an existing conversation. Threading and request classification are not implemented; use a
-dedicated intake mailbox and have a seller review its requests.
+Each stored message keeps its `Message-ID` and Gmail thread id. A reply (one carrying `In-Reply-To`
+or `References`) from the same sender joins the order its thread belongs to while that order is
+still open to new material: received and not yet read, or with a draft quote not yet sent. Only the
+reply's own text is added, without the quoted history, and the order is marked as having received
+more messages so the seller can split them apart. A reply that matches an exact earlier message wins
+over one that only shares the thread. Any other inbox message, including one with the same subject
+but no reply headers, is a separate request.
 
 `GMAIL_REQUEST_TIMEOUT_SECONDS` limits each provider request. `GMAIL_MAX_RAW_BYTES`,
 `GMAIL_MAX_JSON_BYTES` and `GMAIL_MAX_MIME_PARTS` bound message processing. A message larger than

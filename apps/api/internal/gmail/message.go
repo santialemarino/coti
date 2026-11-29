@@ -26,6 +26,8 @@ type ParsedMessage struct {
 	Attachments []Attachment
 	// MessageID is the Message-ID header with its angle brackets, blank when absent or malformed.
 	MessageID string
+	// Referenced are the messages it answers (In-Reply-To, then References), each in angle brackets.
+	Referenced []string
 	// Automated marks mail no automatic reply may answer (RFC 3834 and mailing-list headers).
 	Automated bool
 }
@@ -78,6 +80,7 @@ func ParseMessage(raw []byte, maxPartBytes int64, maxParts int) (ParsedMessage, 
 	if id, idErr := reader.Header.MessageID(); idErr == nil && validMessageID(id) {
 		result.MessageID = "<" + id + ">"
 	}
+	result.Referenced = referencedMessageIDs(reader.Header)
 	result.Automated = automatedMail(reader.Header)
 	var plain, rich []string
 	for count := 0; ; count++ {
@@ -137,6 +140,26 @@ func ParseMessage(raw []byte, maxPartBytes int64, maxParts int) (ParsedMessage, 
 		result.Text = strings.TrimSpace(strings.Join(rich, "\n\n"))
 	}
 	return result, nil
+}
+
+// maxReferencedMessageIDs bounds how much of a long thread's References one reply may name.
+const maxReferencedMessageIDs = 50
+
+// referencedMessageIDs lists the valid ids a message answers, In-Reply-To first, without repeats.
+func referencedMessageIDs(header mimemail.Header) []string {
+	var ids []string
+	seen := map[string]bool{}
+	for _, key := range []string{"In-Reply-To", "References"} {
+		// Scanned token by token: one malformed id must not cost the reply the rest of its thread.
+		for _, token := range strings.Split(header.Get(key), "<")[1:] {
+			id, _, closed := strings.Cut(token, ">")
+			if closed && validMessageID(id) && !seen[id] && len(ids) < maxReferencedMessageIDs {
+				seen[id] = true
+				ids = append(ids, "<"+id+">")
+			}
+		}
+	}
+	return ids
 }
 
 // validMessageID keeps a header value safe to echo in In-Reply-To: one token, no folding.
