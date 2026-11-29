@@ -99,6 +99,34 @@ func (s *ConversationService) Route(ctx context.Context, q repository.Querier,
 	return nil, nil
 }
 
+// RouteThread finds the conversation of the order an email thread is about, when that order's
+// quote is live and was sent to the sender. The thread names the quote, so no other one is counted.
+func (s *ConversationService) RouteThread(ctx context.Context, q repository.Querier,
+	route domain.InboundChannelRoute, senderID string, rfqID uuid.UUID,
+) (*domain.ConversationRoute, error) {
+	if err := route.Validate(); err != nil {
+		return nil, err
+	}
+	destinations, err := domain.InboundSenderDestinations(route.ChannelType, senderID)
+	if errors.Is(err, domain.ErrInvalidInput) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := s.sends.ListLiveConversations(ctx, q, route.AccountID, route.BranchID,
+		route.ChannelID, destinations, s.now())
+	if err != nil {
+		return nil, err
+	}
+	for _, candidate := range candidates {
+		if candidate.RFQID == rfqID {
+			return s.claim(ctx, q, route, candidate, 0)
+		}
+	}
+	return nil, nil
+}
+
 // claim locks a candidate's quote and returns its route when it still takes a conversation.
 func (s *ConversationService) claim(ctx context.Context, q repository.Querier,
 	route domain.InboundChannelRoute, candidate domain.ConversationCandidate, others int,

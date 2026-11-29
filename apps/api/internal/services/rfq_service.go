@@ -1344,6 +1344,27 @@ func (s *RFQService) CreateInboundTextDraftForMessage(
 	return s.createInboundTextDraft(ctx, route, in, &rfqID)
 }
 
+// CreateConversationOrder turns a conversation the customer meant as a separate order into one on
+// the channel it arrived through, resuming the RFQ with rfqID.
+func (s *RFQService) CreateConversationOrder(ctx context.Context, tenant domain.Tenant,
+	channelID uuid.UUID, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
+) (*domain.TextRFQDraft, error) {
+	if s.channels == nil {
+		return nil, fmt.Errorf("%w: conversation orders need the channel reader", domain.ErrNotConfigured)
+	}
+	var channel *domain.Channel
+	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		var err error
+		channel, err = s.channels.GetActiveByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	route := domain.InboundChannelRoute{AccountID: tenant.AccountID, BranchID: tenant.BranchID,
+		ChannelID: channel.ID, ChannelType: channel.Type}
+	return s.CreateInboundTextDraftForMessage(ctx, route, in, rfqID)
+}
+
 func (s *RFQService) createInboundTextDraft(
 	ctx context.Context, route domain.InboundChannelRoute, in domain.InboundTextRFQDraftInput,
 	rfqID *uuid.UUID,
