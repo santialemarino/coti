@@ -5,6 +5,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,8 +19,8 @@ func seedCorrection(t *testing.T, db *DB, accountID, productID uuid.UUID, phrase
 	if err := db.CrossAccount().QueryRow(context.Background(),
 		`INSERT INTO quote_correction_memory
 		   (account_id, kind, source_text, normalized_source, product_id, support_count)
-		 VALUES ($1, 'CATALOG', $2, lower(regexp_replace(btrim($2), '\s+', ' ', 'g')), $3, $4)
-		 RETURNING id`, accountID, phrase, productID, support).Scan(&id); err != nil {
+		 VALUES ($1, 'CATALOG', $2, $3, $4, $5)
+		 RETURNING id`, accountID, phrase, normalizeCorrectionSource(phrase), productID, support).Scan(&id); err != nil {
 		t.Fatalf("seed correction: %v", err)
 	}
 	t.Cleanup(func() {
@@ -36,6 +37,7 @@ func TestQuoteCorrectionRepository_ListSynonymSuggestions_KeepsOnlyNewRepeatedPh
 	accountID := seedAccount(t, db, "Learned synonyms")
 	cement := seedProduct(t, db, accountID, "Cemento Avellaneda 50kg")
 	inactive := seedProduct(t, db, accountID, "Cal vieja")
+	spaced := seedProduct(t, db, accountID, "\tCal\u00a0 HIDRATADA ")
 	if _, err := db.CrossAccount().Exec(ctx, `UPDATE product SET is_active = FALSE WHERE id = $1`, inactive); err != nil {
 		t.Fatalf("deactivate: %v", err)
 	}
@@ -48,6 +50,8 @@ func TestQuoteCorrectionRepository_ListSynonymSuggestions_KeepsOnlyNewRepeatedPh
 	seedCorrection(t, db, accountID, cement, "cemento avellaneda", 5)
 	seedCorrection(t, db, accountID, cement, "Cemento Avellaneda 50kg", 5)
 	seedCorrection(t, db, accountID, inactive, "cal", 9)
+	seedCorrection(t, db, accountID, spaced, "cal hidratada", 6)
+	seedCorrection(t, db, accountID, cement, strings.Repeat("cemento ", 32)+"x", 8)
 	dismissed := seedCorrection(t, db, accountID, cement, "el de siempre", 7)
 	other := seedAccount(t, db, "Learned synonyms other")
 	seedCorrection(t, db, other, seedProduct(t, db, other, "Arena"), "arena", 9)
@@ -93,6 +97,10 @@ func TestProductSynonymRepository_CreateLearned_KeepsItsSupport(t *testing.T) {
 	ctx := context.Background()
 	accountID := seedAccount(t, db, "Learned synonym create")
 	product := seedProduct(t, db, accountID, "Ladrillo hueco 12")
+	if _, err := db.CrossAccount().Exec(ctx, `INSERT INTO product_synonym (account_id, product_id, term)
+		VALUES ($1, $2, 'hueco del 12')`, accountID, product); err != nil {
+		t.Fatalf("seed manual synonym: %v", err)
+	}
 	repo := NewProductSynonymRepository()
 	tenant := domain.Tenant{AccountID: accountID}
 
@@ -119,7 +127,7 @@ func TestProductSynonymRepository_CreateLearned_KeepsItsSupport(t *testing.T) {
 		var err error
 		learned, err = repo.ListLearnedByProductIDs(ctx, q, accountID, []uuid.UUID{product})
 		return err
-	}); err != nil || len(learned[product]) != 1 {
-		t.Errorf("learned synonyms = %+v, %v; want the one approved", learned, err)
+	}); err != nil || len(learned[product]) != 1 || learned[product][0].Term != "ladrillo del 12" {
+		t.Errorf("learned synonyms = %+v, %v; want the one approved, not the manual one", learned, err)
 	}
 }
