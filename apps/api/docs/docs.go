@@ -12708,6 +12708,9 @@ const docTemplate = `{
                 },
                 "recent_failed_sends": {
                     "type": "integer"
+                },
+                "recent_failed_sends_days": {
+                    "type": "integer"
                 }
             }
         },

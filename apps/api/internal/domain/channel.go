@@ -52,7 +52,9 @@ type ChannelHealth struct {
 	GmailInitialSyncPending bool
 	// RecentFailedSends counts the quote sends through the channel that failed within the window.
 	RecentFailedSends int
-	LastInboundAt     *time.Time
+	// RecentFailedSendsDays is the window RecentFailedSends counts, in days.
+	RecentFailedSendsDays int
+	LastInboundAt         *time.Time
 }
 
 // ChannelConfiguration is a stored channel configuration available only to backend adapters.

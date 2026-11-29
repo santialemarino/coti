@@ -93,6 +93,7 @@ func (s *ChannelService) ListAllChannels(
 		}
 		for i := range channels {
 			if h, ok := health[channels[i].ID]; ok {
+				h.RecentFailedSendsDays = int(s.healthWindow / (24 * time.Hour))
 				channels[i].Health = &h
 			}
 		}

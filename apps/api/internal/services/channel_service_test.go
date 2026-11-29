@@ -211,8 +211,9 @@ func TestChannelService_ListAllChannels_AttachesHealth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAllChannels() = %v, want no error", err)
 	}
-	if got[0].Health == nil || got[0].Health.RecentFailedSends != 2 {
-		t.Errorf("first channel health = %+v, want two failed sends", got[0].Health)
+	if got[0].Health == nil || got[0].Health.RecentFailedSends != 2 ||
+		got[0].Health.RecentFailedSendsDays != 7 {
+		t.Errorf("first channel health = %+v, want two failed sends over seven days", got[0].Health)
 	}
 	if got[1].Health != nil {
 		t.Errorf("channel without a health row = %+v, want none", got[1].Health)

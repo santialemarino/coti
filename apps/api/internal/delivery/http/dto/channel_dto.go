@@ -24,13 +24,14 @@ type ChannelResponse struct {
 }
 
 // ChannelHealthResponse is what a channel card shows about a channel at work. The gmail_ fields are
-// null for a channel with no connected mailbox; recent_failed_sends counts the window set by
-// CHANNEL_HEALTH_WINDOW_DAYS.
+// null for a channel with no connected mailbox; recent_failed_sends counts the last
+// recent_failed_sends_days days.
 type ChannelHealthResponse struct {
 	GmailConnectedAt        *time.Time `json:"gmail_connected_at"`
 	GmailLastSyncedAt       *time.Time `json:"gmail_last_synced_at"`
 	GmailInitialSyncPending bool       `json:"gmail_initial_sync_pending"`
 	RecentFailedSends       int        `json:"recent_failed_sends"`
+	RecentFailedSendsDays   int        `json:"recent_failed_sends_days"`
 	LastInboundAt           *time.Time `json:"last_inbound_at"`
 }
 

@@ -152,7 +152,8 @@ returns the closed ones too, for administering them rather than taking an order 
 refused to a seller with a **403**. That list also carries each channel's `health` for the branch's
 channel cards: the Gmail mailbox's `gmail_connected_at`, `gmail_last_synced_at` and
 `gmail_initial_sync_pending` (null and false without one), `recent_failed_sends` (quote sends through
-the channel that failed in the last `CHANNEL_HEALTH_WINDOW_DAYS`) and `last_inbound_at`.
+the channel that failed in the last `recent_failed_sends_days`, set by `CHANNEL_HEALTH_WINDOW_DAYS`)
+and `last_inbound_at`.
 
 `DELETE` deactivates rather than removes: `rfq`, `quote_send` and `quote_message` all reference
 `channel(id)`, so the orders that arrived through it stay explainable. **Closing a branch's

@@ -758,6 +758,8 @@ func TestChannelRepository_ListHealthByBranch_ReadsEachChannelAtWork(t *testing.
 	quoteID, versionID, _ := seedQuoteChain(t, db, accountID, branchID, productID)
 	whatsApp := channelForQuote(t, db, quoteID)
 	mailbox := seedChannel(t, db, accountID, branchID, domain.ChannelTypeEmail, true)
+	otherBranch := seedChannel(t, db, accountID, seedExtraBranch(t, db, accountID, "Sucursal Norte"),
+		domain.ChannelTypeWhatsApp, true)
 	now := time.Now()
 	connectedAt, syncedAt := now.Add(-48*time.Hour), now.Add(-time.Hour)
 	inboundAt := now.Add(-3 * time.Hour)
@@ -803,6 +805,9 @@ func TestChannelRepository_ListHealthByBranch_ReadsEachChannelAtWork(t *testing.
 
 	if _, ok := health[foreign]; ok {
 		t.Error("another account's channel is in the health read")
+	}
+	if _, ok := health[otherBranch]; ok {
+		t.Error("another branch's channel is in the health read")
 	}
 	got := health[whatsApp]
 	if got.RecentFailedSends != 1 {

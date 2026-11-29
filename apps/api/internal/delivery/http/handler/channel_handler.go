@@ -259,7 +259,8 @@ func toChannelResponse(channel domain.Channel) dto.ChannelResponse {
 		response.Health = &dto.ChannelHealthResponse{
 			GmailConnectedAt: h.GmailConnectedAt, GmailLastSyncedAt: h.GmailLastSyncedAt,
 			GmailInitialSyncPending: h.GmailInitialSyncPending,
-			RecentFailedSends:       h.RecentFailedSends, LastInboundAt: h.LastInboundAt,
+			RecentFailedSends:       h.RecentFailedSends, RecentFailedSendsDays: h.RecentFailedSendsDays,
+			LastInboundAt: h.LastInboundAt,
 		}
 	}
 	return response
