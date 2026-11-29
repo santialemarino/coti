@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import {
   Badge,
   Button,
+  Callout,
   Card,
   CardContent,
   CardDescription,
@@ -31,6 +32,7 @@ import {
   PendingButton,
   Switch,
 } from '@repo/ui/components';
+import { ChannelHealthSignals } from '@/app/(protected)/settings/branches/[branchId]/channels/_components/channel-health-signals';
 import { saveWhatsAppChannel } from '@/app/(protected)/settings/branches/[branchId]/channels/actions';
 import {
   CHANNEL_SECRET_MAX_LENGTH,
@@ -49,12 +51,15 @@ interface WhatsAppChannelSettingsProps {
   branchName: string;
   channel: BranchChannel;
   signup?: WhatsAppSignupSettings;
+  // The Meta signup settings could not be read, so the card cannot offer the guided connection.
+  signupFailed?: boolean;
 }
 
 export function WhatsAppChannelSettings({
   branchName,
   channel,
   signup,
+  signupFailed = false,
 }: WhatsAppChannelSettingsProps) {
   const t = useTranslations('branchChannels');
   const tErrors = useTranslations('common.form.errors');
@@ -132,8 +137,15 @@ export function WhatsAppChannelSettings({
           {channel.identifier ?? t('noNumber')}
         </p>
         <p className="text-paragraph-sm text-foreground-muted">{t('statusHint')}</p>
+        {channel.isActive && channel.isConfigured && channel.health ? (
+          <ChannelHealthSignals health={channel.health} />
+        ) : null}
+        {signupFailed ? <Callout tone="danger">{t('signupLoadFailed')}</Callout> : null}
         {signup ? <WhatsAppSignup channel={channel} settings={signup} /> : null}
-        <Button variant={signup?.appId ? 'ghost' : 'outline'} onClick={onOpen}>
+        <Button
+          variant={signup?.appId ? 'ghost' : channel.isConfigured ? 'outline' : 'default'}
+          onClick={onOpen}
+        >
           {t(signup?.appId ? 'manualConfiguration' : channel.isConfigured ? 'update' : 'configure')}
         </Button>
       </CardContent>

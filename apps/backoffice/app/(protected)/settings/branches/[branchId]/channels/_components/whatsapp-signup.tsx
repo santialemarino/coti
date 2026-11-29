@@ -32,6 +32,11 @@ type Flow = {
 
 let activeFlow: Flow | null = null;
 
+const SIGNUP_ERRORS: Record<string, 'conflict' | 'invalidNumber'> = {
+  CONFLICT: 'conflict',
+  CHANNEL_IDENTIFIER: 'invalidNumber',
+};
+
 function readMetaEvent(event: MessageEvent) {
   const allowed = /^https:\/\/(?:[a-z0-9-]+\.)*facebook\.com$/i;
   if (!allowed.test(event.origin) || typeof event.data !== 'string') return null;
@@ -74,9 +79,9 @@ export function WhatsAppSignup({ channel, settings }: WhatsAppSignupProps) {
   const sdkRef = useRef<MetaSDK | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<'failed' | 'cancelled' | 'loadFailed' | 'conflict' | null>(
-    null,
-  );
+  const [error, setError] = useState<
+    'failed' | 'cancelled' | 'loadFailed' | 'conflict' | 'invalidNumber' | null
+  >(null);
   const { appId, configurationId, graphVersion, received } = settings;
   const enabled = !!(appId && configurationId && graphVersion);
 
@@ -116,7 +121,7 @@ export function WhatsAppSignup({ channel, settings }: WhatsAppSignupProps) {
       .then((response) => {
         if (!release(flow)) return;
         if (response.ok) router.refresh();
-        else setError(response.error === 'CONFLICT' ? 'conflict' : 'failed');
+        else setError((response.error && SIGNUP_ERRORS[response.error]) || 'failed');
       })
       .catch(() => {
         if (release(flow)) setError('failed');
@@ -196,13 +201,28 @@ export function WhatsAppSignup({ channel, settings }: WhatsAppSignupProps) {
             onReady={initialize}
             onError={() => setError('loadFailed')}
           />
-          <Button type="button" onClick={connect} disabled={!ready || busy}>
-            {t(busy ? 'connecting' : channel.isConfigured ? 'reconnect' : 'connect')}
+          <Button
+            type="button"
+            variant={channel.isConfigured ? 'outline' : 'default'}
+            onClick={connect}
+            disabled={!ready || busy}
+          >
+            {t(
+              busy
+                ? 'connecting'
+                : !ready && error !== 'loadFailed'
+                  ? 'loading'
+                  : channel.isConfigured
+                    ? 'reconnect'
+                    : 'connect',
+            )}
           </Button>
           <p className="text-paragraph-sm text-foreground-muted">{t('metaHint')}</p>
         </>
       ) : null}
-      {error ? <Callout tone="warning">{t(error)}</Callout> : null}
+      {error ? (
+        <Callout tone={error === 'cancelled' ? 'warning' : 'danger'}>{t(error)}</Callout>
+      ) : null}
       {channel.isActive && channel.isConfigured ? (
         <div className="flex flex-col items-start gap-y-2">
           <p className="text-paragraph-sm text-foreground-muted" role="status">
@@ -211,7 +231,6 @@ export function WhatsAppSignup({ channel, settings }: WhatsAppSignupProps) {
           {!received ? (
             <Button
               type="button"
-              variant="outline"
               disabled={checking}
               onClick={() => startCheck(() => router.refresh())}
             >

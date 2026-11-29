@@ -29,9 +29,16 @@ export default async function BranchDetailPage({ params, searchParams }: BranchD
   if (!branch) notFound();
   const channels = await getBranchChannels(branch.id);
   const whatsappChannels = channels.filter((item) => item.type === 'WHATSAPP');
+  const mailbox = channels.find(
+    (item) =>
+      item.type === 'EMAIL' &&
+      item.isActive &&
+      !!branch.email &&
+      item.identifier?.toLowerCase() === branch.email.toLowerCase(),
+  );
   const signups = await Promise.all(
     whatsappChannels.map((channel) =>
-      getWhatsAppSignupSettings(branch.id, channel.id).catch(() => undefined),
+      getWhatsAppSignupSettings(branch.id, channel.id).catch(() => null),
     ),
   );
   const gmail = (await searchParams).gmail;
@@ -50,13 +57,14 @@ export default async function BranchDetailPage({ params, searchParams }: BranchD
       <section className="flex flex-col gap-y-4">
         <h2 className="text-heading-4">{t('detail.channels')}</h2>
         <div className="grid max-w-4xl items-start gap-6 xl:grid-cols-2">
-          <BranchEmailSettings branch={branch} />
+          <BranchEmailSettings branch={branch} health={mailbox?.health ?? null} />
           {whatsappChannels.map((channel, index) => (
             <WhatsAppChannelSettings
               key={channel.id}
               branchName={branch.name}
               channel={channel}
-              signup={signups[index]}
+              signup={signups[index] ?? undefined}
+              signupFailed={signups[index] === null}
             />
           ))}
           {whatsappChannels.length === 0 ? (

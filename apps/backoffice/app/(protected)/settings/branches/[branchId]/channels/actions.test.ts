@@ -28,6 +28,7 @@ const CHANNEL = {
   identifier: '+15556530731',
   isActive: true,
   isConfigured: true,
+  health: null,
 };
 
 beforeEach(() => {
