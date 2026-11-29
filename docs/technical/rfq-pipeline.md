@@ -357,6 +357,14 @@ and lists them first; it never picks the match. A conversation message carries
 `other_live_quotes`, how many other open quotes its sender had when it arrived, which the
 conversation shows as «Este cliente tiene otra cotización abierta».
 
+### Removing a flagged line
+
+Removing a line from an editable quote removes its candidate and recommendation rows before the
+line itself, along with its discount links, in the service transaction. This applies to both
+single-line and batch removal, including unmatched lines later assigned by a seller. Remaining
+items retain their values and the version total is recalculated. Original AI generation snapshots
+remain available for traceability; immutable versions cannot lose items or their alternatives.
+
 ## The original AI proposal is preserved separately
 
 The first commercial version stays editable because it is the seller's working draft. That makes

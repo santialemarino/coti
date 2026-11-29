@@ -715,6 +715,9 @@ func (r *QuoteRepository) DeleteItems(
 	if len(itemIDs) == 0 {
 		return nil
 	}
+	if err := r.DeleteAlternativesByItemIDs(ctx, q, accountID, versionID, itemIDs); err != nil {
+		return err
+	}
 	if err := deleteItemDiscountLinks(ctx, q, accountID, versionID, itemIDs); err != nil {
 		return err
 	}
@@ -1650,6 +1653,9 @@ func (r *QuoteRepository) UpdateItem(
 func (r *QuoteRepository) DeleteItem(
 	ctx context.Context, q Querier, accountID, versionID, itemID uuid.UUID,
 ) error {
+	if err := r.DeleteAlternativesByItemIDs(ctx, q, accountID, versionID, []uuid.UUID{itemID}); err != nil {
+		return err
+	}
 	if err := deleteItemDiscountLinks(ctx, q, accountID, versionID, []uuid.UUID{itemID}); err != nil {
 		return err
 	}
