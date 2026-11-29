@@ -80,6 +80,22 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	if text := rawText(first); !strings.Contains(text, "10 placas de yeso") || strings.Count(text, "Avellaneda") != 1 {
 		t.Errorf("first order's text = %q, want the reply's new line once and the quote left out", text)
 	}
+	stranger := email("m3b", "Sumale 50 ladrillos", "<m1@mail.example.com>")
+	stranger.SenderID = "otro@example.com"
+	if other, err := service.Ingest(ctx, route, stranger); err != nil || other == first {
+		t.Fatalf("another sender's reply = %s, %v; want an order of its own", other, err)
+	}
+
+	forward := email("m3c", "Te reenvío lo de Juan\n\n---------- Forwarded message ---------\nDe: Juan <juan@example.com>\n40 bolsas de arena", "<juan-1@mail.example.com>")
+	forward.Subject = "Fwd: Pedido obra"
+	forwarded, err := service.Ingest(ctx, route, forward)
+	if err != nil || forwarded == first {
+		t.Fatalf("a forward = %s, %v; want an order of its own", forwarded, err)
+	}
+	if text := rawText(forwarded); !strings.Contains(text, "40 bolsas de arena") {
+		t.Errorf("the forward's text = %q, want the forwarded order in it", text)
+	}
+
 	var windowed bool
 	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM rfq_intake_window
 		WHERE account_id = $1 AND rfq_id = $2)`, accountID, first).Scan(&windowed); err != nil || !windowed {
@@ -96,4 +112,47 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	if text := rawText(late); text != "En vez de Avellaneda quiero Loma Negra" {
 		t.Errorf("the new order's text = %q, want only what the reply adds", text)
 	}
+
+	// The order is put away after the reply was found to fit it but before it is stored.
+	racing := services.NewEmailInboundService(e.db, repository.NewInboundChannelMessageRepository(),
+		repository.NewRFQRepository(), repository.NewRFQAttachmentRepository(),
+		repository.NewChannelRepository(), objects, 1024).
+		WithThreads(repository.NewInboundChannelMessageRepository(), &closingWindows{
+			RFQIntakeWindowRepository: windows,
+			close: func(rfqID uuid.UUID) {
+				if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq SET archived_at = now() WHERE id = $1`, rfqID); err != nil {
+					t.Error(err)
+				}
+			},
+		}, repository.NewRFQRepository())
+	open, err := service.Ingest(ctx, route, email("m5", "5 bolsas de cal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := racing.Ingest(ctx, route, email("m6", "Y 2 de arena", "<m5@mail.example.com>"))
+	if err != nil || moved == open {
+		t.Fatalf("a reply to an order closed meanwhile = %s, %v; want a new order", moved, err)
+	}
+	if text := rawText(open); strings.Contains(text, "arena") {
+		t.Errorf("the closed order's text = %q, want the reply kept off it", text)
+	}
+	if text := rawText(moved); text != "Y 2 de arena" {
+		t.Errorf("the new order's text = %q, want the reply's own text", text)
+	}
+}
+
+// closingWindows archives the order on the second check, the one taken while the reply is stored.
+type closingWindows struct {
+	*repository.RFQIntakeWindowRepository
+	close func(uuid.UUID)
+	calls int
+}
+
+func (w *closingWindows) Appendable(ctx context.Context, q repository.Querier, accountID,
+	rfqID uuid.UUID,
+) (bool, error) {
+	if w.calls++; w.calls == 2 {
+		w.close(rfqID)
+	}
+	return w.RFQIntakeWindowRepository.Appendable(ctx, q, accountID, rfqID)
 }

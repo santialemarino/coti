@@ -74,7 +74,7 @@ func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context
 		   AND quote.id = quote_message.quote_id
 		 WHERE message.account_id = $1 AND message.branch_id = $2 AND message.channel_id = $3
 		   AND COALESCE(message.rfq_id, quote.rfq_id) IS NOT NULL
-		   AND lower(message.sender_id) = lower($4)
+		   AND $4 <> '' AND lower(message.sender_id) = lower($4)
 		   AND (message.email_message_id = ANY($6) OR ($5 <> '' AND message.email_thread_id = $5))
 		 ORDER BY message.email_message_id = ANY($6) DESC, message.provider_received_at DESC,
 		   message.id DESC

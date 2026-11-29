@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -186,7 +187,14 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 				opened = &rfqID
 			}
 		}
-		if err := s.storeOne(ctx, route, rfqID, message, nameReply, join); err != nil {
+		err := s.storeOne(ctx, route, rfqID, message, nameReply, join)
+		// The thread's order was sent or put away while the reply was being stored: it starts a new one.
+		if errors.Is(err, errThreadOrderClosed) {
+			rfqID, join = uuid.New(), false
+			opened = &rfqID
+			err = s.storeOne(ctx, route, rfqID, message, nil, false)
+		}
+		if err != nil {
 			return err
 		}
 		if s.onRecorded != nil {
@@ -208,17 +216,20 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 }
 
 // threadOrder returns the order a reply's thread is about, while that order can still take it. Only a
-// reply qualifies, so two separate emails from one person never join each other.
+// reply qualifies, so two separate emails from one person never join each other; a forward brings an
+// order of its own.
 func (s *EmailInboundService) threadOrder(ctx context.Context, route domain.InboundChannelRoute,
 	message domain.InboundEmailMessage,
 ) (*uuid.UUID, error) {
-	if s.threads == nil || len(message.ReferencedMessageIDs) == 0 {
+	if s.threads == nil || len(message.ReferencedMessageIDs) == 0 ||
+		emailForwarded(message.Subject, message.Body) {
 		return nil, nil
 	}
 	var found *uuid.UUID
 	err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
 		rfqID, err := s.threads.FindEmailThreadRFQ(ctx, q, route.AccountID, route.BranchID,
-			route.ChannelID, message.SenderID, message.ThreadID, message.ReferencedMessageIDs)
+			route.ChannelID, emailSenderAddress(message.SenderID), message.ThreadID,
+			message.ReferencedMessageIDs)
 		if err != nil || rfqID == nil {
 			return err
 		}
@@ -266,9 +277,12 @@ func (s *EmailInboundService) storeOne(ctx context.Context, route domain.Inbound
 		return err
 	}
 	text := record.Body
-	// A reply quotes the conversation below what it adds; only what it adds is read.
-	if len(message.ReferencedMessageIDs) > 0 {
-		text = safeEmailText(emailReplyText(message.Body))
+	// A reply quotes the conversation below what it adds; only what it adds is read. A forward is the
+	// order itself, and a reply that adds nothing keeps its whole text rather than open an empty order.
+	if len(message.ReferencedMessageIDs) > 0 && !emailForwarded(message.Subject, message.Body) {
+		if added := safeEmailText(emailReplyText(message.Body)); join || added != "" {
+			text = added
+		}
 	}
 	if text != "" && nameReply == nil {
 		if err := addFile("email.txt", "text/plain", "txt", domain.AttachmentTypeText,
@@ -324,8 +338,18 @@ func (s *EmailInboundService) storeOne(ctx context.Context, route domain.Inbound
 			}
 		}
 		if join {
-			if err := s.rawText.AppendRawText(ctx, q, route.AccountID, route.BranchID, rfqID, text); err != nil {
+			appendable, err := s.windows.Appendable(ctx, q, route.AccountID, rfqID)
+			if err != nil {
 				return err
+			}
+			if !appendable {
+				return errThreadOrderClosed
+			}
+			if text != "" {
+				if err := s.rawText.AppendRawText(ctx, q, route.AccountID, route.BranchID, rfqID,
+					text); err != nil {
+					return err
+				}
 			}
 			now := s.now().UTC()
 			if err := s.windows.MarkAppended(ctx, q, domain.NewIntakeWindow{AccountID: route.AccountID,
@@ -386,11 +410,7 @@ func (s *EmailInboundService) inboundRecord(
 			text += "\n\n" + body
 		}
 	}
-	sender := strings.TrimSpace(message.SenderID)
-	if parsed, err := mail.ParseAddress(sender); err != nil || parsed.Address != sender ||
-		len(sender) > maxInboundProviderIdentifierLength {
-		sender = ""
-	}
+	sender := emailSenderAddress(message.SenderID)
 	label := safeEmailText(strings.TrimSpace(message.SenderLabel))
 	if utf8.RuneCountInString(label) > 255 {
 		label = string([]rune(label)[:255])
@@ -418,6 +438,29 @@ func (s *EmailInboundService) inboundRecord(
 	}
 	return record, nil
 }
+
+// errThreadOrderClosed is a thread's order that stopped taking replies before one was stored.
+var errThreadOrderClosed = errors.New("email thread order no longer takes replies")
+
+// emailSenderAddress is the sender as retained: a bare address, or empty when it is not one.
+func emailSenderAddress(raw string) string {
+	sender := strings.TrimSpace(raw)
+	if parsed, err := mail.ParseAddress(sender); err != nil || parsed.Address != sender ||
+		len(sender) > maxInboundProviderIdentifierLength {
+		return ""
+	}
+	return sender
+}
+
+// emailForwarded reports a forwarded email, whose quoted part is the content rather than history.
+func emailForwarded(subject, body string) bool {
+	return emailForwardSubject.MatchString(strings.TrimSpace(subject)) || emailForwardMarker.MatchString(body)
+}
+
+var (
+	emailForwardSubject = regexp.MustCompile(`(?i)^(?:fwd?|rv|tr|reenviado|reenv)\s*:`)
+	emailForwardMarker  = regexp.MustCompile(`(?i)-{2,}\s*(?:forwarded message|mensaje reenviado)\s*-{2,}`)
+)
 
 func matchesEmailChannel(channel *domain.Channel, destination string) bool {
 	if channel == nil || channel.Type != domain.ChannelTypeEmail || channel.Identifier == nil {

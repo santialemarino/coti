@@ -71,20 +71,30 @@ func (r *RFQIntakeWindowRepository) FindAppendable(ctx context.Context, q Querie
 		accountID, branchID, channelID, senderID, since))
 }
 
-// Appendable reports whether rfqID can still take later material: nobody has quoted it yet, so it is
-// still being read or is a draft not put away.
+// Appendable reports whether rfqID can still take a reply: not archived, and either unread with no
+// quote or holding an unarchived DRAFT. It locks the quote, then the order, so neither can be sent or
+// archived before the caller's transaction ends, and two replies to one order take turns.
 func (r *RFQIntakeWindowRepository) Appendable(ctx context.Context, q Querier, accountID,
 	rfqID uuid.UUID,
 ) (bool, error) {
-	var appendable bool
-	err := q.QueryRow(ctx, `SELECT EXISTS (
-		   SELECT 1 FROM rfq
-		   LEFT JOIN quote ON quote.account_id = rfq.account_id AND quote.rfq_id = rfq.id
-		   WHERE rfq.account_id = $1 AND rfq.id = $2 AND rfq.archived_at IS NULL
-		     AND ((quote.id IS NULL AND rfq.status = 'RECEIVED')
-		       OR (quote.current_status = 'DRAFT' AND quote.archived_at IS NULL)))`,
-		accountID, rfqID).Scan(&appendable)
-	return appendable, err
+	var quoted, draft bool
+	err := q.QueryRow(ctx, `SELECT current_status = 'DRAFT' AND archived_at IS NULL FROM quote
+		WHERE account_id = $1 AND rfq_id = $2 FOR SHARE`, accountID, rfqID).Scan(&draft)
+	if err == nil {
+		quoted = true
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	var open, received bool
+	err = q.QueryRow(ctx, `SELECT archived_at IS NULL, status = 'RECEIVED' FROM rfq
+		WHERE account_id = $1 AND id = $2 FOR NO KEY UPDATE`, accountID, rfqID).Scan(&open, &received)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return open && ((!quoted && received) || draft), nil
 }
 
 // MarkAppended records that later material joined rfqID at at, in its window, opening one for an order
