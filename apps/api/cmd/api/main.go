@@ -345,6 +345,7 @@ func run() error {
 		quoteQualityService, cfg.Web.WebAppURL, nil, log).
 		WithRepresentationService(quoteRepresentationService).
 		WithSelectionSnapshots(quoteRepresentationRepo).
+		WithEmailThreads(inboundChannelMessageRepo).
 		WithClientActions(clientActionRepo, userRepo).
 		WithMessages(quoteMessageRepo, messageBatchRepo).
 		WithDraftDiscounts(quoteDiscountRepo, promotionRepo, quoteRepo).

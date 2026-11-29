@@ -84,6 +84,8 @@ type ContactMessage struct {
 	Link string
 	// InReplyTo is the RFC 5322 Message-ID an email reply threads under, blank otherwise.
 	InReplyTo string
+	// ReplySubject is the subject of the mail InReplyTo names, which the reply's subject follows.
+	ReplySubject string
 }
 
 // ContactReplyContext describes the inbound message an automatic name prompt would answer.
@@ -91,6 +93,7 @@ type ContactReplyContext struct {
 	// Automated marks bulk, list, auto-submitted or no-reply mail, which never gets a prompt.
 	Automated bool
 	MessageID string
+	Subject   string
 	// ReceivedRFQ is the order this message opened or joined, which earns the receipt acknowledgement.
 	ReceivedRFQ *uuid.UUID
 }

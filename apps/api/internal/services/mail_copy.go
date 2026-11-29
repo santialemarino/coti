@@ -2,6 +2,9 @@ package services
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/santialemarino/coti/apps/api/internal/domain"
 )
@@ -65,6 +68,27 @@ const (
 func contactNamePromptSubject(supplier string) string {
 	return "Tu pedido a " + supplier
 }
+
+// replySubject answers the customer's own subject as a mail client does, so their inbox keeps Coti's
+// answer in the same conversation; fallback serves a mail that had none.
+func replySubject(original, fallback string) string {
+	subject := strings.Join(strings.Fields(original), " ")
+	if subject == "" {
+		return fallback
+	}
+	if utf8.RuneCountInString(subject) > maxReplySubjectRunes {
+		subject = string([]rune(subject)[:maxReplySubjectRunes])
+	}
+	if replySubjectPrefix.MatchString(subject) {
+		return subject
+	}
+	return "Re: " + subject
+}
+
+// maxReplySubjectRunes bounds a subject copied from inbound mail.
+const maxReplySubjectRunes = 200
+
+var replySubjectPrefix = regexp.MustCompile(`(?i)^(?:re|rta)\s*:`)
 
 // contactVerificationIntro says what confirming the address does, naming the supplier it is for.
 func contactVerificationIntro(supplier string) string {

@@ -81,7 +81,7 @@ func (s *ClientContactService) CompleteInbound(ctx context.Context, route domain
 	if err != nil || (id == nil && !acknowledge) {
 		return err
 	}
-	message := domain.ContactMessage{AccountID: route.AccountID, BranchID: route.BranchID, ChannelID: route.ChannelID, Purpose: domain.ContactPurposeNameRequest, Kind: kind, To: value, Body: contactNamePrompt, InReplyTo: reply.MessageID}
+	message := domain.ContactMessage{AccountID: route.AccountID, BranchID: route.BranchID, ChannelID: route.ChannelID, Purpose: domain.ContactPurposeNameRequest, Kind: kind, To: value, Body: contactNamePrompt, InReplyTo: reply.MessageID, ReplySubject: reply.Subject}
 	switch {
 	case id != nil && acknowledge:
 		message.Body = orderAcknowledgementWithName

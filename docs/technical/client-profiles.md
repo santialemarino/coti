@@ -310,9 +310,9 @@ retried delivery never repeats it; a reply to a quote, a name reply, a message t
 and automated mail get none. By email it threads like the name prompt.
 
 By email the prompt answers as the supplier: it goes through the platform mailer (the only address the
-provider lets Coti send as) with the supplier's name as the sender name, the subject "Tu pedido a
-<supplier>", Reply-To set to the branch mailbox, and In-Reply-To/References set to the customer's
-Message-ID so it threads under their mail. The Gmail connection is read-only, so it cannot send from
+provider lets Coti send as) with the supplier's name as the sender name, the customer's own subject answered ("Re: <subject>", or
+"Tu pedido a <supplier>" when their mail had none), Reply-To set to the branch mailbox, and
+In-Reply-To/References set to the customer's Message-ID so it threads under their mail. The Gmail connection is read-only, so it cannot send from
 the mailbox itself. Mail from a `no-reply`, `mailer-daemon`, `postmaster` or `bounce*` address, or
 carrying `Auto-Submitted` (other than `no`), `Precedence: bulk|list|junk`, `List-Id` or
 `List-Unsubscribe`, `X-Autoreply` or `X-Autorespond`, a null `Return-Path` or a `multipart/report`

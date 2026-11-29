@@ -119,7 +119,7 @@ func (s *ClientContactDeliveryService) sendMailboxReply(ctx context.Context, mes
 	return s.mail.Send(ctx, domain.EmailMessage{
 		To:          message.To,
 		TextBody:    message.Body,
-		Subject:     contactNamePromptSubject(mailbox.SupplierName),
+		Subject:     replySubject(message.ReplySubject, contactNamePromptSubject(mailbox.SupplierName)),
 		FromName:    mailbox.SupplierName,
 		ReplyTo:     mailbox.Address,
 		ReplyToName: mailbox.SupplierName + " — " + mailbox.BranchName,
