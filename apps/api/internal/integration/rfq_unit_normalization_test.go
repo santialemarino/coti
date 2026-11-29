@@ -23,6 +23,7 @@ func TestRFQUnits_PersistsNormalizedQuantitiesBeforeAutomaticPricing(t *testing.
 		quoted                                 bool
 	}{
 		{"volsas", "3", "bolsa", "3", true},
+		{"kgs", "100", "bolsa", "2", true},
 		{"kg", "75", "kg", "75", false},
 		{"unknown", "3", "unknown", "3", false},
 		{"bolsas", "0", "bolsa", "0", false},
@@ -36,6 +37,9 @@ func TestRFQUnits_PersistsNormalizedQuantitiesBeforeAutomaticPricing(t *testing.
 			e.stock(t, account, branch, product)
 			e.embedOn(t, product, 0, 1)
 			catalogUnit := "bolsa"
+			if tc.unit == "kgs" {
+				catalogUnit = "Bolsa de 50 kg"
+			}
 			if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE product SET unit=$3 WHERE account_id=$1 AND id=$2`, account, product, catalogUnit); err != nil {
 				t.Fatal(err)
 			}
