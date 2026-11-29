@@ -550,6 +550,10 @@
       "title": "Catálogo",
       "description": "Carga inicial y actualización del catálogo de productos."
     },
+    "catalogAlternatives": {
+      "title": "Alternativas sugeridas",
+      "description": "Alternativas económicas y premium que Coti sugiere para el catálogo."
+    },
     "promotionSettings": {
       "title": "Promociones",
       "description": "Reglas de descuento que se aplican solas a las cotizaciones."
@@ -2742,7 +2746,8 @@
     "backToInvoicing": "Volver a Facturación",
     "backToPromotions": "Volver a Promociones",
     "backToCombos": "Volver a Combos",
-    "backToBranches": "Volver a sucursales"
+    "backToBranches": "Volver a sucursales",
+    "backToCatalog": "Volver al catálogo"
   },
   "branches": {
     "detail": {
@@ -3283,6 +3288,7 @@
         "pending": "Quitando…"
       }
     },
+    "suggestAlternatives": "Sugerir alternativas",
     "name": {
       "label": "Nombre",
       "placeholder": "Ej. Cemento Portland 50 kg",
@@ -3460,6 +3466,33 @@
       "premium_alternative_inactive": "La alternativa premium está desactivada.",
       "premium_alternative_incompatible": "La alternativa premium tiene que ser de la misma familia, subgrupo y unidad, y el producto necesita subgrupo.",
       "premium_alternative_ambiguous": "La alternativa premium dice una palabra que la quita, pero también es el código de un producto. Para quitarla usá otra (NINGUNA, NINGUNO o -); para elegir ese producto, cargalo desde su ficha."
+    }
+  },
+  "alternativeSuggestions": {
+    "title": "Alternativas sugeridas",
+    "description": "Para cada producto sin alternativa económica o premium, Coti busca el producto compatible más parecido que cuesta menos o más en {branch} y confirma que sea el mismo tipo de producto. Revisá las sugerencias y aprobá las que quieras.",
+    "search": "Buscar sugerencias",
+    "searching": "Revisando el catálogo…",
+    "searchHint": "La revisión usa inteligencia artificial y puede tardar unos segundos.",
+    "more": "Revisar más productos",
+    "reviewed": "Revisamos {count, plural, one {# producto} other {# productos}}.",
+    "empty": "No encontramos alternativas para estos productos.",
+    "done": "Ya revisamos todo el catálogo.",
+    "product": "Producto",
+    "type": {
+      "ECONOMY": "Económica",
+      "PREMIUM": "Premium"
+    },
+    "none": "Sin sugerencia",
+    "select": "Aprobar {type} «{name}» para «{product}»",
+    "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
+    "approve": "Aprobar seleccionadas",
+    "approving": "Guardando…",
+    "approved": "Guardamos {count, plural, one {# alternativa} other {# alternativas}} en el catálogo.",
+    "skipped": "{count, plural, one {# sugerencia ya no aplicaba porque su lugar se ocupó o cambió el precio, y no la guardamos} other {# sugerencias ya no aplicaban porque su lugar se ocupó o cambió el precio, y no las guardamos}}.",
+    "errors": {
+      "NOT_CONFIGURED": "Las sugerencias de alternativas no están habilitadas en este entorno de Coti. Contactá al equipo de Coti para activarlas.",
+      "AI_UNAVAILABLE": "No pudimos revisar el catálogo en este momento. Probá de nuevo en unos minutos."
     }
   },
   "onboarding": {
