@@ -133,6 +133,10 @@ func (r *RFQAttachmentRepository) ClaimPendingByRFQ(
 		           AND NOT EXISTS (SELECT 1 FROM rfq_intake_window w
 		                            WHERE w.account_id = a.account_id AND w.rfq_id = a.rfq_id
 		                              AND w.closes_at > $2::timestamptz)
+		           AND NOT EXISTS (SELECT 1 FROM rfq_attachment active
+		                            WHERE active.account_id = a.account_id AND active.rfq_id = a.rfq_id
+		                              AND active.processing_status = 'PROCESSING'
+		                              AND active.processing_started_at >= $2::timestamptz - $3::interval)
 		         GROUP BY a.rfq_id
 		         ORDER BY MIN(a.created_at), a.rfq_id
 		         LIMIT $1),
@@ -246,6 +250,27 @@ func (r *RFQAttachmentRepository) MarkPending(
 		return domain.ErrNotFound
 	}
 	return nil
+}
+
+// ReleaseClaims returns only this run's held attachment claims to the pending queue.
+func (r *RFQAttachmentRepository) ReleaseClaims(ctx context.Context, q Querier,
+	attachments []domain.ClaimedAttachment, claimedAt time.Time,
+) error {
+	if len(attachments) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(attachments))
+	accounts := make([]uuid.UUID, len(attachments))
+	for i, attachment := range attachments {
+		ids[i], accounts[i] = attachment.ID, attachment.AccountID
+	}
+	_, err := q.Exec(ctx, `UPDATE rfq_attachment attachment
+		SET processing_status = 'PENDING', processing_started_at = NULL, processed_at = NULL
+		FROM unnest($1::uuid[], $2::uuid[]) AS claimed(id, account_id)
+		WHERE attachment.id = claimed.id AND attachment.account_id = claimed.account_id
+		  AND attachment.processing_status = 'PROCESSING' AND attachment.processing_started_at = $3`,
+		ids, accounts, claimedAt)
+	return err
 }
 
 // MoveSince moves the attachments an order received from since on to the order toRFQID, handed

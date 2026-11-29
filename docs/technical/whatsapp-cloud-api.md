@@ -148,6 +148,12 @@ window is still open and is woken just after it closes; it then reads the whole 
 Messages from one sender are serialized by an advisory lock, so two delivered together never open
 two windows.
 
+If another message extends a window after the sweep claimed its earlier messages, the sweep
+returns those claims to `PENDING` immediately. Claim release is scoped by account, attachment ID
+and the run's claim timestamp. An order with an unexpired processing claim cannot have only its
+newest pending message claimed by another run. Once the window closes, all waiting messages are
+read together; provider failures retain the existing reclaim delay.
+
 What the window gathered decides what follows:
 
 - **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
