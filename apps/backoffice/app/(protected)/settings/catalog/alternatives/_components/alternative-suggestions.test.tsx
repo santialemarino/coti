@@ -68,6 +68,12 @@ describe('AlternativeSuggestions', () => {
     );
     await waitFor(() => expect(screen.queryByText(ECONOMY.name)).toBeNull());
     expect(screen.getByText(PREMIUM.name)).toBeTruthy();
+    // The kept suggestion starts unticked, so approving again needs a new choice.
+    expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('0 seleccionadas')).toBeTruthy();
+    expect((screen.getByRole('button', { name: copy.approve }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it('says when an approval no longer applied', async () => {
@@ -86,7 +92,7 @@ describe('AlternativeSuggestions', () => {
     fireEvent.click(await screen.findByRole('button', { name: copy.approve }));
 
     expect(await screen.findByText(/1 sugerencia ya no aplicaba/)).toBeTruthy();
-    expect(screen.getByText(copy.empty)).toBeTruthy();
+    expect(screen.getByText(copy.allDecided)).toBeTruthy();
   });
 
   it('explains suggestions that are off in this environment, and reviews further pages', async () => {

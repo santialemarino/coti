@@ -3477,14 +3477,18 @@
     "more": "Revisar más productos",
     "reviewed": "Revisamos {count, plural, one {# producto} other {# productos}}.",
     "empty": "No encontramos alternativas para estos productos.",
+    "allDecided": "Decidiste todas las sugerencias de estos productos.",
     "done": "Ya revisamos todo el catálogo.",
-    "product": "Producto",
     "type": {
       "ECONOMY": "Económica",
       "PREMIUM": "Premium"
     },
+    "typeName": {
+      "ECONOMY": "económica",
+      "PREMIUM": "premium"
+    },
     "none": "Sin sugerencia",
-    "select": "Aprobar {type} «{name}» para «{product}»",
+    "select": "Aprobar «{name}» como alternativa {type} de «{product}»",
     "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
     "approve": "Aprobar seleccionadas",
     "approving": "Guardando…",

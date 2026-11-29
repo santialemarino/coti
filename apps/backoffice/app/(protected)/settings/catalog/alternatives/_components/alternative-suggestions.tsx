@@ -41,12 +41,15 @@ export function AlternativeSuggestions({ branchId }: AlternativeSuggestionsProps
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [skipped, setSkipped] = useState(0);
+  // Whether this page's suggestions were all decided here, rather than none being found.
+  const [decidedAll, setDecidedAll] = useState(false);
   const [searching, startSearch] = useTransition();
   const [approving, startApprove] = useTransition();
 
   function search(after?: string) {
     setError(null);
     setSkipped(0);
+    setDecidedAll(false);
     startSearch(async () => {
       const result = await suggestAlternatives(branchId, after).catch(
         (): SuggestionResult => ({ error: 'UNREACHABLE' }),
@@ -99,16 +102,15 @@ export function AlternativeSuggestions({ branchId }: AlternativeSuggestionsProps
       // Stored or skipped, a decided slot leaves the list; the ones left unticked stay to decide.
       const decided = (item: AlternativeSuggestion, type: SuggestionType) =>
         selected.has(keyOf(item.product.id, type)) ? null : slotOf(item, type);
-      setPage({
-        ...page,
-        items: page.items
-          .map((item) => ({
-            ...item,
-            economy: decided(item, 'ECONOMY'),
-            premium: decided(item, 'PREMIUM'),
-          }))
-          .filter((item) => item.economy || item.premium),
-      });
+      const items = page.items
+        .map((item) => ({
+          ...item,
+          economy: decided(item, 'ECONOMY'),
+          premium: decided(item, 'PREMIUM'),
+        }))
+        .filter((item) => item.economy || item.premium);
+      setPage({ ...page, items });
+      setDecidedAll(items.length === 0);
       setSelected(new Set());
     });
   }
@@ -136,7 +138,9 @@ export function AlternativeSuggestions({ branchId }: AlternativeSuggestionsProps
               {t('reviewed', { count: page.reviewed })} {page.nextAfter ? null : t('done')}
             </p>
             {page.items.length === 0 ? (
-              <p className="text-paragraph-sm text-foreground">{t('empty')}</p>
+              <p className="text-paragraph-sm text-foreground">
+                {t(decidedAll ? 'allDecided' : 'empty')}
+              </p>
             ) : (
               <ul className="flex flex-col gap-y-3">
                 {page.items.map((item) => (
@@ -168,7 +172,7 @@ export function AlternativeSuggestions({ branchId }: AlternativeSuggestionsProps
                                   disabled={approving}
                                   onCheckedChange={(checked) => toggle(key, checked === true)}
                                   aria-label={t('select', {
-                                    type: t(`type.${type}`),
+                                    type: t(`typeName.${type}`),
                                     name: alternative.name,
                                     product: item.product.name,
                                   })}
