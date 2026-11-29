@@ -124,8 +124,8 @@ type GmailConfig struct {
 	MaxRawBytes    int64
 	MaxJSONBytes   int64
 	MaxParts       int
-	// SignatureImageMaxBytes is the largest inline image a mail may carry and still continue a quote's
-	// conversation, which keeps no files: a logo passes, a photographed list opens an order.
+	// SignatureImageMaxBytes bounds the inline images, together, a mail may carry and still continue a
+	// quote's conversation, which keeps no files: a logo passes, a photographed list opens an order.
 	SignatureImageMaxBytes int64
 }
 
