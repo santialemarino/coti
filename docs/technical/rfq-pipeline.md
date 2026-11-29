@@ -20,6 +20,22 @@ counts them beside the approval button. Saving positive quantities clears the wa
 allows approval; the backend remains authoritative when the seller clicks the button.
 Empty or non-positive quantity edits retain the stored quantity instead of defaulting to one.
 
+Commercial units are normalized in the backend before quote items are persisted. Known aliases,
+case and Spanish phonetic equivalents of count units share a canonical singular form: `volsas`
+and `bolzas` become `bolsa`, `valdes` becomes `balde`, and `varras` becomes `barra`. The original
+RFQ message, requested description and extraction rationale remain available for traceability.
+Unknown units and incompatible containers require review even when the catalog match is confident.
+An item counted using its catalog name (`ladrillos`) becomes `unidad` only when that noun matches
+the catalog name and the product is explicitly sold by `unidad`.
+
+Weight requests can become bags or buckets only when the matched catalog name or commercial unit
+explicitly contains one consistent positive package weight and decimal division yields a whole number of
+packages. For example, `100 kgs` matched to cement sold by `bolsa` with `50 kg` in its name becomes
+`2 bolsa`. Missing or conflicting package weights, multipacks and fractional packages require
+seller review; no package size, density or rounding is inferred. Missing quantities stay zero.
+The normalized quantity and unit feed pricing and the shared PDF/portal representation. Automatic
+valuation additionally requires a recognized unit equivalent to the product's commercial unit.
+
 The AI provider layer is in [ai-providers.md](ai-providers.md), the search and matching behind the
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see
