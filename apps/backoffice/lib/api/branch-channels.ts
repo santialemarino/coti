@@ -3,6 +3,15 @@ import 'server-only';
 import type { ChannelType } from '@/lib/api/channels';
 import { apiRequest } from '@/lib/api/client';
 
+interface ChannelHealthRaw {
+  gmail_connected_at: string | null;
+  gmail_last_synced_at: string | null;
+  gmail_initial_sync_pending: boolean;
+  recent_failed_sends: number;
+  recent_failed_sends_days: number;
+  last_inbound_at: string | null;
+}
+
 interface BranchChannelRaw {
   id: string;
   branch_id: string;
@@ -10,6 +19,16 @@ interface BranchChannelRaw {
   identifier: string | null;
   is_active: boolean;
   is_configured: boolean;
+  health?: ChannelHealthRaw;
+}
+
+export interface ChannelHealth {
+  gmailConnectedAt: string | null;
+  gmailLastSyncedAt: string | null;
+  gmailInitialSyncPending: boolean;
+  recentFailedSends: number;
+  recentFailedSendsDays: number;
+  lastInboundAt: string | null;
 }
 
 export interface BranchChannel {
@@ -19,6 +38,18 @@ export interface BranchChannel {
   identifier: string | null;
   isActive: boolean;
   isConfigured: boolean;
+  health: ChannelHealth | null;
+}
+
+function mapHealth(raw: ChannelHealthRaw): ChannelHealth {
+  return {
+    gmailConnectedAt: raw.gmail_connected_at,
+    gmailLastSyncedAt: raw.gmail_last_synced_at,
+    gmailInitialSyncPending: raw.gmail_initial_sync_pending,
+    recentFailedSends: raw.recent_failed_sends,
+    recentFailedSendsDays: raw.recent_failed_sends_days,
+    lastInboundAt: raw.last_inbound_at,
+  };
 }
 
 function mapChannel(raw: BranchChannelRaw): BranchChannel {
@@ -29,6 +60,7 @@ function mapChannel(raw: BranchChannelRaw): BranchChannel {
     identifier: raw.identifier,
     isActive: raw.is_active,
     isConfigured: raw.is_configured,
+    health: raw.health ? mapHealth(raw.health) : null,
   };
 }
 

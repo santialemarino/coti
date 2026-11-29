@@ -46,6 +46,7 @@ it('uses the selected channel and rejects events from outside Meta', async () =>
           identifier: null,
           isActive: true,
           isConfigured: false,
+          health: null,
         }}
         settings={{ appId: '111', configurationId: '222', graphVersion: 'v25.0', received: false }}
       />
@@ -76,6 +77,55 @@ it('uses the selected channel and rejects events from outside Meta', async () =>
       phoneNumberId: '123',
       businessAccountId: '456',
     });
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('names an invalid number instead of a generic failure', async () => {
+  let finish: (response: { authResponse: { code: string } }) => void = () => {};
+  vi.stubGlobal('FB', {
+    init: vi.fn(),
+    login: (callback: typeof finish) => {
+      finish = callback;
+    },
+  });
+  vi.mocked(connectWhatsAppSignup).mockResolvedValue({ error: 'WHATSAPP_NUMBER_UNUSABLE' });
+  const view = render(
+    <NextIntlClientProvider
+      locale="es"
+      messages={messages}
+      timeZone="America/Argentina/Buenos_Aires"
+    >
+      <WhatsAppSignup
+        channel={{
+          id: 'c0000000-0000-4000-8000-000000000001',
+          branchId: 'b0000000-0000-4000-8000-000000000002',
+          type: 'WHATSAPP',
+          identifier: null,
+          isActive: true,
+          isConfigured: false,
+          health: null,
+        }}
+        settings={{ appId: '111', configurationId: '222', graphVersion: 'v25.0', received: false }}
+      />
+    </NextIntlClientProvider>,
+  );
+  try {
+    fireEvent.click(screen.getByRole('button', { name: messages.branchChannels.signup.connect }));
+    act(() => finish({ authResponse: { code: 'exchangeable' } }));
+    const data = JSON.stringify({
+      type: 'WA_EMBEDDED_SIGNUP',
+      event: 'FINISH',
+      data: { phone_number_id: '123', waba_id: '456' },
+    });
+    act(() =>
+      window.dispatchEvent(
+        new MessageEvent('message', { origin: 'https://www.facebook.com', data }),
+      ),
+    );
+    expect(await screen.findByText(messages.branchChannels.signup.invalidNumber)).toBeTruthy();
   } finally {
     view.unmount();
     vi.unstubAllGlobals();
