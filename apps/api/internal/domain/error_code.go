@@ -63,7 +63,10 @@ const (
 	CodeChannelConfigShape ErrorCode = "CHANNEL_CONFIG_SHAPE"
 	CodeChannelIdentifier  ErrorCode = "CHANNEL_IDENTIFIER"
 	CodeManualEntryChannel ErrorCode = "MANUAL_ENTRY_CHANNEL"
-	CodeQuoteNotSendable   ErrorCode = "QUOTE_NOT_SENDABLE"
+	// CodeWhatsAppNumberUnusable refuses a number picked in Meta's signup that the Cloud API cannot
+	// serve: it lives on the WhatsApp Business app or is not in the selected business account.
+	CodeWhatsAppNumberUnusable ErrorCode = "WHATSAPP_NUMBER_UNUSABLE"
+	CodeQuoteNotSendable       ErrorCode = "QUOTE_NOT_SENDABLE"
 	// CodeQuoteNotSent refuses a customer answering a quote that is not out for an answer.
 	CodeQuoteNotSent     ErrorCode = "QUOTE_NOT_SENT"
 	CodeQuoteSendExpired ErrorCode = "QUOTE_SEND_EXPIRED"

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/santialemarino/coti/apps/api/internal/domain"
 )
 
 func TestMetaSignupUsesBusinessTokenForSelectedAssets(t *testing.T) {
@@ -52,8 +54,8 @@ func TestMetaSignupUsesBusinessTokenForSelectedAssets(t *testing.T) {
 	if err != nil || existing.NeedsRegistration {
 		t.Fatalf("coexistence phone must not be re-registered: %v", err)
 	}
-	if _, err := adapter.Authorize(t.Context(), "one-use", "456", "999"); err == nil {
-		t.Fatal("accepted a phone outside the selected business account")
+	if _, err := adapter.Authorize(t.Context(), "one-use", "456", "999"); domain.CodeOf(err) != domain.CodeWhatsAppNumberUnusable {
+		t.Fatalf("phone outside the selected business account = %v, want %s", err, domain.CodeWhatsAppNumberUnusable)
 	}
 	if err := adapter.Subscribe(t.Context(), "456", grant.AccessToken); err != nil {
 		t.Fatal(err)

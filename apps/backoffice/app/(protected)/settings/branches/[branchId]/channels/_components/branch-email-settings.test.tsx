@@ -51,6 +51,7 @@ describe('BranchEmailSettings', () => {
   it('explains that a test address needs replacing before Gmail authorization', () => {
     renderSettings('admin@corralon.test');
     expect(screen.getByText(copy.testMailbox)).toBeTruthy();
+    expect(screen.queryByText(copy.workspaceNotice)).toBeNull();
     expect(screen.queryByRole('button', { name: copy.connectGmail })).toBeNull();
     expect(screen.getByRole('button', { name: copy.editEmail })).toBeTruthy();
   });

@@ -111,7 +111,7 @@ export function BranchEmailSettings({ branch, health }: BranchEmailSettingsProps
           </>
         ) : (
           <>
-            <Callout tone="info">{t('workspaceNotice')}</Callout>
+            {testMailbox ? null : <Callout tone="info">{t('workspaceNotice')}</Callout>}
             <p className="text-paragraph-sm text-foreground-muted">
               {t(branch.email ? 'gmailHint' : 'emailRequired')}
             </p>
@@ -131,7 +131,7 @@ export function BranchEmailSettings({ branch, health }: BranchEmailSettingsProps
             </PendingButton>
           ) : null}
           <Button
-            variant={branch.email ? 'outline' : 'default'}
+            variant={canConnect ? 'outline' : 'default'}
             disabled={busy}
             onClick={() => {
               setError(null);

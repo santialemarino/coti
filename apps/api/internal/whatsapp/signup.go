@@ -61,7 +61,7 @@ func (m *MetaSignup) Authorize(ctx context.Context, code, accountID, phoneID str
 		for _, phone := range page.Data {
 			if phone.ID == phoneID && phone.Phone != "" {
 				if phone.OnBusinessApp && phone.Platform != "CLOUD_API" {
-					return grant, domain.ErrInvalidInput
+					return grant, domain.WithCode(domain.CodeWhatsAppNumberUnusable, domain.ErrInvalidInput)
 				}
 				number := "+" + strings.Map(func(r rune) rune {
 					if r >= '0' && r <= '9' {
@@ -77,7 +77,7 @@ func (m *MetaSignup) Authorize(ctx context.Context, code, accountID, phoneID str
 		}
 		fields.Set("after", page.Paging.Cursors.After)
 	}
-	return grant, domain.ErrInvalidInput
+	return grant, domain.WithCode(domain.CodeWhatsAppNumberUnusable, domain.ErrInvalidInput)
 }
 
 // Subscribe enables delivery for the selected business account.

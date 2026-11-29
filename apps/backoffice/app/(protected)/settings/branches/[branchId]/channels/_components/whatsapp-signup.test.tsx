@@ -91,7 +91,7 @@ it('names an invalid number instead of a generic failure', async () => {
       finish = callback;
     },
   });
-  vi.mocked(connectWhatsAppSignup).mockResolvedValue({ error: 'CHANNEL_IDENTIFIER' });
+  vi.mocked(connectWhatsAppSignup).mockResolvedValue({ error: 'WHATSAPP_NUMBER_UNUSABLE' });
   const view = render(
     <NextIntlClientProvider
       locale="es"

@@ -34,7 +34,7 @@ let activeFlow: Flow | null = null;
 
 const SIGNUP_ERRORS: Record<string, 'conflict' | 'invalidNumber'> = {
   CONFLICT: 'conflict',
-  CHANNEL_IDENTIFIER: 'invalidNumber',
+  WHATSAPP_NUMBER_UNUSABLE: 'invalidNumber',
 };
 
 function readMetaEvent(event: MessageEvent) {
