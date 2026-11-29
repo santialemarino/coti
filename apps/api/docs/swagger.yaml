@@ -1620,7 +1620,7 @@ definitions:
       reference:
         description: Reference, Total, Currency and ExpiresAt describe the quote sent,
           null until there is one.
-        type: integer
+        type: string
       status:
         type: string
       total:

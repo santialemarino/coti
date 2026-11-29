@@ -273,7 +273,7 @@ off for the account — a voucher still waiting for ARCA keeps it `ACCEPTED`. Th
 badge for a status it has no copy for rather than a raw key.
 
 Once a quotation is published to the customer, the order also carries that publication's
-`reference` (the quote number), `total` and `currency` (its version's total) and `expires_at`; all
+`reference` (the quote's reference, `COT-000042`, as every customer surface spells it), `total` and `currency` (its version's total) and `expires_at`; all
 four are null before. `branch_whatsapp` and `branch_email` are the branch's active WhatsApp and
 email channels, where the customer writes back, or null when it has none.
 

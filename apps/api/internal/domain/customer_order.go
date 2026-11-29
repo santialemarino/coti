@@ -22,7 +22,7 @@ type CustomerOrder struct {
 	// Closure is what has closed the sale so far; it decides Status and never reaches the customer.
 	Closure SaleClosure
 	// Reference, ExpiresAt, Total and Currency describe the quote the customer was sent, once there is one.
-	Reference *int
+	Reference *int64
 	ExpiresAt *time.Time
 	Total     decimal.NullDecimal
 	Currency  *string

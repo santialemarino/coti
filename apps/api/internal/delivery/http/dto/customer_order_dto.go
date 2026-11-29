@@ -14,7 +14,7 @@ type CustomerOrderResponse struct {
 	OriginalText  string    `json:"original_text"`
 	DeliveryToken *string   `json:"delivery_token"`
 	// Reference, Total, Currency and ExpiresAt describe the quote sent, null until there is one.
-	Reference *int       `json:"reference"`
+	Reference *string    `json:"reference"`
 	Total     *string    `json:"total"`
 	Currency  *string    `json:"currency"`
 	ExpiresAt *time.Time `json:"expires_at"`

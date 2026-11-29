@@ -132,8 +132,12 @@ func (h *CustomerOrderHandler) AuthorizeDelivery(c *gin.Context) {
 
 func toCustomerOrder(item domain.CustomerOrder) dto.CustomerOrderResponse {
 	response := dto.CustomerOrderResponse{ID: item.ID, BranchName: item.BranchName, ReceivedAt: item.ReceivedAt, Status: item.Status, OriginalText: item.OriginalText, DeliveryToken: item.DeliveryToken,
-		Reference: item.Reference, Currency: item.Currency, ExpiresAt: item.ExpiresAt,
+		Currency: item.Currency, ExpiresAt: item.ExpiresAt,
 		BranchWhatsApp: item.BranchWhatsApp, BranchEmail: item.BranchEmail}
+	if item.Reference != nil {
+		reference := domain.QuoteReference(*item.Reference)
+		response.Reference = &reference
+	}
 	if item.Total.Valid {
 		total := item.Total.Decimal.StringFixed(2)
 		response.Total = &total
