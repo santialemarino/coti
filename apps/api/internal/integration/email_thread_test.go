@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -48,10 +49,14 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	route := domain.InboundChannelRoute{AccountID: accountID, BranchID: branchID,
 		ChannelID: channelID, ChannelType: domain.ChannelTypeEmail}
 	email := func(id, body string, referenced ...string) domain.InboundEmailMessage {
-		return domain.InboundEmailMessage{ExternalMessageID: id, DestinationIdentifier: address,
+		message := domain.InboundEmailMessage{ExternalMessageID: id, DestinationIdentifier: address,
 			SenderID: "camila@example.com", SenderLabel: "Camila", Subject: "Pedido cotización",
 			Body: body, Original: []byte("raw " + id), InternetMessageID: "<" + id + "@mail.example.com>",
 			ThreadID: "18c2a0f1d2", ReferencedMessageIDs: referenced}
+		if id == "m1" {
+			message.ProviderReceivedAt = time.Now().Add(-7 * 24 * time.Hour)
+		}
+		return message
 	}
 	rawText := func(rfqID uuid.UUID) string {
 		t.Helper()
@@ -64,6 +69,9 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 
 	first, err := service.Ingest(ctx, route, email("m1", "3 bolsas de cemento Avellaneda y 2 de hidrófugo"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq SET created_at=$3 WHERE account_id=$1 AND id=$2`, accountID, first, time.Now().Add(-7*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	// Same subject, same Gmail thread, but not a reply: a second order of its own.
@@ -79,6 +87,24 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	}
 	if text := rawText(first); !strings.Contains(text, "10 placas de yeso") || strings.Count(text, "Avellaneda") != 1 {
 		t.Errorf("first order's text = %q, want the reply's new line once and the quote left out", text)
+	}
+	newRequest := email("explicit-new", "Hola, necesito cotizar un pedido nuevo: 5 bolsas de cal\n\n> 3 bolsas de cemento Avellaneda", "<m1@mail.example.com>")
+	newOrder, err := service.Ingest(ctx, route, newRequest)
+	if err != nil || newOrder == first || newOrder == separate {
+		t.Fatalf("explicit new order=%s, %v; want a separate RFQ", newOrder, err)
+	}
+	if text := rawText(first); strings.Contains(text, "pedido nuevo") {
+		t.Fatalf("the old order changed: %q", text)
+	}
+	if text := rawText(newOrder); strings.Contains(text, "Avellaneda") || !strings.Contains(text, "5 bolsas de cal") {
+		t.Fatalf("new order text=%q", text)
+	}
+	if retry, err := service.Ingest(ctx, route, newRequest); err != nil || retry != newOrder {
+		t.Fatalf("retry=%s, %v; want %s", retry, err, newOrder)
+	}
+	continuation := email("explicit-continuation", "No es un pedido nuevo, agregá 20 ladrillos", "<m1@mail.example.com>")
+	if joined, err := service.Ingest(ctx, route, continuation); err != nil || joined != first {
+		t.Fatalf("continuation=%s, %v; want the original order", joined, err)
 	}
 	stranger := email("m3b", "Sumale 50 ladrillos", "<m1@mail.example.com>")
 	stranger.SenderID = "otro@example.com"
