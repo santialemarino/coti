@@ -57,19 +57,19 @@ export function LearnedSynonyms({ suggestions }: LearnedSynonymsProps) {
     );
   }
 
+  const empty = (
+    <EmptyState icon={GraduationCapIcon} title={t('emptyTitle')} description={t('empty')} />
+  );
   if (items.length === 0 && !error) {
-    return (
-      <Card className="px-6">
-        <EmptyState icon={GraduationCapIcon} title={t('emptyTitle')} description={t('empty')} />
-      </Card>
-    );
+    return <Card className="px-6">{empty}</Card>;
   }
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-y-4">
         {error ? <Callout tone="danger">{error}</Callout> : null}
-        <ul className="flex flex-col gap-y-3">
+        {items.length === 0 ? empty : null}
+        <ul className="flex flex-col gap-y-3 empty:hidden">
           {items.map((item) => {
             const action = settling[item.id];
             return (
