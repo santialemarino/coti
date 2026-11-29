@@ -68,7 +68,8 @@ to the quote of its own thread's order when that quote is live and was sent to t
 other mail to the sender's newest live quote, or the one it names in its subject or text. Only the
 reply's own text is kept, and the conversation handler decides whether it changes the quote, answers
 it or is a new order. A reply whose thread's order is closed does not move to another quote. A mail
-carrying files, and a forward, always opens an order, since a conversation keeps no files.
+carrying files, and a forward, always opens an order, since a conversation keeps no files; only inline
+images up to `GMAIL_SIGNATURE_IMAGE_MAX_BYTES` (64 KB by default, a signature's logo) let a mail through.
 
 Coti's own mail answers inside the customer's thread. The receipt acknowledgement and name prompt
 reply to the mail that arrived; a quote or follow-up emailed to the address an order came from
