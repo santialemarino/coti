@@ -547,7 +547,7 @@ func toQuoteRepresentationPayloadResponse(
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse	"No such quote in the selected branch"
 //	@Failure		409			{object}	dto.ErrorResponse	"QUOTE_NOT_DRAFT once the materials were accepted, QUOTE_ARCHIVED on an archived quote"
-//	@Failure		422			{object}	dto.ErrorResponse	"No active branch, or a total NUMERIC(14,2) cannot hold"
+//	@Failure		422			{object}	dto.ErrorResponse	"No active branch, QUOTE_ITEM_QUANTITY_MISSING for non-positive quantities, or a total NUMERIC(14,2) cannot hold"
 //	@Router			/v1/quotes/{quoteId}/accept-materials [post]
 func (h *QuoteHandler) AcceptMaterials(c *gin.Context) {
 	tenant, ok := tenantOf(c)

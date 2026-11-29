@@ -556,7 +556,49 @@ func TestQuotePricing_PricesTheDraftThePipelineWrote(t *testing.T) {
 		t.Fatalf("draft total = %s, want 0 before the materials are accepted", draft.Version.Total)
 	}
 
-	body := e.acceptMaterials(t, draft.Quote.ID, e.tokenFor(t, seller), branchID.String())
+	token := e.tokenFor(t, seller)
+	refused := e.do(t, request{
+		method: http.MethodPost,
+		path:   "/v1/quotes/" + draft.Quote.ID.String() + "/accept-materials",
+		token:  token, branch: branchID.String(),
+	})
+	var refusal struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(refused.Body.Bytes(), &refusal); err != nil {
+		t.Fatal(err)
+	}
+	if refused.Code != http.StatusUnprocessableEntity || refusal.Code != string(domain.CodeQuoteItemQuantityMissing) {
+		t.Fatalf("approval with missing quantity = %d: %s", refused.Code, refused.Body)
+	}
+	var status string
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT current_status FROM quote WHERE account_id=$1 AND branch_id=$2 AND id=$3`,
+		accountID, branchID, draft.Quote.ID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != string(domain.QuoteStatusDraft) || !e.storedVersionTotal(t, draft.Version.ID).IsZero() {
+		t.Fatal("refused approval changed the draft status or total")
+	}
+	for _, line := range e.storedLines(t, draft.Version.ID) {
+		if line.unitPrice.Valid || line.minPrice.Valid || line.subtotal.Valid {
+			t.Fatal("refused approval applied partial pricing")
+		}
+	}
+	for _, item := range draft.Items {
+		if item.Quantity.IsPositive() {
+			continue
+		}
+		updated := e.do(t, request{
+			method: http.MethodPatch,
+			path:   "/v1/quotes/" + draft.Quote.ID.String() + "/items/" + item.ID.String(),
+			token:  token, branch: branchID.String(), body: map[string]any{"quantity": "2"},
+		})
+		if updated.Code != http.StatusOK {
+			t.Fatalf("complete quantity = %d: %s", updated.Code, updated.Body)
+		}
+	}
+	body := e.acceptMaterials(t, draft.Quote.ID, token, branchID.String())
 
 	// 10 × 1200.50, by hand. The unresolved line matched nothing and adds nothing.
 	if body.Version.Total != "12005.00" {
