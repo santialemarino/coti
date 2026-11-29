@@ -120,6 +120,123 @@ func (r *ProductAlternativeRepository) ListByBaseProductIDs(
 	return views, rows.Err()
 }
 
+// ListLinksByBaseProductIDs returns every link leaving the given products, of any type, as stored.
+func (r *ProductAlternativeRepository) ListLinksByBaseProductIDs(
+	ctx context.Context, q Querier, accountID uuid.UUID, baseProductIDs []uuid.UUID,
+) ([]domain.ProductAlternative, error) {
+	rows, err := q.Query(ctx,
+		`SELECT `+productAlternativeColumns+`
+		 FROM product_alternative
+		 WHERE account_id = $1 AND base_product_id = ANY($2)`,
+		accountID, baseProductIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var links []domain.ProductAlternative
+	for rows.Next() {
+		var a domain.ProductAlternative
+		if err := rows.Scan(&a.ID, &a.AccountID, &a.BaseProductID, &a.AlternativeProductID, &a.Type,
+			&a.CreatedAt); err != nil {
+			return nil, err
+		}
+		links = append(links, a)
+	}
+	return links, rows.Err()
+}
+
+// suggestionPool is every product that can take part in a suggestion at the branch: active, sold
+// there with a price in force, embedded, and with the family, subgroup and unit the rule compares.
+const suggestionPool = `WITH price AS (
+	SELECT DISTINCT ON (pp.product_id) pp.product_id, pp.price, pp.currency
+	FROM product_price pp
+	JOIN branch_product bp
+	  ON bp.account_id = $1 AND bp.branch_id = $2 AND bp.product_id = pp.product_id AND bp.is_active
+	WHERE pp.account_id = $1 AND pp.branch_id = $2
+	  AND pp.valid_from <= statement_timestamp()
+	  AND (pp.valid_to IS NULL OR pp.valid_to > statement_timestamp())
+	ORDER BY pp.product_id, pp.valid_from DESC
+), pool AS (
+	SELECT p.id, p.code, p.canonical_name, p.description, p.unit, p.family_id, p.subgroup_id,
+	       p.embedding, pr.price, pr.currency,
+	       NOT EXISTS (SELECT 1 FROM product_alternative pa WHERE pa.account_id = $1
+	                   AND pa.base_product_id = p.id AND pa.type = 'ECONOMY') AS needs_economy,
+	       NOT EXISTS (SELECT 1 FROM product_alternative pa WHERE pa.account_id = $1
+	                   AND pa.base_product_id = p.id AND pa.type = 'PREMIUM') AS needs_premium
+	FROM product p
+	JOIN price pr ON pr.product_id = p.id
+	WHERE p.account_id = $1 AND p.is_active AND p.embedding IS NOT NULL
+	  AND p.family_id IS NOT NULL AND p.subgroup_id IS NOT NULL AND btrim(coalesce(p.unit, '')) <> ''
+)`
+
+// suggestionFits is the catalog's alternative rule between base b and candidate c, short of price:
+// same family, subgroup and unit, the same currency, and no link between the two yet.
+const suggestionFits = `c.id <> b.id AND c.family_id = b.family_id AND c.subgroup_id = b.subgroup_id
+	AND lower(btrim(c.unit)) = lower(btrim(b.unit)) AND c.currency = b.currency
+	AND NOT EXISTS (SELECT 1 FROM product_alternative pa WHERE pa.account_id = $1
+	                AND pa.base_product_id = b.id AND pa.alternative_product_id = c.id)`
+
+// ListSuggestionBases returns up to limit products, in name order after the given one, with an
+// empty ECONOMY or PREMIUM slot that some compatible product could fill at the branch's prices,
+// each with its perSlot nearest candidates per empty slot by embedding distance.
+func (r *ProductAlternativeRepository) ListSuggestionBases(
+	ctx context.Context, q Querier, accountID, branchID uuid.UUID, after *uuid.UUID, limit, perSlot int,
+) ([]domain.AlternativeSuggestionBase, error) {
+	rows, err := q.Query(ctx, suggestionPool+`, bases AS (
+		SELECT b.* FROM pool b
+		WHERE (b.needs_economy OR b.needs_premium)
+		  AND ($3::uuid IS NULL OR (b.canonical_name, b.id) >
+		       (SELECT canonical_name, id FROM product WHERE account_id = $1 AND id = $3))
+		  AND EXISTS (SELECT 1 FROM pool c WHERE `+suggestionFits+`
+		              AND ((b.needs_economy AND c.price < b.price) OR (b.needs_premium AND c.price > b.price)))
+		ORDER BY b.canonical_name, b.id
+		LIMIT $4
+	)
+	SELECT b.id, b.code, b.canonical_name, b.description, b.unit, b.price, b.currency,
+	       cand.slot, cand.id, cand.code, cand.canonical_name, cand.description, cand.unit, cand.price,
+	       cand.currency
+	FROM bases b
+	CROSS JOIN LATERAL (
+		(SELECT 'ECONOMY' AS slot, c.id, c.code, c.canonical_name, c.description, c.unit, c.price,
+		        c.currency, c.embedding <=> b.embedding AS distance
+		 FROM pool c WHERE b.needs_economy AND c.price < b.price AND `+suggestionFits+`
+		 ORDER BY distance, c.id LIMIT $5)
+		UNION ALL
+		(SELECT 'PREMIUM', c.id, c.code, c.canonical_name, c.description, c.unit, c.price,
+		        c.currency, c.embedding <=> b.embedding AS distance
+		 FROM pool c WHERE b.needs_premium AND c.price > b.price AND `+suggestionFits+`
+		 ORDER BY distance, c.id LIMIT $5)
+	) cand
+	ORDER BY b.canonical_name, b.id, cand.slot, cand.distance, cand.id`,
+		accountID, branchID, after, limit, perSlot)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var bases []domain.AlternativeSuggestionBase
+	for rows.Next() {
+		var base, candidate domain.SuggestedProduct
+		var slot domain.ProductAlternativeType
+		if err := rows.Scan(&base.ID, &base.Code, &base.Name, &base.Description, &base.Unit,
+			&base.Price, &base.Currency, &slot, &candidate.ID, &candidate.Code, &candidate.Name,
+			&candidate.Description, &candidate.Unit, &candidate.Price, &candidate.Currency); err != nil {
+			return nil, err
+		}
+		if len(bases) == 0 || bases[len(bases)-1].Product.ID != base.ID {
+			bases = append(bases, domain.AlternativeSuggestionBase{Product: base})
+		}
+		current := &bases[len(bases)-1]
+		if slot == domain.ProductAlternativeEconomy {
+			current.Economy = append(current.Economy, candidate)
+		} else {
+			current.Premium = append(current.Premium, candidate)
+		}
+	}
+	return bases, rows.Err()
+}
+
 // Create links a base product to an alternative. Returns domain.ErrConflict when the
 // ordered pair is already linked.
 func (r *ProductAlternativeRepository) Create(
