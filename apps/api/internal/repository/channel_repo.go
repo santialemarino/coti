@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,40 @@ func (r *ChannelRepository) ListAllByBranch(
 		return nil, err
 	}
 	return scanChannels(rows)
+}
+
+// ListHealthByBranch returns, per channel of the branch, its Gmail connection, the quote sends that
+// failed since the given moment and when its last message came in.
+func (r *ChannelRepository) ListHealthByBranch(
+	ctx context.Context, q Querier, accountID, branchID uuid.UUID, failedSince time.Time,
+) (map[uuid.UUID]domain.ChannelHealth, error) {
+	rows, err := q.Query(ctx,
+		`SELECT c.id, gm.connected_at, gm.last_synced_at, COALESCE(gm.initial_sync_pending, FALSE),
+		        (SELECT count(*) FROM quote_send qs
+		         WHERE qs.account_id = $1 AND qs.channel_id = c.id
+		           AND qs.tracking_status = 'FAILED' AND qs.created_at >= $3),
+		        (SELECT max(m.provider_received_at) FROM inbound_channel_message m
+		         WHERE m.account_id = $1 AND m.branch_id = $2 AND m.channel_id = c.id)
+		 FROM channel c
+		 LEFT JOIN gmail_mailbox gm ON gm.channel_id = c.id AND gm.account_id = $1
+		 WHERE c.account_id = $1 AND c.branch_id = $2`,
+		accountID, branchID, failedSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	health := make(map[uuid.UUID]domain.ChannelHealth)
+	for rows.Next() {
+		var channelID uuid.UUID
+		var h domain.ChannelHealth
+		if err := rows.Scan(&channelID, &h.GmailConnectedAt, &h.GmailLastSyncedAt,
+			&h.GmailInitialSyncPending, &h.RecentFailedSends, &h.LastInboundAt); err != nil {
+			return nil, err
+		}
+		health[channelID] = h
+	}
+	return health, rows.Err()
 }
 
 // ListActiveByType returns active branch channels of one type.

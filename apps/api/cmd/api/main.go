@@ -180,7 +180,7 @@ func run() error {
 	productPriceImportService := services.NewProductPriceImportService(db, productPriceRepo, nil)
 	catalogImportService := services.NewCatalogImportService(db, catalogImportRepo, nil)
 	dataExportService := services.NewDataExportService(db, dataExportRepo)
-	channelService := services.NewChannelService(db, channelRepo, channelSealer)
+	channelService := services.NewChannelService(db, channelRepo, channelSealer, cfg.Channel.HealthWindow)
 	signup := services.NewWhatsAppSignupService(db, channelRepo, nil, channelService, "")
 	signupEnabled := cfg.WhatsApp.SignupEnabled() && channelSealer.Enabled()
 	if signupEnabled {

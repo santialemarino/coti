@@ -12691,6 +12691,26 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ChannelHealthResponse": {
+            "type": "object",
+            "properties": {
+                "gmail_connected_at": {
+                    "type": "string"
+                },
+                "gmail_initial_sync_pending": {
+                    "type": "boolean"
+                },
+                "gmail_last_synced_at": {
+                    "type": "string"
+                },
+                "last_inbound_at": {
+                    "type": "string"
+                },
+                "recent_failed_sends": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.ChannelListResponse": {
             "type": "object",
             "properties": {
@@ -12710,6 +12730,14 @@ const docTemplate = `{
                 },
                 "created_at": {
                     "type": "string"
+                },
+                "health": {
+                    "description": "Health is present only on the administrator's list (include_inactive).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.ChannelHealthResponse"
+                        }
+                    ]
                 },
                 "id": {
                     "type": "string"

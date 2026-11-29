@@ -241,7 +241,7 @@ func newEnvWithRFQProviders(
 	if err != nil {
 		t.Fatalf("NewAESGCM() = %v, want no error", err)
 	}
-	channelService := services.NewChannelService(db, channelRepo, channelSealer)
+	channelService := services.NewChannelService(db, channelRepo, channelSealer, cfg.Channel.HealthWindow)
 	arcaSealer, err := secrets.NewAESGCM(nil)
 	if err != nil {
 		t.Fatalf("NewAESGCM() = %v, want no error", err)

@@ -21,7 +21,7 @@ func TestChannelService_UpdateWhatsAppChannel_PreservesOmittedCredentials(t *tes
 	store := &fakeChannelStore{configuration: raw, current: &domain.Channel{
 		ID: testChannelID, Type: domain.ChannelTypeWhatsApp, Identifier: ptr("+5491155550101"), IsConfigured: true}}
 	db := &fakeDB{}
-	service := NewChannelService(db, store, sealer)
+	service := NewChannelService(db, store, sealer, testChannelHealthWindow)
 	_, err := service.UpdateWhatsAppChannel(context.Background(), branchTenant(), testChannelID,
 		domain.WhatsAppChannelUpdate{AccessToken: ptr("new-access-token")})
 	if err != nil {
@@ -56,7 +56,7 @@ func TestChannelService_UpdateWhatsAppChannel_RequiresCompleteNumberChanges(t *t
 	} {
 		store := &fakeChannelStore{configuration: []byte(`{"phone_number_id":"1234567890","business_account_id":"9876543210","access_token":"sealed-access","webhook_verify_token":"sealed-verifier"}`),
 			current: &domain.Channel{Type: domain.ChannelTypeWhatsApp, Identifier: ptr("+5491155550101")}}
-		service := NewChannelService(&fakeDB{}, store, testSealer(t, true))
+		service := NewChannelService(&fakeDB{}, store, testSealer(t, true), testChannelHealthWindow)
 		_, err := service.UpdateWhatsAppChannel(context.Background(), branchTenant(), testChannelID, input)
 		if domain.CodeOf(err) != domain.CodeChannelConfigShape || store.updated != nil {
 			t.Fatalf("incomplete number change = %v, wrote = %v", err, store.updated != nil)
@@ -68,7 +68,7 @@ func TestChannelService_UpdateWhatsAppChannel_AcceptsRealNumbersAndInitialSetup(
 	t.Parallel()
 	for _, identifier := range []string{"+541143210000", "+5491155550101", "+15556530731"} {
 		store := &fakeChannelStore{current: &domain.Channel{Type: domain.ChannelTypeWhatsApp}}
-		service := NewChannelService(&fakeDB{}, store, testSealer(t, true))
+		service := NewChannelService(&fakeDB{}, store, testSealer(t, true), testChannelHealthWindow)
 		_, err := service.UpdateWhatsAppChannel(context.Background(), branchTenant(), testChannelID,
 			domain.WhatsAppChannelUpdate{Identifier: &identifier, PhoneNumberID: ptr("1234567890"),
 				BusinessAccountID: ptr("9876543210"), AccessToken: ptr("access-token"), WebhookVerifyToken: ptr("verifier")})
@@ -94,7 +94,7 @@ func TestChannelService_UpdateWhatsAppChannel_RejectsInvalidUpdatesWithoutWritin
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &fakeChannelStore{current: &domain.Channel{Type: domain.ChannelTypeWhatsApp}}
-			service := NewChannelService(&fakeDB{}, store, testSealer(t, true))
+			service := NewChannelService(&fakeDB{}, store, testSealer(t, true), testChannelHealthWindow)
 			_, err := service.UpdateWhatsAppChannel(context.Background(), branchTenant(), testChannelID, test.input)
 			if domain.CodeOf(err) != domain.CodeChannelConfigShape || store.updated != nil {
 				t.Fatalf("invalid update = %v, wrote = %v", err, store.updated != nil)
@@ -119,7 +119,7 @@ func TestChannelService_UpdateWhatsAppChannel_RefusesOtherScopesAndMissingKey(t 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &fakeChannelStore{current: test.channel, configuration: []byte(`{"phone_number_id":"123","access_token":"sealed-access","webhook_verify_token":"sealed-verifier"}`)}
-			service := NewChannelService(&fakeDB{}, store, testSealer(t, test.key))
+			service := NewChannelService(&fakeDB{}, store, testSealer(t, test.key), testChannelHealthWindow)
 			_, err := service.UpdateWhatsAppChannel(context.Background(), test.tenant, testChannelID,
 				domain.WhatsAppChannelUpdate{AccessToken: ptr("access")})
 			if !errors.Is(err, test.want) || store.updated != nil {

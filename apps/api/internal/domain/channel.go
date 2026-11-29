@@ -40,6 +40,19 @@ type Channel struct {
 	IsConfigured bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// Health is how the channel is doing, read for the administrator's channel cards; nil elsewhere.
+	Health *ChannelHealth
+}
+
+// ChannelHealth is what a channel card shows about a channel at work: its Gmail connection, when it
+// has one, the sends that failed recently and the last message that came in through it.
+type ChannelHealth struct {
+	GmailConnectedAt        *time.Time
+	GmailLastSyncedAt       *time.Time
+	GmailInitialSyncPending bool
+	// RecentFailedSends counts the quote sends through the channel that failed within the window.
+	RecentFailedSends int
+	LastInboundAt     *time.Time
 }
 
 // ChannelConfiguration is a stored channel configuration available only to backend adapters.

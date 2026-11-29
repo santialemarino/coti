@@ -63,7 +63,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"QUOTE_FOLLOWUP_BATCH_SIZE",
 		"RFQ_MAX_TEXT_CHARACTERS", "RFQ_MAX_ITEMS", "RFQ_MAX_SPREADSHEET_ROWS",
 		"RFQ_PIPELINE_TIMEOUT_SECONDS", "RFQ_AUTO_QUOTE_ENABLED", "RFQ_INTAKE_WINDOW_IDLE_SECONDS",
-		"RFQ_INTAKE_WINDOW_MAX_SECONDS",
+		"RFQ_INTAKE_WINDOW_MAX_SECONDS", "CHANNEL_HEALTH_WINDOW_DAYS",
 		"REPORTS_MAX_RANGE_DAYS",
 		"QUOTE_CORRECTION_SIMILARITY_PERCENT", "QUOTE_CORRECTION_MAX_PATTERNS_PER_ACCOUNT",
 		"QUOTE_CORRECTION_MAX_INTERPRETATION_EXAMPLES", "QUOTE_CORRECTION_PROCESSING_BATCH_SIZE",
@@ -862,6 +862,11 @@ func TestLoad_Invalid(t *testing.T) {
 			name:    "a scheduled run bounded at nothing",
 			mutate:  func(e map[string]string) { e["JOB_TIMEOUT_MINUTES"] = "0" },
 			wantSub: "JOB_TIMEOUT_MINUTES must be greater than zero",
+		},
+		{
+			name:    "channel health counted over no time at all",
+			mutate:  func(e map[string]string) { e["CHANNEL_HEALTH_WINDOW_DAYS"] = "0" },
+			wantSub: "CHANNEL_HEALTH_WINDOW_DAYS must be greater than zero",
 		},
 		{
 			name:    "a quote archived the moment it stops moving",

@@ -149,7 +149,10 @@ back out. Four types, the `channel_type` enum: `WHATSAPP`, `EMAIL`, `WEBAPP`, `M
 Every route is branch-scoped and reads the branch from `X-Branch-Id`; a request without one is a 422. Reading is not admin-only because a text draft has to name the channel its order arrived
 through — `rfq.channel_id` is `NOT NULL` — so every seller needs the list. `include_inactive`
 returns the closed ones too, for administering them rather than taking an order through one, and is
-refused to a seller with a **403**.
+refused to a seller with a **403**. That list also carries each channel's `health` for the branch's
+channel cards: the Gmail mailbox's `gmail_connected_at`, `gmail_last_synced_at` and
+`gmail_initial_sync_pending` (null and false without one), `recent_failed_sends` (quote sends through
+the channel that failed in the last `CHANNEL_HEALTH_WINDOW_DAYS`) and `last_inbound_at`.
 
 `DELETE` deactivates rather than removes: `rfq`, `quote_send` and `quote_message` all reference
 `channel(id)`, so the orders that arrived through it stay explainable. **Closing a branch's
@@ -406,6 +409,9 @@ stays valid. `config.Load()` refuses a value of zero or less.
 `CHANNEL_CONFIG_ENCRYPTION_KEY` (no default) is 32 bytes of base64 — `openssl rand -base64 32` — and
 seals the credential fields of `channel.config`. Unset, storing a credential is refused; malformed,
 `config.Load()` refuses to start.
+
+`CHANNEL_HEALTH_WINDOW_DAYS` (default `7`) is how far back a channel card counts failed sends.
+`config.Load()` refuses a value of zero or less.
 
 Gmail intake binds an administrator-authorized mailbox to its branch channel instead of resolving a
 provider callback destination. It uses the same encryption key for mailbox credentials. See

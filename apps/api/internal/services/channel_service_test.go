@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/santialemarino/coti/apps/api/internal/repository"
 	"github.com/santialemarino/coti/apps/api/internal/secrets"
 )
+
+const testChannelHealthWindow = 7 * 24 * time.Hour
 
 type fakeChannelStore struct {
 	configuration []byte
@@ -26,6 +29,8 @@ type fakeChannelStore struct {
 	updated       *domain.ChannelUpdate
 	updatedID     uuid.UUID
 	closedID      uuid.UUID
+	health        map[uuid.UUID]domain.ChannelHealth
+	failedSince   time.Time
 }
 
 func (f *fakeChannelStore) GetConfigurationByIDForUpdate(
@@ -51,6 +56,13 @@ func (f *fakeChannelStore) ListAllByBranch(
 ) ([]domain.Channel, error) {
 	f.accountID, f.branchID, f.listedAll = accountID, branchID, true
 	return f.channels, f.err
+}
+
+func (f *fakeChannelStore) ListHealthByBranch(
+	_ context.Context, _ repository.Querier, _, _ uuid.UUID, failedSince time.Time,
+) (map[uuid.UUID]domain.ChannelHealth, error) {
+	f.failedSince = failedSince
+	return f.health, f.err
 }
 
 func (f *fakeChannelStore) GetByID(
@@ -118,7 +130,7 @@ func TestChannelService_ListChannels_ScopesToSelectedBranch(t *testing.T) {
 		Type: domain.ChannelTypeWhatsApp, IsActive: true,
 	}}
 	store := &fakeChannelStore{channels: want}
-	service := NewChannelService(db, store, testSealer(t, true))
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 	got, err := service.ListChannels(context.Background(), branchTenant())
 	if err != nil {
@@ -142,7 +154,7 @@ func TestChannelService_ListChannels_ScopesToSelectedBranch(t *testing.T) {
 func TestChannelService_ListChannels_RequiresSelectedBranch(t *testing.T) {
 	db := &fakeDB{}
 	store := &fakeChannelStore{}
-	service := NewChannelService(db, store, testSealer(t, true))
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 	tenant := domain.Tenant{
 		AccountID: testAccountID, UserID: testUserID, Role: domain.UserRoleAdmin,
 	}
@@ -159,7 +171,7 @@ func TestChannelService_ListChannels_RequiresSelectedBranch(t *testing.T) {
 func TestChannelService_ListAllChannels_IsAdminOnly(t *testing.T) {
 	db := &fakeDB{}
 	store := &fakeChannelStore{channels: []domain.Channel{{ID: testChannelID}}}
-	service := NewChannelService(db, store, testSealer(t, true))
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 	// A seller WITH a branch selected, so the refusal can only be the role and not the branch.
 	seller := domain.Tenant{AccountID: testAccountID, UserID: testUserID,
@@ -184,11 +196,46 @@ func TestChannelService_ListAllChannels_IsAdminOnly(t *testing.T) {
 	}
 }
 
+// The administrator's list carries each channel's health, read over the configured window; the
+// seller's list does not read it.
+func TestChannelService_ListAllChannels_AttachesHealth(t *testing.T) {
+	db := &fakeDB{}
+	otherID := uuid.New()
+	store := &fakeChannelStore{
+		channels: []domain.Channel{{ID: testChannelID}, {ID: otherID}},
+		health:   map[uuid.UUID]domain.ChannelHealth{testChannelID: {RecentFailedSends: 2}},
+	}
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
+
+	got, err := service.ListAllChannels(context.Background(), branchTenant())
+	if err != nil {
+		t.Fatalf("ListAllChannels() = %v, want no error", err)
+	}
+	if got[0].Health == nil || got[0].Health.RecentFailedSends != 2 {
+		t.Errorf("first channel health = %+v, want two failed sends", got[0].Health)
+	}
+	if got[1].Health != nil {
+		t.Errorf("channel without a health row = %+v, want none", got[1].Health)
+	}
+	if since := time.Since(store.failedSince); since < testChannelHealthWindow ||
+		since > testChannelHealthWindow+time.Minute {
+		t.Errorf("failed sends counted from %v before now, want %v", since, testChannelHealthWindow)
+	}
+
+	store.failedSince = time.Time{}
+	if _, err := service.ListChannels(context.Background(), branchTenant()); err != nil {
+		t.Fatalf("ListChannels() = %v, want no error", err)
+	}
+	if !store.failedSince.IsZero() {
+		t.Error("the seller's channel list read the health")
+	}
+}
+
 func TestChannelService_CreateChannel_SealsEveryCredential(t *testing.T) {
 	db := &fakeDB{}
 	store := &fakeChannelStore{}
 	sealer := testSealer(t, true)
-	service := NewChannelService(db, store, sealer)
+	service := NewChannelService(db, store, sealer, testChannelHealthWindow)
 
 	channel, err := service.CreateChannel(context.Background(), branchTenant(), domain.NewChannel{
 		Type:       domain.ChannelTypeWhatsApp,
@@ -227,7 +274,7 @@ func TestChannelService_CreateChannel_SealsEveryCredential(t *testing.T) {
 func TestChannelService_CreateChannel_RefusesCredentialsWithNoKey(t *testing.T) {
 	db := &fakeDB{}
 	store := &fakeChannelStore{}
-	service := NewChannelService(db, store, testSealer(t, false))
+	service := NewChannelService(db, store, testSealer(t, false), testChannelHealthWindow)
 
 	_, err := service.CreateChannel(context.Background(), branchTenant(), domain.NewChannel{
 		Type:       domain.ChannelTypeWhatsApp,
@@ -302,7 +349,7 @@ func TestChannelService_CreateChannel_RefusesAShapeThatDoesNotMatchTheType(t *te
 		t.Run(test.name, func(t *testing.T) {
 			db := &fakeDB{}
 			store := &fakeChannelStore{}
-			service := NewChannelService(db, store, testSealer(t, true))
+			service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 			_, err := service.CreateChannel(context.Background(), branchTenant(), test.in)
 			if !errors.Is(err, domain.ErrInvalidInput) {
@@ -324,7 +371,7 @@ func TestChannelService_CreateChannel_RefusesAShapeThatDoesNotMatchTheType(t *te
 func TestChannelService_CreateChannel_NormalizesABlankIdentifier(t *testing.T) {
 	db := &fakeDB{}
 	store := &fakeChannelStore{}
-	service := NewChannelService(db, store, testSealer(t, true))
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 	if _, err := service.CreateChannel(context.Background(), branchTenant(), domain.NewChannel{
 		Type: domain.ChannelTypeWhatsApp, Identifier: ptr("  +5491100000000  "),
@@ -368,7 +415,7 @@ func TestChannelService_UpdateChannel_ConfigAbsentKeepsItAndNullClearsIt(t *test
 				ID: testChannelID, Type: domain.ChannelTypeWhatsApp, IsConfigured: true,
 			}}
 			identifier := ptr("+5491100000000")
-			service := NewChannelService(db, store, testSealer(t, true))
+			service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 			if _, err := service.UpdateChannel(context.Background(), branchTenant(), testChannelID,
 				domain.ChannelUpdate{Identifier: identifier, Config: test.config}); err != nil {
@@ -398,7 +445,7 @@ func TestChannelService_UpdateChannel_ValidatesAgainstTheStoredType(t *testing.T
 	store := &fakeChannelStore{current: &domain.Channel{
 		ID: testChannelID, Type: domain.ChannelTypeEmail,
 	}}
-	service := NewChannelService(db, store, testSealer(t, true))
+	service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 	_, err := service.UpdateChannel(context.Background(), branchTenant(), testChannelID,
 		domain.ChannelUpdate{Identifier: ptr("pedidos@corralon.test"),
@@ -426,7 +473,7 @@ func TestChannelService_ClosingTheManualEntryChannelIsRefused(t *testing.T) {
 			store := &fakeChannelStore{current: &domain.Channel{
 				ID: testChannelID, Type: test.channelType, IsActive: true,
 			}}
-			service := NewChannelService(db, store, testSealer(t, true))
+			service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 			closed := false
 
 			err := service.DeactivateChannel(context.Background(), branchTenant(), testChannelID)
@@ -495,7 +542,7 @@ func TestChannelService_WritesRequireSelectedBranch(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			db := &fakeDB{}
 			store := &fakeChannelStore{current: &domain.Channel{ID: testChannelID}}
-			service := NewChannelService(db, store, testSealer(t, true))
+			service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 			if err := test.call(service); !errors.Is(err, domain.ErrInvalidInput) {
 				t.Fatalf("%s = %v, want %v", test.name, err, domain.ErrInvalidInput)
@@ -529,7 +576,7 @@ func TestChannelService_UpdateChannel_KeepingAConfigKeepsTheIdentifierRequired(t
 				ID: testChannelID, Type: domain.ChannelTypeWhatsApp, IsConfigured: true,
 				Identifier: ptr("+5491100000000"),
 			}}
-			service := NewChannelService(db, store, testSealer(t, true))
+			service := NewChannelService(db, store, testSealer(t, true), testChannelHealthWindow)
 
 			_, err := service.UpdateChannel(context.Background(), branchTenant(), testChannelID,
 				test.update)
@@ -573,7 +620,7 @@ func TestChannelService_CreateChannel_ClientErrorsOutrankAMissingKey(t *testing.
 		t.Run(test.name, func(t *testing.T) {
 			db := &fakeDB{}
 			store := &fakeChannelStore{}
-			service := NewChannelService(db, store, testSealer(t, false))
+			service := NewChannelService(db, store, testSealer(t, false), testChannelHealthWindow)
 
 			_, err := service.CreateChannel(context.Background(), branchTenant(), test.in)
 			if domain.CodeOf(err) != test.wantCode {

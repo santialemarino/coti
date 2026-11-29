@@ -19,6 +19,19 @@ type ChannelResponse struct {
 	IsConfigured bool      `json:"is_configured"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	// Health is present only on the administrator's list (include_inactive).
+	Health *ChannelHealthResponse `json:"health,omitempty"`
+}
+
+// ChannelHealthResponse is what a channel card shows about a channel at work. The gmail_ fields are
+// null for a channel with no connected mailbox; recent_failed_sends counts the window set by
+// CHANNEL_HEALTH_WINDOW_DAYS.
+type ChannelHealthResponse struct {
+	GmailConnectedAt        *time.Time `json:"gmail_connected_at"`
+	GmailLastSyncedAt       *time.Time `json:"gmail_last_synced_at"`
+	GmailInitialSyncPending bool       `json:"gmail_initial_sync_pending"`
+	RecentFailedSends       int        `json:"recent_failed_sends"`
+	LastInboundAt           *time.Time `json:"last_inbound_at"`
 }
 
 // ChannelListResponse is returned by GET /v1/channels.

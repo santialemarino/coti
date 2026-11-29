@@ -249,10 +249,18 @@ func (h *ChannelHandler) Delete(c *gin.Context) {
 }
 
 func toChannelResponse(channel domain.Channel) dto.ChannelResponse {
-	return dto.ChannelResponse{
+	response := dto.ChannelResponse{
 		ID: channel.ID, BranchID: channel.BranchID, Type: string(channel.Type),
 		Identifier: channel.Identifier, IsActive: channel.IsActive,
 		IsConfigured: channel.IsConfigured,
 		CreatedAt:    channel.CreatedAt, UpdatedAt: channel.UpdatedAt,
 	}
+	if h := channel.Health; h != nil {
+		response.Health = &dto.ChannelHealthResponse{
+			GmailConnectedAt: h.GmailConnectedAt, GmailLastSyncedAt: h.GmailLastSyncedAt,
+			GmailInitialSyncPending: h.GmailInitialSyncPending,
+			RecentFailedSends:       h.RecentFailedSends, LastInboundAt: h.LastInboundAt,
+		}
+	}
+	return response
 }

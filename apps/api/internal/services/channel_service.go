@@ -16,6 +16,7 @@ import (
 type channelStore interface {
 	ListActiveByBranch(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID) ([]domain.Channel, error)
 	ListAllByBranch(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID) ([]domain.Channel, error)
+	ListHealthByBranch(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID, failedSince time.Time) (map[uuid.UUID]domain.ChannelHealth, error)
 	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
 	GetConfigurationByIDForUpdate(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.ChannelConfiguration, error)
 	Create(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID, in domain.NewChannel) (*domain.Channel, error)
@@ -31,14 +32,17 @@ type configSealer interface {
 
 // ChannelService owns the intake channels of a branch.
 type ChannelService struct {
-	db       tenantTxRunner
-	channels channelStore
-	sealer   configSealer
+	db           tenantTxRunner
+	channels     channelStore
+	sealer       configSealer
+	healthWindow time.Duration
 }
 
-// NewChannelService builds a ChannelService.
-func NewChannelService(db tenantTxRunner, channels channelStore, sealer configSealer) *ChannelService {
-	return &ChannelService{db: db, channels: channels, sealer: sealer}
+// NewChannelService builds a ChannelService; healthWindow is how far back a channel's failed sends count.
+func NewChannelService(
+	db tenantTxRunner, channels channelStore, sealer configSealer, healthWindow time.Duration,
+) *ChannelService {
+	return &ChannelService{db: db, channels: channels, sealer: sealer, healthWindow: healthWindow}
 }
 
 // ListChannels returns the active intake channels of the selected branch.
@@ -62,8 +66,9 @@ func (s *ChannelService) ListChannels(
 }
 
 // ListAllChannels returns every channel of the selected branch, closed ones included, so an
-// administrator can reopen one. A closed channel is absent from every other read — it is not a
-// route anything may arrive through — which is why administering them needs its own list.
+// administrator can reopen one, each with its health for the channel cards. A closed channel is
+// absent from every other read — it is not a route anything may arrive through — which is why
+// administering them needs its own list.
 func (s *ChannelService) ListAllChannels(
 	ctx context.Context, tenant domain.Tenant,
 ) ([]domain.Channel, error) {
@@ -78,7 +83,20 @@ func (s *ChannelService) ListAllChannels(
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var listErr error
 		channels, listErr = s.channels.ListAllByBranch(ctx, q, tenant.AccountID, tenant.BranchID)
-		return listErr
+		if listErr != nil {
+			return listErr
+		}
+		health, healthErr := s.channels.ListHealthByBranch(ctx, q, tenant.AccountID, tenant.BranchID,
+			time.Now().Add(-s.healthWindow))
+		if healthErr != nil {
+			return healthErr
+		}
+		for i := range channels {
+			if h, ok := health[channels[i].ID]; ok {
+				channels[i].Health = &h
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
