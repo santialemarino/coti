@@ -74,6 +74,10 @@ services:
       - key: RFQ_AUTO_QUOTE_ENABLED
         scope: RUN_TIME
         value: 'true'
+      # Products one «Sugerir alternativas» run reviews with the language model; 0 turns it off.
+      - key: CATALOG_ALTERNATIVE_SUGGESTION_BATCH
+        scope: RUN_TIME
+        value: '50'
       # Approved Meta utility templates for sends outside WhatsApp's 24-hour window; empty refuses
       # those sends with a seller error. Set them once Meta approves the templates.
       - key: WHATSAPP_QUOTE_TEMPLATE

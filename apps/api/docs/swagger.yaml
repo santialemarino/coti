@@ -163,6 +163,64 @@ definitions:
       type:
         type: string
     type: object
+  dto.AlternativeSuggestionApprovalRequest:
+    properties:
+      alternative_id:
+        type: string
+      product_id:
+        type: string
+      type:
+        enum:
+        - ECONOMY
+        - PREMIUM
+        type: string
+    required:
+    - alternative_id
+    - product_id
+    - type
+    type: object
+  dto.AlternativeSuggestionPageResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AlternativeSuggestionResponse'
+        type: array
+      next_after:
+        description: NextAfter is passed back as after to review the next products;
+          null when none are left.
+        type: string
+      reviewed:
+        type: integer
+    type: object
+  dto.AlternativeSuggestionResponse:
+    properties:
+      economy:
+        $ref: '#/definitions/dto.SuggestedProductResponse'
+      premium:
+        $ref: '#/definitions/dto.SuggestedProductResponse'
+      product:
+        $ref: '#/definitions/dto.SuggestedProductResponse'
+    type: object
+  dto.ApproveAlternativeSuggestionsRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.AlternativeSuggestionApprovalRequest'
+        maxItems: 200
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
+  dto.ApproveAlternativeSuggestionsResponse:
+    properties:
+      approved:
+        type: integer
+      skipped:
+        items:
+          $ref: '#/definitions/dto.AlternativeSuggestionApprovalRequest'
+        type: array
+    type: object
   dto.ArchiveFailedRFQRequest:
     properties:
       archived:
@@ -4038,6 +4096,21 @@ definitions:
     properties:
       ok:
         type: boolean
+    type: object
+  dto.SuggestedProductResponse:
+    properties:
+      code:
+        type: string
+      currency:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      price:
+        type: string
+      unit:
+        type: string
     type: object
   dto.SynonymListResponse:
     properties:
@@ -8662,6 +8735,104 @@ paths:
       summary: Remove a product synonym
       tags:
       - catalog
+  /v1/products/alternative-suggestions:
+    get:
+      description: Reviews the next batch of products, by name after the given one,
+        that have an empty ECONOMY or PREMIUM slot. Candidates share the product's
+        family, subgroup and unit, cost strictly less (economy) or more (premium)
+        at the selected branch, and are the nearest by meaning; the language model
+        keeps only those of the same kind of product. Nothing is stored. 503 NOT_CONFIGURED
+        when suggestions are off.
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Last product of the previous page
+        in: query
+        name: after
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AlternativeSuggestionPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: No active branch
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "503":
+          description: Suggestions are off or the language model is unavailable
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Suggest catalog alternatives
+      tags:
+      - products
+  /v1/products/alternative-suggestions/approve:
+    post:
+      consumes:
+      - application/json
+      description: Stores each approved suggestion in one transaction. One whose slot
+        was filled meanwhile, whose products are already linked, or that no longer
+        meets the alternative rule at the selected branch's prices is skipped and
+        listed, never forced.
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Approved suggestions
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ApproveAlternativeSuggestionsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ApproveAlternativeSuggestionsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: No active branch
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve catalog alternative suggestions
+      tags:
+      - products
   /v1/products/export:
     get:
       description: Returns a Spanish XLSX populated with current products, prices,

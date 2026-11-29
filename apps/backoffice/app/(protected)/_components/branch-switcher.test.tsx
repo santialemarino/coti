@@ -52,18 +52,21 @@ beforeEach(() => {
 });
 
 describe('BranchSwitcher', () => {
-  it('shows the alerted branch and clears its override when the caller switches branches', async () => {
-    navigation.pathname = '/settings/prices';
-    navigation.params = `branch_id=${BRANCHES[1]!.id}&q=cement`;
-    const view = renderSwitcher(BRANCHES, BRANCHES[0]!.id, true);
-    expect(view.getByRole('combobox').textContent).toBe('Norte');
-    fireEvent.click(view.getByRole('combobox'));
-    fireEvent.click(await view.findByRole('option', { name: BRANCHES[0]!.name }));
-    await vi.waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith('/settings/prices?q=cement'),
-    );
-    expect(selectBranch).toHaveBeenCalledWith(BRANCHES[0]!.id);
-  });
+  it.each(['/settings/prices', '/settings/catalog/alternatives'])(
+    'shows the branch %s works on and clears its override when the caller switches branches',
+    async (pathname) => {
+      navigation.pathname = pathname;
+      navigation.params = `branch_id=${BRANCHES[1]!.id}&q=cement`;
+      const view = renderSwitcher(BRANCHES, BRANCHES[0]!.id, true);
+      expect(view.getByRole('combobox').textContent).toBe('Norte');
+      fireEvent.click(view.getByRole('combobox'));
+      fireEvent.click(await view.findByRole('option', { name: BRANCHES[0]!.name }));
+      await vi.waitFor(() =>
+        expect(navigation.replace).toHaveBeenCalledWith(`${pathname}?q=cement`),
+      );
+      expect(selectBranch).toHaveBeenCalledWith(BRANCHES[0]!.id);
+    },
+  );
   // A disabled menu is a control that explains nothing; one branch is shown as the context it is.
   it.each([
     ['a seller', false],
