@@ -28,6 +28,11 @@ Unknown units and incompatible containers require review even when the catalog m
 An item counted using its catalog name (`ladrillos`) becomes `unidad` only when that noun matches
 the catalog name and the product is explicitly sold by `unidad`.
 
+Weight requests can become bags or buckets only when the matched catalog name or commercial unit
+explicitly contains one consistent positive package weight and decimal division yields a whole number of
+packages. For example, `100 kgs` matched to cement sold by `bolsa` with `50 kg` in its name becomes
+`2 bolsa`. Missing or conflicting package weights, multipacks and fractional packages require
+seller review; no package size, density or rounding is inferred. Missing quantities stay zero.
 The normalized quantity and unit feed pricing and the shared PDF/portal representation. Automatic
 valuation additionally requires a recognized unit equivalent to the product's commercial unit.
 

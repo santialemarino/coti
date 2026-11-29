@@ -179,7 +179,7 @@ func pricePresentation(product domain.Product) string {
 }
 
 func priceUnitKey(unit string) string {
-	key, _ := normalizedCommercialUnit(unit)
+	key, _ := catalogCommercialUnit(unit)
 	return key
 }
 
