@@ -408,6 +408,7 @@
     "RECOMMENDATION_PRICE_UNAVAILABLE": "Ese producto no está disponible o no tiene precio vigente en esta sucursal. Revisá su precio en Catálogo.",
     "QUOTE_NOT_SENDABLE": "La cotización cambió y esta versión ya no es la aprobada.",
     "QUOTE_ITEMS_UNRESOLVED": "Hay ítems sin producto confirmado o sin precio. Confirmalos o elegí el producto antes de enviar.",
+    "QUOTE_ITEM_QUANTITY_MISSING": "Hay ítems sin cantidad. Completalas antes de aprobar los productos.",
     "DELIVERY_CHANNEL": "Esta sucursal no tiene los canales de envío necesarios configurados.",
     "CHANNEL_ALREADY_USED": "Esta versión de la cotización ya se envió por ese medio.",
     "CHANNEL_IDENTIFIER": "Revisá la dirección: no es un correo válido.",
@@ -1795,6 +1796,8 @@
         "suggested": "Sugerido",
         "boughtBefore": "Lo compró antes",
         "quantityRationale": "Por qué esta cantidad: {reason}",
+        "quantityMissing": "Falta cantidad",
+        "quantityMissingHint": "Completá la cantidad de {count, plural, one {# ítem} other {# ítems}} para aprobar.",
         "confirmSuggested": {
           "button": "Confirmar sugeridos ({count})",
           "title": "Confirmar los productos sugeridos",

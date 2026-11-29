@@ -12,6 +12,14 @@ transaction. Mixed currencies and unresolved lines keep the normal `DRAFT` flow.
 the same deterministic pricing and discount sweep as manual material acceptance. The version
 remains editable and the seller reviews and sends it explicitly; valuation never publishes it.
 
+Manual material approval requires every line to have a positive quantity. Missing quantities
+remain zero with the extractor's rationale; package sizes and dimensions are not quantities.
+`accept-materials` returns HTTP 422 with `QUOTE_ITEM_QUANTITY_MISSING` before applying prices
+if any line is non-positive. The workspace marks these rows, explains the missing quantity and
+counts them beside the approval button. Saving positive quantities clears the warnings and
+allows approval; the backend remains authoritative when the seller clicks the button.
+Empty or non-positive quantity edits retain the stored quantity instead of defaulting to one.
+
 The AI provider layer is in [ai-providers.md](ai-providers.md), the search and matching behind the
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see

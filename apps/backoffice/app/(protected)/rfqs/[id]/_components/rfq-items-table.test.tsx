@@ -831,6 +831,53 @@ describe('RfqItemsTable choosing a product for a flagged line', () => {
 });
 
 describe('RfqItemsTable quantity', () => {
+  it.each(['', '0'])(
+    'preserves a missing quantity when an invalid edit is blurred (%s)',
+    (value) => {
+      const view = renderItems(BRANCH_ID, 'DRAFT', [{ ...PRICED_ITEM, quantity: '0.00' }]);
+      const input = view.getByRole('textbox', { name: copy.detail.items.columns.quantity });
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+      expect(updateQuoteItem).not.toHaveBeenCalled();
+      expect(view.getByText(copy.detail.items.quantityMissing)).toBeTruthy();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+    },
+  );
+
+  it('marks a missing quantity with the extractor explanation and an invalid field', () => {
+    const reason = 'The request names the presentation but does not specify how many bags.';
+    const view = renderItems(BRANCH_ID, 'DRAFT', [
+      { ...PRICED_ITEM, quantity: '0.00', quantity_rationale: reason },
+    ]);
+    expect(view.getByText(copy.detail.items.quantityMissing).title).toBe(reason);
+    expect(view.getByText(reason)).toBeTruthy();
+    expect(
+      view
+        .getByRole('textbox', { name: copy.detail.items.columns.quantity })
+        .getAttribute('aria-invalid'),
+    ).toBe('true');
+  });
+
+  it('removes the missing-quantity warning after a corrected line is saved', async () => {
+    const item = { ...PRICED_ITEM, quantity: '0.00' };
+    const corrected = { ...item, quantity: '2.00' };
+    vi.mocked(updateQuoteItem).mockResolvedValue(corrected);
+    const onItemsChange = vi.fn();
+    const view = renderItems(BRANCH_ID, 'DRAFT', [item], onItemsChange);
+    const input = view.getByRole('textbox', { name: copy.detail.items.columns.quantity });
+    fireEvent.change(input, { target: { value: '2' } });
+    fireEvent.blur(input);
+    await vi.waitFor(() => expect(onItemsChange).toHaveBeenCalledWith([corrected]));
+    view.unmount();
+    const savedView = renderItems(BRANCH_ID, 'DRAFT', [corrected]);
+    expect(savedView.queryByText(copy.detail.items.quantityMissing)).toBeNull();
+    expect(
+      savedView
+        .getByRole('textbox', { name: copy.detail.items.columns.quantity })
+        .getAttribute('aria-invalid'),
+    ).toBe('false');
+  });
+
   it('keeps products and quantities editable on an approved quote', async () => {
     vi.mocked(updateQuoteItem).mockResolvedValue({ ...PRICED_ITEM, quantity: '12.50' });
     const view = renderItems(BRANCH_ID, 'QUOTED');

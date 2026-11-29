@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RfqListProvider, useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
+import { ApiError } from '@/lib/api/errors';
 import type { QuoteItemResponse, RfqDetailResponse, RfqRecord } from '@/lib/api/rfqs';
 import messages from '@/translations/es.json';
 import { RfqDetailView } from './rfq-detail-view';
@@ -705,6 +706,41 @@ describe('RfqDetailView archived', () => {
 });
 
 describe('RfqDetailView quote generation', () => {
+  it.each([1, 2])('counts %i missing quantities without disabling approval', (count) => {
+    const detail = makeDetail('DRAFT', 'GENERATED');
+    detail.items = Array.from({ length: count }, (_, index) => ({
+      ...DRAFT_ITEM,
+      id: `missing-${index}`,
+      quantity: '0.00',
+    }));
+    const view = renderView(detail);
+    expect(
+      view.getByText(
+        new RegExp(`Completá la cantidad de ${count} ítem${count === 1 ? '' : 's'} para aprobar`),
+      ),
+    ).toBeTruthy();
+    expect(
+      view.getByRole('button', { name: copy.detail.items.generate }).hasAttribute('disabled'),
+    ).toBe(false);
+    const { onItemsChange } = vi.mocked(RfqItemsTable).mock.lastCall?.[0] ?? {};
+    act(() => onItemsChange?.(detail.items.map((item) => ({ ...item, quantity: '2.00' }))));
+    expect(view.queryByText(/Completá la cantidad de .* para aprobar/)).toBeNull();
+    expect(view.getByLabelText('record-review').textContent).toBe('0');
+  });
+
+  it('shows the API missing-quantity refusal and leaves the quote in draft', async () => {
+    vi.mocked(generateQuote).mockRejectedValue(new ApiError('QUOTE_ITEM_QUANTITY_MISSING', 422));
+    const detail = makeDetail('DRAFT', 'GENERATED');
+    detail.items = [{ ...DRAFT_ITEM, quantity: '0.00' }];
+    const view = renderView(detail);
+    fireEvent.click(view.getByRole('button', { name: copy.detail.items.generate }));
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(messages.errors.QUOTE_ITEM_QUANTITY_MISSING),
+    );
+    expect(view.getByRole('button', { name: copy.detail.items.generate })).toBeTruthy();
+    expect(view.getByLabelText('record-status').textContent).toBe('GENERATED');
+  });
+
   it('updates the shared RFQ list record when the draft reaches QUOTED', async () => {
     vi.mocked(generateQuote).mockResolvedValue(pricedResponse());
 

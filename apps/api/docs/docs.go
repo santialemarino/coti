@@ -7614,7 +7614,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "No active branch, or a total NUMERIC(14,2) cannot hold",
+                        "description": "No active branch, QUOTE_ITEM_QUANTITY_MISSING for non-positive quantities, or a total NUMERIC(14,2) cannot hold",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }

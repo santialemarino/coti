@@ -175,6 +175,18 @@ func (s *QuoteService) priceMaterialsInTx(ctx context.Context, q repository.Quer
 	if err != nil {
 		return nil, err
 	}
+	if !automatic {
+		missing := 0
+		for _, item := range items {
+			if !item.Quantity.IsPositive() {
+				missing++
+			}
+		}
+		if missing > 0 {
+			return nil, domain.WithCode(domain.CodeQuoteItemQuantityMissing,
+				fmt.Errorf("%w: %d lines have no quantity", domain.ErrInvalidInput, missing))
+		}
+	}
 	// The candidates ride back with the lines: valuation does not change which line is
 	// flagged, and the seller reviews the gaps and the choices on one screen.
 	candidates, err := s.quotes.ListAlternativesByItemIDs(ctx, q, tenant.AccountID,
