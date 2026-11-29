@@ -14518,10 +14518,23 @@ const docTemplate = `{
         "dto.CustomerOrderResponse": {
             "type": "object",
             "properties": {
+                "branch_email": {
+                    "type": "string"
+                },
                 "branch_name": {
                     "type": "string"
                 },
+                "branch_whatsapp": {
+                    "description": "BranchWhatsApp and BranchEmail are where the customer writes to the branch; null when it has none.",
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
                 "delivery_token": {
+                    "type": "string"
+                },
+                "expires_at": {
                     "type": "string"
                 },
                 "id": {
@@ -14533,7 +14546,14 @@ const docTemplate = `{
                 "received_at": {
                     "type": "string"
                 },
+                "reference": {
+                    "description": "Reference, Total, Currency and ExpiresAt describe the quote sent, null until there is one.",
+                    "type": "integer"
+                },
                 "status": {
+                    "type": "string"
+                },
+                "total": {
                     "type": "string"
                 }
             }
