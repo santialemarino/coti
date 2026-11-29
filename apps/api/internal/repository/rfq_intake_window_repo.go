@@ -72,8 +72,8 @@ func (r *RFQIntakeWindowRepository) FindAppendable(ctx context.Context, q Querie
 }
 
 // Appendable reports whether rfqID can still take a reply: not archived, and either unread with no
-// quote or holding an unarchived DRAFT. It share-locks the quote, then the order, so neither can be
-// sent or archived before the caller's transaction ends.
+// quote or holding an unarchived DRAFT. It locks the quote, then the order, so neither can be sent or
+// archived before the caller's transaction ends, and two replies to one order take turns.
 func (r *RFQIntakeWindowRepository) Appendable(ctx context.Context, q Querier, accountID,
 	rfqID uuid.UUID,
 ) (bool, error) {
@@ -87,7 +87,7 @@ func (r *RFQIntakeWindowRepository) Appendable(ctx context.Context, q Querier, a
 	}
 	var open, received bool
 	err = q.QueryRow(ctx, `SELECT archived_at IS NULL, status = 'RECEIVED' FROM rfq
-		WHERE account_id = $1 AND id = $2 FOR SHARE`, accountID, rfqID).Scan(&open, &received)
+		WHERE account_id = $1 AND id = $2 FOR NO KEY UPDATE`, accountID, rfqID).Scan(&open, &received)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
