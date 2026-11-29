@@ -135,6 +135,6 @@ describe('AccountSettingsPage', () => {
       screen
         .getAllByRole('link', { name: 'mailboxes.configure' })
         .map((link) => link.getAttribute('href')),
-    ).toEqual(['/settings/branches/b1/channels', '/settings/branches/b2/channels']);
+    ).toEqual(['/settings/branches/b1', '/settings/branches/b2']);
   });
 });

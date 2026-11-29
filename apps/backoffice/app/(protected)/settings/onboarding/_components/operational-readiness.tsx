@@ -81,7 +81,7 @@ export function OperationalReadinessCard({ readiness }: { readiness: Operational
                 {
                   key: 'channels',
                   done: branch.hasChannel,
-                  href: ROUTES.branchChannels(branch.id),
+                  href: ROUTES.branchDetail(branch.id),
                   optional: true,
                 },
               ].map((step) => (

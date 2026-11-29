@@ -15,9 +15,8 @@ import {
   CardTitle,
   PendingButton,
 } from '@repo/ui/components';
-import { BranchFormDialog } from '@/app/(protected)/settings/branches/_components/branch-form-dialog';
+import { BranchEmailDialog } from '@/app/(protected)/settings/branches/[branchId]/channels/_components/branch-email-dialog';
 import { updateBranch } from '@/app/(protected)/settings/branches/actions';
-import type { BranchValues } from '@/app/(protected)/settings/branches/form-schema';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
 import { errorCodeOf } from '@/lib/api/errors';
@@ -40,16 +39,21 @@ export function BranchEmailSettings({ branch }: BranchEmailSettingsProps) {
   const testMailbox = branch.email ? isTestMailbox(branch.email) : false;
   const busy = saving || connecting;
 
-  function onSubmit(values: BranchValues) {
+  function onSubmit(email: string) {
     setError(null);
     startSave(async () => {
       try {
-        const result = await updateBranch(branch.id, values);
+        const result = await updateBranch(branch.id, {
+          name: branch.name,
+          address: branch.address ?? '',
+          email,
+          defaultExpiryDays: String(branch.defaultExpiryDays),
+        });
         if (!result.ok) {
           setError(message(result.error));
           return;
         }
-        toast.success(branchCopy('updated', { name: values.name }));
+        toast.success(branchCopy('emailEdit.saved'));
         setEditing(false);
       } catch {
         setError(message('UNREACHABLE'));
@@ -75,7 +79,7 @@ export function BranchEmailSettings({ branch }: BranchEmailSettingsProps) {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <CardTitle>
-            <h2>{t('email')}</h2>
+            <h3>{t('email')}</h3>
           </CardTitle>
           <Badge tone={branch.email ? 'neutral' : 'warning'} size="sm" dot>
             {t(branch.email ? 'emailRegistered' : 'status.missing')}
@@ -116,11 +120,10 @@ export function BranchEmailSettings({ branch }: BranchEmailSettingsProps) {
           ) : null}
         </div>
       </CardContent>
-      <BranchFormDialog
+      <BranchEmailDialog
         open={editing}
         onOpenChange={(next) => !saving && setEditing(next)}
-        mode="edit"
-        branch={branch}
+        email={branch.email}
         onSubmit={onSubmit}
         pending={saving}
         error={error}

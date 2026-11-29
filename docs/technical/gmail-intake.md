@@ -1,8 +1,9 @@
 # Gmail intake
 
-An administrator connects one Gmail or Google Workspace mailbox to each branch email channel in
-**Settings → Branches → View channels**. The page displays the branch address and lets the
-administrator edit it or authorize Gmail intake. The action opens Google's permission screen so
+An administrator connects one Gmail or Google Workspace mailbox to each branch email channel on
+the branch's page, **Settings → Branches → (branch name)**. Its email card displays the branch
+address and lets the administrator edit that address alone or authorize Gmail intake; Google's
+callback returns to the same branch page with the outcome. The action opens Google's permission screen so
 Coti can read incoming messages and attachments and create RFQs. Reserved `.test` addresses display
 a setup notice instead of offering authorization. A registered address alone does not confirm an
 active Gmail connection. The Google account's primary address

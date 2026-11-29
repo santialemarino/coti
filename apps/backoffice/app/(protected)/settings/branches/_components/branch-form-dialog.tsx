@@ -24,10 +24,10 @@ import {
   Input,
   PendingButton,
 } from '@repo/ui/components';
+import { BranchCoreFields } from '@/app/(protected)/settings/branches/_components/branch-core-fields';
 import { branchSchema, type BranchValues } from '@/app/(protected)/settings/branches/form-schema';
-import { QuantityInput } from '@/components/quantity-input';
 import type { Branch } from '@/lib/api/branches';
-import { DEFAULT_EXPIRY_DAYS, EXPIRY_MIN_DAYS } from '@/lib/constants/branch';
+import { DEFAULT_EXPIRY_DAYS } from '@/lib/constants/branch';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
 import { FORM_VALIDATION } from '@/lib/forms/options';
 
@@ -104,45 +104,7 @@ export function BranchFormDialog({
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-y-5">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>{t('name.label')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      maxLength={TEXT_FIELD_MAX_LENGTH}
-                      placeholder={t('name.placeholder')}
-                      {...field}
-                      disabled={pending}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="address"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('address.label')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      autoComplete="street-address"
-                      maxLength={TEXT_FIELD_MAX_LENGTH}
-                      placeholder={t('address.placeholder')}
-                      {...field}
-                      disabled={pending}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
+            <BranchCoreFields control={form.control} pending={pending} />
             <FormField
               control={form.control}
               name="email"
@@ -160,28 +122,6 @@ export function BranchFormDialog({
                     />
                   </FormControl>
                   <FormDescription>{t('email.hint')}</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="defaultExpiryDays"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required>{t('defaultExpiryDays.label')}</FormLabel>
-                  <FormControl>
-                    <QuantityInput
-                      min={EXPIRY_MIN_DAYS}
-                      placeholder={String(DEFAULT_EXPIRY_DAYS)}
-                      {...field}
-                      disabled={pending}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    {t('defaultExpiryDays.hint', { count: DEFAULT_EXPIRY_DAYS })}
-                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

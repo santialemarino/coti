@@ -78,8 +78,9 @@ The account settings **Access** section shows the signed-in administrator's emai
 state. This is a user credential, separate from the branch mailbox used for customer requests.
 The same page lists incoming request mailboxes by active branch above the access section, with a
 link to configure each one. A listed address does not imply that Gmail authorization is complete.
-The branch list displays that mailbox and links to its administrator-only channel settings at
-`/settings/branches/{branchId}/channels`. Channel reads and writes explicitly carry that branch,
+The branch list displays that mailbox, and each open branch's name links to its administrator-only
+page, `/settings/branches/{branchId}`: its data edited in place and its channel cards, the one place
+its email is edited. The old `/settings/branches/{branchId}/channels` address redirects there. Channel reads and writes explicitly carry that branch,
 independently of the branch selected in the header.
 
 Both paths that create a branch — registration and `POST /v1/branches` — open four channels in the

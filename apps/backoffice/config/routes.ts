@@ -51,7 +51,7 @@ export const ROUTES = {
   branchCatalogSettings: (id: string) =>
     `${SETTINGS_ROOT}/catalog?branch_id=${encodeURIComponent(id)}`,
   branchSettings: `${SETTINGS_ROOT}/branches`,
-  branchChannels: (id: string) => `${SETTINGS_ROOT}/branches/${encodeURIComponent(id)}/channels`,
+  branchDetail: (id: string) => `${SETTINGS_ROOT}/branches/${encodeURIComponent(id)}`,
   userSettings: `${SETTINGS_ROOT}/users`,
   onboardingSettings: `${SETTINGS_ROOT}/onboarding`,
   branchReset: '/branch-reset',

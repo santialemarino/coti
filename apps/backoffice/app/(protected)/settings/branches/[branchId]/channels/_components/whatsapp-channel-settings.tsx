@@ -115,7 +115,7 @@ export function WhatsAppChannelSettings({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <CardTitle>
-            <h2>{t('whatsapp')}</h2>
+            <h3>{t('whatsapp')}</h3>
           </CardTitle>
           <Badge
             tone={state === 'configured' ? 'success' : state === 'missing' ? 'warning' : 'neutral'}
