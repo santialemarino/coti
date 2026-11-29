@@ -69,18 +69,57 @@ describe('LearnedSynonyms', () => {
     expect(screen.getByText(`«${BRICK.term}»`)).toBeTruthy();
   });
 
-  it('keeps a phrase whose dismissal failed and explains why', async () => {
-    vi.mocked(dismissLearnedSynonym).mockResolvedValue({ error: 'NOT_FOUND' });
+  it('keeps a phrase whose approval was refused and explains why', async () => {
+    vi.mocked(approveLearnedSynonym).mockResolvedValue({ error: 'CONFLICT' });
     renderList([GRAY]);
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Aprobar «${GRAY.term}» como sinónimo de «${GRAY.productName}»`,
+      }),
+    );
+
+    expect(await screen.findByText(copy.errors.CONFLICT)).toBeTruthy();
+    expect(screen.getByText(`«${GRAY.term}»`)).toBeTruthy();
+  });
+
+  it('drops a phrase settled elsewhere, with the reason', async () => {
+    vi.mocked(dismissLearnedSynonym).mockResolvedValue({ error: 'NOT_FOUND' });
+    renderList([GRAY, BRICK]);
 
     fireEvent.click(screen.getByRole('button', { name: `Descartar «${GRAY.term}»` }));
 
     expect(await screen.findByText(copy.errors.NOT_FOUND)).toBeTruthy();
-    expect(screen.getByText(`«${GRAY.term}»`)).toBeTruthy();
+    expect(screen.queryByText(`«${GRAY.term}»`)).toBeNull();
+  });
+
+  // Each row waits for its own answer: a second row's click neither frees the first nor is freed by it.
+  it('keeps each row busy until its own answer arrives', async () => {
+    let answerGray: (value: { ok: true }) => void = () => {};
+    let answerBrick: (value: { ok: true }) => void = () => {};
+    vi.mocked(approveLearnedSynonym)
+      .mockReturnValueOnce(new Promise((resolve) => (answerGray = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (answerBrick = resolve)));
+    renderList([GRAY, BRICK]);
+    const approve = (item: LearnedSynonym) =>
+      screen.getByRole('button', {
+        name: `Aprobar «${item.term}» como sinónimo de «${item.productName}»`,
+      }) as HTMLButtonElement;
+
+    fireEvent.click(approve(GRAY));
+    fireEvent.click(approve(BRICK));
+    await waitFor(() => expect(approve(GRAY).disabled && approve(BRICK).disabled).toBe(true));
+
+    answerGray({ ok: true });
+    await waitFor(() => expect(screen.queryByText(`«${GRAY.term}»`)).toBeNull());
+    expect(approve(BRICK).disabled).toBe(true);
+    answerBrick({ ok: true });
+    await waitFor(() => expect(screen.queryByText(`«${BRICK.term}»`)).toBeNull());
   });
 
   it('says how Coti learns when there is nothing to propose', () => {
     renderList([]);
+    expect(screen.getByText(copy.emptyTitle)).toBeTruthy();
     expect(screen.getByText(copy.empty)).toBeTruthy();
   });
 });

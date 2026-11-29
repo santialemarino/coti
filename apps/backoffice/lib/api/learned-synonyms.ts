@@ -28,7 +28,8 @@ export async function getLearnedSynonyms(): Promise<LearnedSynonym[]> {
   });
   return items.map((raw) => ({
     id: raw.id,
-    term: raw.term,
+    // Shown as it is stored once approved: its whitespace tidied.
+    term: raw.term.split(/\s+/).filter(Boolean).join(' '),
     support: raw.support,
     productId: raw.product_id,
     productCode: raw.product_code,

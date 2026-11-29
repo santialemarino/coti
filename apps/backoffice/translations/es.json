@@ -3508,6 +3508,7 @@
   "learnedSynonyms": {
     "title": "Coti aprendió",
     "description": "Cuando los vendedores corrigen varias veces la misma frase de un cliente hacia el mismo producto, Coti la propone como sinónimo. Aprobala para que los próximos pedidos la reconozcan solos.",
+    "emptyTitle": "Nada para aprobar por ahora",
     "empty": "Todavía no hay correcciones repetidas para proponer. Coti aprende de los productos que eligen los vendedores al corregir las cotizaciones.",
     "product": "para {name}",
     "support": "Corregido {count, plural, one {# vez} other {# veces}}",
