@@ -360,7 +360,7 @@
     "askMessage": "Hola, les escribo por la cotización {reference}.",
     "requestUpdate": "Pedir cotización actualizada",
     "updateMessage": "Hola, les escribo por la cotización {reference}, que venció. ¿Me pueden enviar una actualizada?",
-    "updateSubject": "Cotización {reference} actualizada",
+    "updateSubject": "Pedido de cotización actualizada: {reference}",
     "pagination": "Páginas de pedidos",
     "profile": "Mis datos",
     "previousDelivery": {

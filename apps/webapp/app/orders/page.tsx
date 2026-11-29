@@ -116,7 +116,13 @@ export default async function OrdersPage({
         <div className="flex flex-wrap gap-2">
           <Button asChild>
             {external ? (
-              <a href={update} target="_blank" rel="noopener noreferrer">
+              // A chat opens beside the portal; a mail link hands off to the mail app instead.
+              <a
+                href={update}
+                {...(update.startsWith('mailto:')
+                  ? {}
+                  : { target: '_blank', rel: 'noopener noreferrer' })}
+              >
                 {t('requestUpdate')}
               </a>
             ) : (
@@ -222,7 +228,10 @@ export default async function OrdersPage({
                 </section>
               ) : null}
               {others.length > 0 ? (
-                <section aria-labelledby="orders-others" className="flex flex-col gap-y-3">
+                <section
+                  aria-labelledby={waiting.length > 0 ? 'orders-others' : undefined}
+                  className="flex flex-col gap-y-3"
+                >
                   {waiting.length > 0 ? (
                     <h2 id="orders-others" className="text-heading-5">
                       {t('otherOrders')}

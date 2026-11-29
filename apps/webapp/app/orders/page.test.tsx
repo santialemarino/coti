@@ -176,7 +176,7 @@ it('puts the quotes waiting for an answer first, with their total and days left'
 it('offers an expired quote a way to ask for an updated one', async () => {
   vi.mocked(getCustomerOrders).mockResolvedValue({
     orders: [
-      sent('chat', -DAY, { branchWhatsApp: '+5491155550101' }),
+      sent('chat', -DAY, { branchWhatsApp: '+5491155550101', branchEmail: 'ventas@corralon.test' }),
       sent('mail', -DAY, { branchEmail: 'ventas@corralon.test' }),
       sent('portal', -DAY),
     ],
@@ -194,7 +194,7 @@ it('offers an expired quote a way to ask for an updated one', async () => {
         'Hola, les escribo por la cotización COT-000042, que venció. ¿Me pueden enviar una actualizada?',
       ),
     'mailto:ventas@corralon.test?subject=' +
-      encodeURIComponent('Cotización COT-000042 actualizada'),
+      encodeURIComponent('Pedido de cotización actualizada: COT-000042'),
     '/new-request',
   ]);
   expect(screen.getAllByText(messages.customerOrders.statuses.EXPIRED)).toHaveLength(3);
