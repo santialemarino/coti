@@ -13,6 +13,12 @@ interface CustomerOrderRaw {
   status: string;
   original_text: string;
   delivery_token: string | null;
+  reference: string | null;
+  total: string | null;
+  currency: string | null;
+  expires_at: string | null;
+  branch_whatsapp: string | null;
+  branch_email: string | null;
 }
 export interface CustomerOrder {
   id: string;
@@ -21,6 +27,14 @@ export interface CustomerOrder {
   status: string;
   originalText: string;
   deliveryToken: string | null;
+  // The quote the customer was sent; null until there is one.
+  reference: string | null;
+  total: string | null;
+  currency: string | null;
+  expiresAt: string | null;
+  // Where the customer writes to the branch; null when it has no such channel.
+  branchWhatsApp: string | null;
+  branchEmail: string | null;
 }
 
 function mapOrder(raw: CustomerOrderRaw): CustomerOrder {
@@ -31,6 +45,12 @@ function mapOrder(raw: CustomerOrderRaw): CustomerOrder {
     status: raw.status,
     originalText: raw.original_text,
     deliveryToken: raw.delivery_token,
+    reference: raw.reference ?? null,
+    total: raw.total ?? null,
+    currency: raw.currency ?? null,
+    expiresAt: raw.expires_at ?? null,
+    branchWhatsApp: raw.branch_whatsapp ?? null,
+    branchEmail: raw.branch_email ?? null,
   };
 }
 

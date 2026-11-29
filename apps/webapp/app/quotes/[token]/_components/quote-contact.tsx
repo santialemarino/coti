@@ -3,19 +3,10 @@ import { useTranslations } from 'next-intl';
 
 import { InlineLink } from '@repo/ui/components';
 import type { Branch } from '@/lib/api/public-quotes';
-
-const WHATSAPP_CHAT_URL = 'https://wa.me/';
+import { whatsAppURL } from '@/lib/utils/order-follow-up';
 
 interface QuoteContactProps {
   branch: Branch;
-}
-
-// wa.me needs the full international number as digits; anything stored without the country code
-// is shown but not linked, because the link would open a chat with someone else.
-function whatsAppURL(number: string): string | null {
-  if (!number.trim().startsWith('+')) return null;
-  const digits = number.replace(/\D/g, '');
-  return digits ? WHATSAPP_CHAT_URL + digits : null;
 }
 
 export function QuoteContact({ branch }: QuoteContactProps) {
