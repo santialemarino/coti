@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"testing"
 	"time"
@@ -148,6 +149,14 @@ func TestEmailInbound_MailFromAQuotedSenderJoinsTheConversation(t *testing.T) {
 		Inline: true, Content: make([]byte, 200*1024)}}
 	if order, err := service.Ingest(ctx, route, photo); err != nil || order == uuid.Nil {
 		t.Fatalf("a mail with an inline photo = %s, %v; want an order that keeps the photo", order, err)
+	}
+	photos := email("c8b", "Van las fotos")
+	for i := range 3 {
+		photos.Attachments = append(photos.Attachments, domain.InboundEmailAttachment{
+			Filename: fmt.Sprintf("IMG_%d.jpg", i), ContentType: "image/jpeg", Inline: true, Content: make([]byte, 40*1024)})
+	}
+	if order, err := service.Ingest(ctx, route, photos); err != nil || order == uuid.Nil {
+		t.Fatalf("a mail with several small inline photos = %s, %v; want an order", order, err)
 	}
 	// A reply to the mail that continued a conversation stays on that conversation's quote.
 	if order, err := service.Ingest(ctx, route, email("c9", "Y sumale 2 de arena", "<c2@mail.example.com>")); err != nil || order != uuid.Nil {

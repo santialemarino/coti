@@ -69,7 +69,7 @@ other mail to the sender's newest live quote, or the one it names in its subject
 reply's own text is kept, and the conversation handler decides whether it changes the quote, answers
 it or is a new order. A reply whose thread's order is closed does not move to another quote. A mail
 carrying files, and a forward, always opens an order, since a conversation keeps no files; only inline
-images up to `GMAIL_SIGNATURE_IMAGE_MAX_BYTES` (64 KB by default, a signature's logo) let a mail through.
+images totalling up to `GMAIL_SIGNATURE_IMAGE_MAX_BYTES` (64 KB by default, a signature's logo) let a mail through.
 
 Each stored message keeps its `Message-ID` and Gmail thread id. A reply (one carrying `In-Reply-To`
 or `References`) from the same sender joins the order its thread belongs to while that order is

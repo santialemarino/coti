@@ -91,7 +91,7 @@ type EmailInboundService struct {
 	rawText     emailRawTextAppender
 	// conversations claims a mail that answers a quote sent to its sender; nil opens orders only.
 	conversations emailConversations
-	// signatureImageMax is the largest inline image a mail joining a conversation may carry.
+	// signatureImageMax bounds the inline images, together, a mail joining a conversation may carry.
 	signatureImageMax int64
 }
 
@@ -104,7 +104,8 @@ func (s *EmailInboundService) WithThreads(threads emailThreadFinder, windows ema
 }
 
 // WithConversations lets a mail continue the conversation of a live quote sent to its sender, when
-// its only files are inline images of at most signatureImageMax bytes, such as a signature's logo.
+// its only files are inline images of at most signatureImageMax bytes together, such as a signature's
+// logo.
 func (s *EmailInboundService) WithConversations(conversations emailConversations,
 	signatureImageMax int64,
 ) *EmailInboundService {
@@ -255,9 +256,11 @@ func (s *EmailInboundService) joinConversation(ctx context.Context, route domain
 	if s.conversations == nil || emailForwarded(message.Subject, message.Body) {
 		return false, nil
 	}
+	var inlineBytes int64
 	for _, attachment := range message.Attachments {
+		inlineBytes += int64(len(attachment.Content))
 		if !attachment.Inline || !strings.HasPrefix(normalizeContentType(attachment.ContentType), "image/") ||
-			int64(len(attachment.Content)) > s.signatureImageMax {
+			inlineBytes > s.signatureImageMax {
 			return false, nil
 		}
 	}
