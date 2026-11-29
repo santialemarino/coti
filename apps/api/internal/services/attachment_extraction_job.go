@@ -22,6 +22,8 @@ type claimableAttachmentRepository interface {
 		reclaimAfter time.Duration, now time.Time) ([]domain.ClaimedAttachment, error)
 	ListReadByRFQIDs(ctx context.Context, q repository.Querier,
 		rfqIDs, accountIDs []uuid.UUID) (map[uuid.UUID][]domain.RFQAttachment, error)
+	ReleaseClaims(ctx context.Context, q repository.Querier, attachments []domain.ClaimedAttachment,
+		claimedAt time.Time) error
 	MarkProcessed(ctx context.Context, q repository.Querier, accountID, attachmentID uuid.UUID,
 		extractedText *string, status domain.AttachmentProcessingStatus, processedAt time.Time) error
 }
@@ -67,8 +69,7 @@ type attachmentHold interface {
 	Held(ctx context.Context, q repository.Querier, rfqIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 }
 
-// WithHold has the sweep skip the orders hold names. A skipped order stays claimed, and the claim
-// expiring puts it back in the queue for a later run.
+// WithHold returns a gathering order's claims so its messages can be read together after it closes.
 func (j *AttachmentExtractionJob) WithHold(hold attachmentHold) *AttachmentExtractionJob {
 	j.hold = hold
 	return j
@@ -102,14 +103,15 @@ func (j *AttachmentExtractionJob) Name() string { return "attachment-extraction"
 // record.
 func (j *AttachmentExtractionJob) Run(ctx context.Context,
 	q repository.Querier) (domain.JobReport, error) {
+	claimedAt := j.now()
 	claimed, err := j.attachments.ClaimPendingByRFQ(ctx, q, j.cfg.ExtractionRFQBatchSize,
-		j.cfg.ExtractionReclaimAfter, j.now())
+		j.cfg.ExtractionReclaimAfter, claimedAt)
 	if err != nil {
 		return domain.JobReport{}, err
 	}
 
 	report := domain.JobReport{Scanned: len(claimed)}
-	orders, err := j.withoutHeld(ctx, q, groupByRFQ(claimed))
+	orders, err := j.withoutHeld(ctx, q, groupByRFQ(claimed), claimedAt)
 	if err != nil {
 		return report, err
 	}
@@ -128,7 +130,7 @@ func (j *AttachmentExtractionJob) Run(ctx context.Context,
 
 // withoutHeld drops the orders the hold says are still taking material.
 func (j *AttachmentExtractionJob) withoutHeld(ctx context.Context, q repository.Querier,
-	orders [][]domain.ClaimedAttachment) ([][]domain.ClaimedAttachment, error) {
+	orders [][]domain.ClaimedAttachment, claimedAt time.Time) ([][]domain.ClaimedAttachment, error) {
 	if j.hold == nil || len(orders) == 0 {
 		return orders, nil
 	}
@@ -139,6 +141,17 @@ func (j *AttachmentExtractionJob) withoutHeld(ctx context.Context, q repository.
 	held, err := j.hold.Held(ctx, q, rfqIDs)
 	if err != nil {
 		return nil, err
+	}
+	var waiting []domain.ClaimedAttachment
+	for _, order := range orders {
+		if held[order[0].RFQID] {
+			waiting = append(waiting, order...)
+		}
+	}
+	if len(waiting) > 0 {
+		if err := j.attachments.ReleaseClaims(ctx, q, waiting, claimedAt); err != nil {
+			return nil, err
+		}
 	}
 	return slices.DeleteFunc(orders, func(order []domain.ClaimedAttachment) bool {
 		return held[order[0].RFQID]
