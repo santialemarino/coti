@@ -196,7 +196,10 @@ type RfqDetailResponse struct {
 	SplitFrom        *SplitOrderResponse `json:"split_from,omitempty"`
 	IntakeAppendedAt *time.Time          `json:"intake_appended_at,omitempty"`
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
-	BoughtProductIDs     []uuid.UUID                               `json:"bought_product_ids,omitempty"`
+	BoughtProductIDs []uuid.UUID `json:"bought_product_ids,omitempty"`
+	// LearnedItems maps a line id to the seller corrections that taught the learned synonym it is
+	// worded as.
+	LearnedItems         map[uuid.UUID]int                         `json:"learned_items,omitempty"`
 	PublicContact        *PublicRFQContactResponse                 `json:"public_contact,omitempty"`
 	OriginalText         *string                                   `json:"original_text,omitempty"`
 	PublicAttachments    []RFQAttachmentResponse                   `json:"public_attachments,omitempty"`

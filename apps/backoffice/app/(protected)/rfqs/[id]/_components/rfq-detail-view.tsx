@@ -523,6 +523,7 @@ export function RfqDetailView({
         onRefresh={refreshDetail}
         readOnly={archived || detail.version?.is_immutable === true}
         boughtProductIds={detail.bought_product_ids}
+        learnedItems={detail.learned_items}
       />
 
       {quoteId && quoteStatus === 'QUOTED' && !archived ? (
