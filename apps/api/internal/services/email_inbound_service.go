@@ -191,7 +191,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 			return err
 		}
 		var nameReply *string
-		if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && len(message.Attachments) == 0 {
+		if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && len(message.Attachments) == 0 && !emailRequestsNewOrder(message.Body) {
 			if err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
 				pending, name, err := resolver.NameReply(ctx, q, route, domain.ChannelTypeEmail, message.SenderID, emailReplyText(message.Body))
 				if err == nil && pending != nil && pending.RFQID != nil {
@@ -253,7 +253,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 func (s *EmailInboundService) joinConversation(ctx context.Context, route domain.InboundChannelRoute,
 	message domain.InboundEmailMessage,
 ) (bool, error) {
-	if s.conversations == nil || emailForwarded(message.Subject, message.Body) {
+	if s.conversations == nil || emailForwarded(message.Subject, message.Body) || emailRequestsNewOrder(message.Body) {
 		return false, nil
 	}
 	var inlineBytes int64
@@ -331,7 +331,7 @@ func (s *EmailInboundService) threadOrder(ctx context.Context, route domain.Inbo
 	message domain.InboundEmailMessage,
 ) (*uuid.UUID, error) {
 	if s.threads == nil || len(message.ReferencedMessageIDs) == 0 ||
-		emailForwarded(message.Subject, message.Body) {
+		emailForwarded(message.Subject, message.Body) || emailRequestsNewOrder(message.Body) {
 		return nil, nil
 	}
 	var found *uuid.UUID

@@ -165,6 +165,17 @@ func TestEmailInbound_MailFromAQuotedSenderJoinsTheConversation(t *testing.T) {
 	if got := conversation(threaded); got != 2 {
 		t.Errorf("thread's quote conversation = %d, want the follow-up reply on it too", got)
 	}
+	newRequest := email("explicit-new", "Es un pedido nuevo: 3 bolsas de cemento", "<start-a@mail.example.com>")
+	newOrder, err := service.Ingest(ctx, route, newRequest)
+	if err != nil || newOrder == uuid.Nil || newOrder == threadedOrder {
+		t.Fatalf("explicit new order=%s, %v; want a separate RFQ", newOrder, err)
+	}
+	if conversation(threaded) != 2 || conversation(newest) != 2 {
+		t.Fatal("an explicit new order changed an existing quote's conversation")
+	}
+	if retry, err := service.Ingest(ctx, route, newRequest); err != nil || retry != newOrder {
+		t.Fatalf("new-order retry=%s, %v; want %s", retry, err, newOrder)
+	}
 
 	again, err := service.Ingest(ctx, route, email("c1", "Confirmo, mandalo el lunes"))
 	if err != nil || again != uuid.Nil || conversation(newest) != 2 {

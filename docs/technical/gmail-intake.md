@@ -86,6 +86,15 @@ more messages so the seller can split them apart. A reply that matches an exact 
 over one that only shares the thread. Any other inbox message, including one with the same subject
 but no reply headers, is a separate request; a forward always is one, read in full.
 
+Thread correlation has no age cutoff: a reply to an editable order from several days ago still
+joins that order. An explicit affirmative declaration such as `Es un pedido nuevo` or
+`Necesito cotizar un pedido nuevo` in the sender's own reply opens a separate RFQ, even inside
+the same thread or when the sender has a live quote. These routing declarations are recognized
+deterministically before conversation/name-reply routing. Quoted history, signatures, questions,
+negations and ambiguous wording do not trigger this override. Existing model-based conversation
+classification handles other live-quote replies; an ambiguous unquoted-order reply stays attached
+for seller review and can be split manually. Provider-message retries reuse the same RFQ.
+
 `GMAIL_REQUEST_TIMEOUT_SECONDS` limits each provider request. `GMAIL_MAX_RAW_BYTES`,
 `GMAIL_MAX_JSON_BYTES` and `GMAIL_MAX_MIME_PARTS` bound message processing. A message larger than
 the configured raw or response limit stops cursor advancement and remains in Gmail for a later
