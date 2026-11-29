@@ -763,6 +763,11 @@ type CatalogConfig struct {
 	MatchReviewFloorPercent int
 	// MatchReviewMaxLines caps the flagged lines one order sends to review. Zero turns it off.
 	MatchReviewMaxLines int
+	// AlternativeSuggestionBatch is how many products one suggestion review covers. Zero turns
+	// the suggestions off.
+	AlternativeSuggestionBatch int
+	// AlternativeSuggestionCandidates is how many of the nearest candidates per slot the review sees.
+	AlternativeSuggestionCandidates int
 	// CorrectionSimilarityPercent is the fixed semantic floor for seller-taught product choices.
 	CorrectionSimilarityPercent int
 }
@@ -986,23 +991,25 @@ func Load() (*Config, error) {
 			WebAppURL:     getString("WEB_WEBAPP_URL", "http://localhost:3001"),
 		},
 		Catalog: CatalogConfig{
-			DefaultPageSize:               getInt("CATALOG_DEFAULT_PAGE_SIZE", 50, &problems),
-			MaxPageSize:                   getInt("CATALOG_MAX_PAGE_SIZE", 200, &problems),
-			SearchTopK:                    getInt("CATALOG_SEARCH_TOP_K", 10, &problems),
-			SearchOverFetchFactor:         getInt("CATALOG_SEARCH_OVER_FETCH_FACTOR", 4, &problems),
-			SearchMaxFetch:                getInt("CATALOG_SEARCH_MAX_FETCH", 2000, &problems),
-			SearchProbes:                  getInt("CATALOG_SEARCH_IVFFLAT_PROBES", 10, &problems),
-			SearchRRFK:                    getInt("CATALOG_SEARCH_RRF_K", 60, &problems),
-			EmbeddingBatchSize:            getInt("CATALOG_EMBEDDING_BATCH_SIZE", 200, &problems),
-			MatchMinConfidencePercent:     getInt("CATALOG_MATCH_MIN_CONFIDENCE_PERCENT", 55, &problems),
-			MatchAmbiguityMarginPercent:   getInt("CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT", 5, &problems),
-			MatchCoverageWeightPercent:    getInt("CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", 75, &problems),
-			MatchSimilarityFloorPercent:   getInt("CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT", 25, &problems),
-			MatchSimilarityCeilingPercent: getInt("CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", 90, &problems),
-			MatchHighConfidencePercent:    getInt("CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT", 80, &problems),
-			MatchReviewFloorPercent:       getInt("CATALOG_MATCH_REVIEW_FLOOR_PERCENT", 40, &problems),
-			MatchReviewMaxLines:           getInt("CATALOG_MATCH_REVIEW_MAX_LINES", 0, &problems),
-			CorrectionSimilarityPercent:   getInt("QUOTE_CORRECTION_SIMILARITY_PERCENT", 80, &problems),
+			DefaultPageSize:                 getInt("CATALOG_DEFAULT_PAGE_SIZE", 50, &problems),
+			MaxPageSize:                     getInt("CATALOG_MAX_PAGE_SIZE", 200, &problems),
+			SearchTopK:                      getInt("CATALOG_SEARCH_TOP_K", 10, &problems),
+			SearchOverFetchFactor:           getInt("CATALOG_SEARCH_OVER_FETCH_FACTOR", 4, &problems),
+			SearchMaxFetch:                  getInt("CATALOG_SEARCH_MAX_FETCH", 2000, &problems),
+			SearchProbes:                    getInt("CATALOG_SEARCH_IVFFLAT_PROBES", 10, &problems),
+			SearchRRFK:                      getInt("CATALOG_SEARCH_RRF_K", 60, &problems),
+			EmbeddingBatchSize:              getInt("CATALOG_EMBEDDING_BATCH_SIZE", 200, &problems),
+			MatchMinConfidencePercent:       getInt("CATALOG_MATCH_MIN_CONFIDENCE_PERCENT", 55, &problems),
+			MatchAmbiguityMarginPercent:     getInt("CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT", 5, &problems),
+			MatchCoverageWeightPercent:      getInt("CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", 75, &problems),
+			MatchSimilarityFloorPercent:     getInt("CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT", 25, &problems),
+			MatchSimilarityCeilingPercent:   getInt("CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", 90, &problems),
+			MatchHighConfidencePercent:      getInt("CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT", 80, &problems),
+			MatchReviewFloorPercent:         getInt("CATALOG_MATCH_REVIEW_FLOOR_PERCENT", 40, &problems),
+			MatchReviewMaxLines:             getInt("CATALOG_MATCH_REVIEW_MAX_LINES", 0, &problems),
+			AlternativeSuggestionBatch:      getInt("CATALOG_ALTERNATIVE_SUGGESTION_BATCH", 0, &problems),
+			AlternativeSuggestionCandidates: getInt("CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES", 3, &problems),
+			CorrectionSimilarityPercent:     getInt("QUOTE_CORRECTION_SIMILARITY_PERCENT", 80, &problems),
 		},
 		Reports: ReportsConfig{
 			MaxRangeDays: getInt("REPORTS_MAX_RANGE_DAYS", 366, &problems),
@@ -1491,6 +1498,13 @@ func Load() (*Config, error) {
 	if cfg.Catalog.MatchReviewMaxLines < 0 {
 		problems = append(problems, fmt.Sprintf(
 			"CATALOG_MATCH_REVIEW_MAX_LINES must be zero or more, got %d", cfg.Catalog.MatchReviewMaxLines))
+	}
+	if cfg.Catalog.AlternativeSuggestionBatch < 0 {
+		problems = append(problems, fmt.Sprintf("CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be zero or more, got %d",
+			cfg.Catalog.AlternativeSuggestionBatch))
+	}
+	if cfg.Catalog.AlternativeSuggestionCandidates <= 0 {
+		problems = append(problems, "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES must be greater than zero")
 	}
 	if cfg.QuoteCorrection.SimilarityPercent == 0 {
 		problems = append(problems, "QUOTE_CORRECTION_SIMILARITY_PERCENT must be greater than zero")
