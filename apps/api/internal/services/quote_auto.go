@@ -50,6 +50,9 @@ func (s *QuoteService) automaticMaterialsEligible(ctx context.Context, q reposit
 			priceUnitKey(*item.Unit) == "" || priceUnitKey(*item.Unit) != priceUnitKey(*product.Unit) {
 			return review(index+1, "UNIT_REQUIRES_REVIEW")
 		}
+		if _, known := normalizedCommercialUnit(*item.Unit); !known {
+			return review(index+1, "UNIT_REQUIRES_REVIEW")
+		}
 		price, found := prices[*item.ProductID]
 		if !found || price.Price.IsNegative() || price.Currency == "" {
 			return review(index+1, "MISSING_PRICE")

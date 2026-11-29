@@ -1694,6 +1694,9 @@ func (s *RFQService) applyMatches(
 	ctx context.Context, tenant domain.Tenant, items []domain.NewQuoteItem,
 	lines []domain.ExtractedRFQLine, demoted []bool,
 ) []domain.NewQuoteItemAlternative {
+	for i := range items {
+		normalizeMatchedUnit(&items[i], domain.LineMatch{})
+	}
 	if s.matcher == nil {
 		return nil
 	}
@@ -1729,8 +1732,12 @@ func (s *RFQService) applyMatches(
 		}
 	}
 	for i, match := range matches {
+		if demoted[i] && match.MatchStatus == domain.ItemMatchStatusMatched {
+			match.MatchStatus = domain.ItemMatchStatusAmbiguous
+		}
+		unitNeedsReview := normalizeMatchedUnit(&items[i], match)
 		if match.MatchStatus == domain.ItemMatchStatusMatched &&
-			(demoted[i] || domain.UnitsConflict(items[i].Unit, leaderUnit(match))) {
+			(demoted[i] || unitNeedsReview || domain.UnitsConflict(items[i].Unit, leaderUnit(match))) {
 			match.MatchStatus = domain.ItemMatchStatusAmbiguous
 		}
 		items[i].ProductID = match.ProductID

@@ -13,7 +13,7 @@ import (
 )
 
 func TestQuoteService_AutoQuote(t *testing.T) {
-	for _, name := range []string{"complete", "ambiguous", "unmatched", "missing-price", "zero-price", "inactive", "foreign-product", "incompatible-unit", "unresolved-quantity", "empty", "later-version", "already-quoted", "sent", "archived"} {
+	for _, name := range []string{"complete", "ambiguous", "unmatched", "missing-price", "zero-price", "inactive", "foreign-product", "incompatible-unit", "unknown-unit", "missing-catalog-unit", "unresolved-quantity", "empty", "later-version", "already-quoted", "sent", "archived"} {
 		t.Run(name, func(t *testing.T) {
 			id, unit := uuid.New(), "bolsa"
 			item := domain.QuoteItem{ID: uuid.New(), ProductID: &id, Quantity: decimal.NewFromInt(2), Unit: &unit, MatchStatus: domain.ItemMatchStatusMatched}
@@ -39,6 +39,10 @@ func TestQuoteService_AutoQuote(t *testing.T) {
 			case "incompatible-unit":
 				other := "kg"
 				product.Unit = &other
+			case "unknown-unit":
+				unit = "unknown"
+			case "missing-catalog-unit":
+				product.Unit = nil
 			case "unresolved-quantity":
 				f.quotes.items[0].Quantity = decimal.Zero
 			case "empty":
