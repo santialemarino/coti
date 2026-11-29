@@ -95,7 +95,7 @@ type CustomerOrderRepository struct{}
 func NewCustomerOrderRepository() *CustomerOrderRepository { return &CustomerOrderRepository{} }
 
 // awaitingAnswer is an order whose published quote the customer can still answer.
-const awaitingAnswer = `(published.public_token IS NOT NULL AND q.current_status IN ('DRAFT','QUOTED','SENT') AND published.expires_at > now())`
+const awaitingAnswer = `COALESCE(published.public_token IS NOT NULL AND q.current_status IN ('DRAFT','QUOTED','SENT') AND published.expires_at > now(),FALSE)`
 
 // List returns a bounded page without loading internal quote drafts: the quotes the customer can
 // still answer first, so none of them sits on a later page, then newest first.
