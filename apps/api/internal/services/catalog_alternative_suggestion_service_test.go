@@ -18,6 +18,8 @@ type fakeSuggestionStore struct {
 	links []domain.ProductAlternative
 	set   []domain.AlternativeSuggestionApproval
 	limit int
+	// conflict makes every insert lose to a link another write stored first.
+	conflict bool
 }
 
 func (f *fakeSuggestionStore) ListSuggestionBases(
@@ -33,11 +35,14 @@ func (f *fakeSuggestionStore) ListLinksByBaseProductIDs(
 	return f.links, nil
 }
 
-func (f *fakeSuggestionStore) SetRecommendation(
+func (f *fakeSuggestionStore) AddRecommendationIfVacant(
 	_ context.Context, _ repository.Querier, _, base, alternative uuid.UUID, kind domain.ProductAlternativeType,
-) (*domain.ProductAlternative, error) {
+) (bool, error) {
+	if f.conflict {
+		return false, nil
+	}
 	f.set = append(f.set, domain.AlternativeSuggestionApproval{ProductID: base, AlternativeID: alternative, Type: kind})
-	return &domain.ProductAlternative{}, nil
+	return true, nil
 }
 
 type fakeSuggestionProducts map[uuid.UUID]domain.Product
@@ -157,6 +162,8 @@ func TestCatalogAlternativeSuggestionService_Approve_StoresOnlyWhatStillHolds(t 
 	dearer, dearerProduct := product(true)
 	inactive, inactiveProduct := product(false)
 	alsoCheaper, alsoCheaperProduct := product(true)
+	cheapest, cheapestProduct := product(true)
+	dollars, dollarsProduct := product(true)
 	filled, filledProduct := product(true)
 	otherUnit, otherUnitProduct := product(true)
 	litres := "litro"
@@ -169,10 +176,11 @@ func TestCatalogAlternativeSuggestionService_Approve_StoresOnlyWhatStillHolds(t 
 	}}
 	service := NewCatalogAlternativeSuggestionService(&fakeDB{}, store,
 		fakeSuggestionProducts{base: baseProduct, cheaper: cheaperProduct, dearer: dearerProduct,
-			inactive: inactiveProduct, alsoCheaper: alsoCheaperProduct, filled: filledProduct, otherUnit: otherUnitProduct},
+			inactive: inactiveProduct, alsoCheaper: alsoCheaperProduct, cheapest: cheapestProduct, dollars: dollarsProduct, filled: filledProduct, otherUnit: otherUnitProduct},
 		fakeSuggestionPrices{base: price(base, 100, "ARS"), cheaper: price(cheaper, 80, "ARS"),
 			dearer: price(dearer, 130, "ARS"), inactive: price(inactive, 150, "ARS"), alsoCheaper: price(alsoCheaper, 90, "ARS"),
-			filled: price(filled, 120, "ARS"), otherUnit: price(otherUnit, 60, "ARS")},
+			filled: price(filled, 120, "ARS"), otherUnit: price(otherUnit, 60, "ARS"),
+			cheapest: price(cheapest, 60, "ARS"), dollars: price(dollars, 120, "USD")},
 		nil, suggestionConfig(0))
 	economy, premium := domain.ProductAlternativeEconomy, domain.ProductAlternativePremium
 
@@ -180,7 +188,8 @@ func TestCatalogAlternativeSuggestionService_Approve_StoresOnlyWhatStillHolds(t 
 		{ProductID: base, Type: economy, AlternativeID: cheaper},
 		{ProductID: base, Type: economy, AlternativeID: alsoCheaper}, // slot just taken in this request
 		{ProductID: base, Type: premium, AlternativeID: inactive},    // no longer active
-		{ProductID: base, Type: premium, AlternativeID: cheaper},     // a premium that costs less
+		{ProductID: base, Type: premium, AlternativeID: cheapest},    // a premium that costs less
+		{ProductID: base, Type: premium, AlternativeID: dollars},     // priced in another currency
 		{ProductID: filled, Type: economy, AlternativeID: dearer},    // slot filled meanwhile
 		{ProductID: dearer, Type: economy, AlternativeID: otherUnit}, // another unit
 		{ProductID: base, Type: premium, AlternativeID: dearer},
@@ -191,7 +200,29 @@ func TestCatalogAlternativeSuggestionService_Approve_StoresOnlyWhatStillHolds(t 
 	if result.Approved != 2 || len(store.set) != 2 || store.set[1].AlternativeID != dearer {
 		t.Errorf("approved %d (%+v), want the cheaper economy and the dearer premium", result.Approved, store.set)
 	}
-	if len(result.Skipped) != 5 {
-		t.Errorf("skipped %d, want the five that no longer hold", len(result.Skipped))
+	if len(result.Skipped) != 6 {
+		t.Errorf("skipped %d, want the six that no longer hold", len(result.Skipped))
+	}
+}
+
+// An insert that loses to a link stored meanwhile is reported as skipped, not as approved.
+func TestCatalogAlternativeSuggestionService_Approve_SkipsWhatAnotherWriteStoredFirst(t *testing.T) {
+	family, subgroup, unit := uuid.New(), uuid.New(), "bolsa"
+	base, alternative := uuid.New(), uuid.New()
+	products := fakeSuggestionProducts{}
+	for _, id := range []uuid.UUID{base, alternative} {
+		products[id] = domain.Product{ID: id, FamilyID: &family, SubgroupID: &subgroup, Unit: &unit, IsActive: true}
+	}
+	store := &fakeSuggestionStore{conflict: true}
+	service := NewCatalogAlternativeSuggestionService(&fakeDB{}, store, products, fakeSuggestionPrices{
+		base:        {ProductID: base, Price: decimal.NewFromInt(100), Currency: "ARS"},
+		alternative: {ProductID: alternative, Price: decimal.NewFromInt(80), Currency: "ARS"},
+	}, nil, suggestionConfig(0))
+
+	result, err := service.Approve(context.Background(), branchTenant(), []domain.AlternativeSuggestionApproval{
+		{ProductID: base, Type: domain.ProductAlternativeEconomy, AlternativeID: alternative},
+	})
+	if err != nil || result.Approved != 0 || len(result.Skipped) != 1 {
+		t.Errorf("Approve() = %+v, %v; want the lost insert skipped", result, err)
 	}
 }

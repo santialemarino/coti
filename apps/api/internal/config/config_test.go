@@ -1062,7 +1062,12 @@ func TestLoad_Invalid(t *testing.T) {
 		{
 			name:    "a negative suggestion batch",
 			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "-1" },
-			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be zero or more, got -1",
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got -1",
+		},
+		{
+			name:    "a suggestion run longer than one response can wait for",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "101" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got 101",
 		},
 		{
 			name:    "suggestions with no candidates to review",
