@@ -7,7 +7,8 @@ import (
 )
 
 // IntakeWindow is the span in which one WhatsApp sender's messages still join the order the first
-// one opened. The order is read once ClosesAt passes.
+// one opened. The order is read once ClosesAt passes. An email order has one only to mark the
+// replies that joined it, already closed.
 type IntakeWindow struct {
 	AccountID uuid.UUID
 	BranchID  uuid.UUID
