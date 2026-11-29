@@ -200,6 +200,12 @@ func run() error {
 		arca.NewSetupConnector(), arcaEnvironment)
 	catalogSearchService := services.NewCatalogSearchService(db, productRepo, providers.Embedder,
 		cfg.Catalog)
+	var alternativeReviewer domain.AlternativeReviewer
+	if providers.LanguageModelBound() {
+		alternativeReviewer = ai.NewCatalogAlternativeReviewer(providers.Generator)
+	}
+	alternativeSuggestionService := services.NewCatalogAlternativeSuggestionService(db,
+		productAlternativeRepo, productRepo, productPriceRepo, alternativeReviewer, cfg.Catalog)
 	catalogMatchService := services.NewCatalogMatchService(catalogSearchService, cfg.Catalog).
 		WithReviewer(ai.NewCatalogMatchReviewer(providers.Generator), log)
 	quoteCorrectionService := services.NewQuoteCorrectionService(db, quoteCorrectionRepo,
@@ -373,11 +379,12 @@ func run() error {
 			Product: handler.NewProductHandler(productService, cfg.Storage.MaxFileSize),
 			LearnedSynonym: handler.NewLearnedSynonymHandler(services.NewLearnedSynonymService(db,
 				quoteCorrectionRepo, productSynonymRepo, cfg.QuoteCorrection, cfg.Catalog.MaxPageSize)),
-			BranchCatalog:  handler.NewBranchCatalogHandler(branchCatalogService),
-			RFQ:            handler.NewRFQHandler(rfqService, cfg.Storage.MaxFileSize, highConfidence),
-			RFQAttachment:  handler.NewRFQAttachmentHandler(rfqAttachmentService, cfg.Storage.MaxFileSize),
-			InboundMessage: handler.NewInboundMessageHandler(rfqService, highConfidence),
-			PublicRFQ:      handler.NewPublicRFQHandler(publicRFQService, cfg.Storage.MaxFileSize),
+			BranchCatalog:         handler.NewBranchCatalogHandler(branchCatalogService),
+			RFQ:                   handler.NewRFQHandler(rfqService, cfg.Storage.MaxFileSize, highConfidence),
+			RFQAttachment:         handler.NewRFQAttachmentHandler(rfqAttachmentService, cfg.Storage.MaxFileSize),
+			InboundMessage:        handler.NewInboundMessageHandler(rfqService, highConfidence),
+			PublicRFQ:             handler.NewPublicRFQHandler(publicRFQService, cfg.Storage.MaxFileSize),
+			AlternativeSuggestion: handler.NewAlternativeSuggestionHandler(alternativeSuggestionService),
 			Quote: handler.NewQuoteHandler(quoteService, quoteDeliveryService,
 				quoteRepresentationService, highConfidence),
 			RecommendationRequest: handler.NewRecommendationRequestHandler(recommendationRequestService),

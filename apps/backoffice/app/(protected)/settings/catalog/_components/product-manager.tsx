@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   FileSpreadsheetIcon,
@@ -12,6 +13,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SearchXIcon,
+  SparklesIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { animate, useReducedMotion } from 'motion/react';
@@ -64,6 +66,8 @@ interface ProductManagerProps {
   invoicingEnabled: boolean;
   // The bulk-edit section's id, present only while there is a branch to import into.
   bulkEditTargetId?: string;
+  // Where the alternative suggestions open, present only while there is a branch to price them at.
+  suggestionsHref?: string;
   branches?: Branch[];
   activeBranchId?: string;
 }
@@ -74,6 +78,7 @@ export function ProductManager({
   query,
   invoicingEnabled,
   bulkEditTargetId,
+  suggestionsHref,
   branches,
   activeBranchId,
 }: ProductManagerProps) {
@@ -213,6 +218,14 @@ export function ProductManager({
           <Badge tone="neutral">{t('total', { total: page.total })}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {suggestionsHref ? (
+            <Button variant="outline" asChild>
+              <Link href={suggestionsHref}>
+                <SparklesIcon aria-hidden="true" />
+                {t('suggestAlternatives')}
+              </Link>
+            </Button>
+          ) : null}
           {bulkEditTargetId ? (
             <Button variant="outline" onClick={() => jumpTo(bulkEditTargetId)}>
               <FileSpreadsheetIcon aria-hidden="true" />

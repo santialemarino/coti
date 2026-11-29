@@ -29,6 +29,8 @@ Account level:
 | `POST`   | `/v1/products/{productId}/alternatives`                 | Define an alternative                    |
 | `DELETE` | `/v1/products/{productId}/alternatives/{alternativeId}` | Remove an alternative                    |
 | `PUT`    | `/v1/products/{productId}/recommendations/{type}`       | Set the ECONOMY or PREMIUM slot          |
+| `GET`    | `/v1/products/alternative-suggestions`                  | Suggest alternatives for empty slots     |
+| `POST`   | `/v1/products/alternative-suggestions/approve`          | Store approved suggestions               |
 
 Per branch:
 
@@ -148,6 +150,19 @@ never replacing a seller's existing choice, so running it again after editing li
 candidate for the same product is promoted in place rather than duplicated. The API keeps the
 read-only search (`POST /v1/quotes/{quoteId}/recommendations/search`) and the single-slot add beside
 it; the backoffice uses only the fill.
+
+**Suggested alternatives** (`GET /v1/products/alternative-suggestions`, administrators, branch-scoped)
+fill a catalog that has none. One run takes the next `CATALOG_ALTERNATIVE_SUGGESTION_BATCH` products,
+by name after `after`, that have an empty `ECONOMY` or `PREMIUM` slot. Their candidates follow the
+slot rule above at the selected branch's prices in force: same family, subgroup and unit, active, sold
+there in the same currency, strictly cheaper or dearer, and not linked to the product yet; the
+`CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES` nearest by embedding distance per slot go to the language
+model, which keeps only those of the same kind of product (same material and use, comparable
+presentation), choosing among the codes it was shown. Embedding distance alone cannot do that: in a
+real catalog a lime ranks nearer a cement than another cement does. The nearest kept candidate is the
+suggestion. Nothing is stored until `POST …/approve`, which re-checks each pair in one transaction
+and skips, without forcing, one whose slot was filled, whose products are already linked, or that
+no longer meets the rule. The spend is recorded as `CATALOG_ALTERNATIVE_REVIEW`.
 
 Catalog slots do not encode branch prices. In a quote, an economy alternative's unit price must be
 strictly lower than the quoted line's unit price, and a premium alternative's must be strictly higher;
@@ -621,25 +636,27 @@ per scan by default, which recalls too little of the catalog to survive the bran
 
 ## Configuration
 
-| Variable                                   | Default | What for                                                       |
-| ------------------------------------------ | ------- | -------------------------------------------------------------- |
-| `CATALOG_DEFAULT_PAGE_SIZE`                | 50      | Page size when `limit` is omitted                              |
-| `CATALOG_MAX_PAGE_SIZE`                    | 200     | Cap on `limit`, so nobody asks for everything                  |
-| `CATALOG_IMPORT_MAX_BYTES`                 | 5242880 | Maximum catalog spreadsheet upload size                        |
-| `CATALOG_SEARCH_TOP_K`                     | 10      | Candidates per line when the caller names no limit; at least 2 |
-| `CATALOG_SEARCH_OVER_FETCH_FACTOR`         | 4       | Multiplier on the rows each half is asked for                  |
-| `CATALOG_SEARCH_MAX_FETCH`                 | 2000    | Widest one round of the widening may ask for                   |
-| `CATALOG_SEARCH_IVFFLAT_PROBES`            | 10      | Index partitions one approximate scan visits                   |
-| `CATALOG_SEARCH_RRF_K`                     | 60      | Constant in the rank fusion merging the two halves             |
-| `CATALOG_EMBEDDING_BATCH_SIZE`             | 200     | Products the backfill reads and writes per round               |
-| `CATALOG_MATCH_MIN_CONFIDENCE_PERCENT`     | 55      | Confidence below which a line is flagged `NO_MATCH`            |
-| `CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT`   | 5       | Lead over the runner-up that makes a line `MATCHED`            |
-| `CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT`    | 75      | Share of the confidence coverage carries                       |
-| `CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT`   | 25      | Cosine similarity read as no resemblance                       |
-| `CATALOG_MATCH_SIMILARITY_CEILING_PERCENT` | 90      | Cosine similarity read as a near-verbatim match                |
-| `CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT`    | 80      | Score a `MATCHED` line clears to read `HIGH`                   |
-| `CATALOG_MATCH_REVIEW_FLOOR_PERCENT`       | 40      | Candidate score a flagged line needs to go to review           |
-| `CATALOG_MATCH_REVIEW_MAX_LINES`           | 0       | Flagged lines one order sends to review; `0` turns it off      |
+| Variable                                    | Default | What for                                                       |
+| ------------------------------------------- | ------- | -------------------------------------------------------------- |
+| `CATALOG_DEFAULT_PAGE_SIZE`                 | 50      | Page size when `limit` is omitted                              |
+| `CATALOG_MAX_PAGE_SIZE`                     | 200     | Cap on `limit`, so nobody asks for everything                  |
+| `CATALOG_IMPORT_MAX_BYTES`                  | 5242880 | Maximum catalog spreadsheet upload size                        |
+| `CATALOG_SEARCH_TOP_K`                      | 10      | Candidates per line when the caller names no limit; at least 2 |
+| `CATALOG_SEARCH_OVER_FETCH_FACTOR`          | 4       | Multiplier on the rows each half is asked for                  |
+| `CATALOG_SEARCH_MAX_FETCH`                  | 2000    | Widest one round of the widening may ask for                   |
+| `CATALOG_SEARCH_IVFFLAT_PROBES`             | 10      | Index partitions one approximate scan visits                   |
+| `CATALOG_SEARCH_RRF_K`                      | 60      | Constant in the rank fusion merging the two halves             |
+| `CATALOG_EMBEDDING_BATCH_SIZE`              | 200     | Products the backfill reads and writes per round               |
+| `CATALOG_MATCH_MIN_CONFIDENCE_PERCENT`      | 55      | Confidence below which a line is flagged `NO_MATCH`            |
+| `CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT`    | 5       | Lead over the runner-up that makes a line `MATCHED`            |
+| `CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT`     | 75      | Share of the confidence coverage carries                       |
+| `CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT`    | 25      | Cosine similarity read as no resemblance                       |
+| `CATALOG_MATCH_SIMILARITY_CEILING_PERCENT`  | 90      | Cosine similarity read as a near-verbatim match                |
+| `CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT`     | 80      | Score a `MATCHED` line clears to read `HIGH`                   |
+| `CATALOG_MATCH_REVIEW_FLOOR_PERCENT`        | 40      | Candidate score a flagged line needs to go to review           |
+| `CATALOG_MATCH_REVIEW_MAX_LINES`            | 0       | Flagged lines one order sends to review; `0` turns it off      |
+| `CATALOG_ALTERNATIVE_SUGGESTION_BATCH`      | 0       | Products one suggestion run reviews; `0` turns suggestions off |
+| `CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES` | 3       | Nearest candidates per empty slot the review chooses among     |
 
 ## API specification
 

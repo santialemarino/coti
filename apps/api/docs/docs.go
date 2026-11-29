@@ -5442,6 +5442,146 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/products/alternative-suggestions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reviews the next batch of products, by name after the given one, that have an empty ECONOMY or PREMIUM slot. Candidates share the product's family, subgroup and unit, cost strictly less (economy) or more (premium) at the selected branch, and are the nearest by meaning; the language model keeps only those of the same kind of product. Nothing is stored. 503 NOT_CONFIGURED when suggestions are off.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Suggest catalog alternatives",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last product of the previous page",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AlternativeSuggestionPageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "No active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Suggestions are off or the language model is unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/alternative-suggestions/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stores each approved suggestion in one transaction. One whose slot was filled meanwhile, whose products are already linked, or that no longer meets the alternative rule at the selected branch's prices is skipped and listed, never forced.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Approve catalog alternative suggestions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Approved suggestions",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApproveAlternativeSuggestionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApproveAlternativeSuggestionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "No active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/products/export": {
             "get": {
                 "security": [
@@ -12444,6 +12584,91 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AlternativeSuggestionApprovalRequest": {
+            "type": "object",
+            "required": [
+                "alternative_id",
+                "product_id",
+                "type"
+            ],
+            "properties": {
+                "alternative_id": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "ECONOMY",
+                        "PREMIUM"
+                    ]
+                }
+            }
+        },
+        "dto.AlternativeSuggestionPageResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionResponse"
+                    }
+                },
+                "next_after": {
+                    "description": "NextAfter is passed back as after to review the next products; null when none are left.",
+                    "type": "string"
+                },
+                "reviewed": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.AlternativeSuggestionResponse": {
+            "type": "object",
+            "properties": {
+                "economy": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                },
+                "premium": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                },
+                "product": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                }
+            }
+        },
+        "dto.ApproveAlternativeSuggestionsRequest": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionApprovalRequest"
+                    }
+                }
+            }
+        },
+        "dto.ApproveAlternativeSuggestionsResponse": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionApprovalRequest"
+                    }
+                }
+            }
+        },
         "dto.ArchiveFailedRFQRequest": {
             "type": "object",
             "required": [
@@ -18085,6 +18310,29 @@ const docTemplate = `{
             "properties": {
                 "ok": {
                     "type": "boolean"
+                }
+            }
+        },
+        "dto.SuggestedProductResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
                 }
             }
         },
