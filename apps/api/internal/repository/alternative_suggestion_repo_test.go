@@ -47,8 +47,14 @@ func newSuggestionFixture(t *testing.T, db *DB, name string) suggestionFixture {
 	return f
 }
 
-// product seeds a product sold at the fixture's branch; a zero price leaves it unpriced there.
+// product seeds a product sold at the fixture's branch; an empty price leaves it unpriced there.
 func (f suggestionFixture) product(name, unit string, subgroup int, price, currency string, axis int, lean float32, active bool) uuid.UUID {
+	f.t.Helper()
+	return f.productAt(f.branchID, name, unit, subgroup, price, currency, axis, lean, active)
+}
+
+// productAt is product sold and priced at another branch of the account.
+func (f suggestionFixture) productAt(branchID uuid.UUID, name, unit string, subgroup int, price, currency string, axis int, lean float32, active bool) uuid.UUID {
 	f.t.Helper()
 	id := seedProduct(f.t, f.db, f.accountID, name)
 	priceCleanup(f.t, f.db, id)
@@ -60,21 +66,26 @@ func (f suggestionFixture) product(name, unit string, subgroup int, price, curre
 		active); err != nil {
 		f.t.Fatalf("shape product: %v", err)
 	}
-	if price == "" {
-		return id
+	if price != "" {
+		f.priceAt(branchID, id, price, currency)
 	}
+	return id
+}
+
+// priceAt sells the product at the branch with a price in force since yesterday.
+func (f suggestionFixture) priceAt(branchID, id uuid.UUID, price, currency string) {
+	f.t.Helper()
 	if _, err := f.db.CrossAccount().Exec(context.Background(),
-		`INSERT INTO branch_product (account_id, branch_id, product_id) VALUES ($1, $2, $3);`,
-		f.accountID, f.branchID, id); err != nil {
+		`INSERT INTO branch_product (account_id, branch_id, product_id) VALUES ($1, $2, $3)`,
+		f.accountID, branchID, id); err != nil {
 		f.t.Fatalf("sell product: %v", err)
 	}
 	if _, err := f.db.CrossAccount().Exec(context.Background(),
 		`INSERT INTO product_price (account_id, branch_id, product_id, price, currency, valid_from)
 		 VALUES ($1, $2, $3, $4, $5, now() - interval '1 day')`,
-		f.accountID, f.branchID, id, price, currency); err != nil {
+		f.accountID, branchID, id, price, currency); err != nil {
 		f.t.Fatalf("price product: %v", err)
 	}
-	return id
 }
 
 func (f suggestionFixture) bases(after *uuid.UUID) []domain.AlternativeSuggestionBase {
@@ -122,6 +133,11 @@ func TestProductAlternativeRepository_ListSuggestionBases_AppliesTheRuleAndRanks
 		 VALUES ($1, $2, $3, 'EQUIVALENT')`, f.accountID, base, linked); err != nil {
 		t.Fatalf("link equivalent: %v", err)
 	}
+	// Another branch of the account: a product priced only there, and one that is cheaper only there.
+	elsewhere := seedExtraBranch(t, db, f.accountID, "Sucursal Oeste")
+	f.productAt(elsewhere, "L sólo en otra sucursal", "bolsa", 0, "60.00", "ARS", 12, 0.05, true)
+	cheaperThere := f.product("M más caro acá", "bolsa", 0, "150.00", "ARS", 13, 0.05, true)
+	f.priceAt(elsewhere, cheaperThere, "50.00", "ARS")
 	other := newSuggestionFixture(t, db, "Alternative suggestions other")
 	other.product("A otra cuenta", "bolsa", 0, "1.00", "ARS", 1, 0, true)
 
@@ -132,8 +148,8 @@ func TestProductAlternativeRepository_ListSuggestionBases_AppliesTheRuleAndRanks
 	if got := names(bases[0].Economy); len(got) != 2 || got[0] != "B cemento cercano" || got[1] != "C cemento lejano" {
 		t.Errorf("economy = %v, want the two cheaper cements, nearest first", got)
 	}
-	if got := names(bases[0].Premium); len(got) != 1 || got[0] != "D cemento caro" {
-		t.Errorf("premium = %v, want only the dearer cement", got)
+	if got := names(bases[0].Premium); len(got) != 2 || got[0] != "M más caro acá" || got[1] != "D cemento caro" {
+		t.Errorf("premium = %v, want the two products dearer at this branch, nearest first", got)
 	}
 	for _, b := range bases {
 		if b.Product.Name == "F otro subgrupo" || b.Product.Name == "H inactivo" || b.Product.Name == "J sin precio" {
