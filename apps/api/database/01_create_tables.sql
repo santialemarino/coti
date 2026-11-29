@@ -110,7 +110,8 @@ CREATE TYPE ai_operation AS ENUM (
   'CATALOG_EMBEDDING',
   'CORRECTION_LEARNING',
   'CHANGE_REQUEST_HANDLING',
-  'FOLLOWUP_DRAFT'
+  'FOLLOWUP_DRAFT',
+  'CATALOG_ALTERNATIVE_REVIEW'
 );
 
 -- =============================================================================
