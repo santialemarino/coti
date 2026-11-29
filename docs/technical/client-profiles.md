@@ -272,6 +272,11 @@ paid, and invoiced in the server's ARCA environment or production, invoicing wai
 off for the account — a voucher still waiting for ARCA keeps it `ACCEPTED`. The portal shows no
 badge for a status it has no copy for rather than a raw key.
 
+Once a quotation is published to the customer, the order also carries that publication's
+`reference` (the quote's reference, `COT-000042`, as every customer surface spells it), `total` and `currency` (its version's total) and `expires_at`; all
+four are null before. `branch_whatsapp` and `branch_email` are the branch's active WhatsApp and
+email channels, where the customer writes back, or null when it has none.
+
 Outgoing delivery grants only the matching send and its paired web publication (same supplier,
 branch, immutable version and idempotency operation). It does not prove ownership of the whole
 commercial profile or unlock older sends. The history chooses the latest publication that this
