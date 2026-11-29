@@ -208,6 +208,8 @@ export interface RfqDetailResponse {
   split_from?: SplitOrderResponse;
   // Products offered on doubtful lines that the client bought on another accepted quote.
   bought_product_ids?: string[];
+  // Per line worded as an approved learned synonym, the seller corrections that taught it.
+  learned_items?: Record<string, number>;
   // When a later WhatsApp message joined this order after it was drafted; the seller can split it out.
   intake_appended_at?: string;
 }

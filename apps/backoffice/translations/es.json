@@ -554,6 +554,10 @@
       "title": "Alternativas sugeridas",
       "description": "Alternativas económicas y premium que Coti sugiere para el catálogo."
     },
+    "catalogLearned": {
+      "title": "Coti aprendió",
+      "description": "Sinónimos que Coti aprendió de las correcciones de los vendedores."
+    },
     "promotionSettings": {
       "title": "Promociones",
       "description": "Reglas de descuento que se aplican solas a las cotizaciones."
@@ -1796,6 +1800,7 @@
         "confirmMatch": "Confirmar producto",
         "unitMismatch": "Pedido en {requested} · se vende por {sold}",
         "taughtBySeller": "Elegido por una corrección de un vendedor",
+        "learned": "Aprendido de {count, plural, one {# corrección} other {# correcciones}}",
         "select": "Seleccionar",
         "suggested": "Sugerido",
         "boughtBefore": "Lo compró antes",
@@ -3289,6 +3294,7 @@
       }
     },
     "suggestAlternatives": "Sugerir alternativas",
+    "learnedSynonyms": "Coti aprendió",
     "name": {
       "label": "Nombre",
       "placeholder": "Ej. Cemento Portland 50 kg",
@@ -3497,6 +3503,25 @@
     "errors": {
       "NOT_CONFIGURED": "Las sugerencias de alternativas no están habilitadas en este entorno de Coti. Contactá al equipo de Coti para activarlas.",
       "AI_UNAVAILABLE": "No pudimos revisar el catálogo en este momento. Probá de nuevo en unos minutos."
+    }
+  },
+  "learnedSynonyms": {
+    "title": "Coti aprendió",
+    "description": "Cuando los vendedores corrigen varias veces la misma frase de un cliente hacia el mismo producto, Coti la propone como sinónimo. Aprobala para que los próximos pedidos la reconozcan solos.",
+    "empty": "Todavía no hay correcciones repetidas para proponer. Coti aprende de los productos que eligen los vendedores al corregir las cotizaciones.",
+    "product": "para {name}",
+    "support": "Corregido {count, plural, one {# vez} other {# veces}}",
+    "approve": "Aprobar",
+    "approveLabel": "Aprobar «{term}» como sinónimo de «{name}»",
+    "approving": "Aprobando…",
+    "dismiss": "Descartar",
+    "dismissLabel": "Descartar «{term}»",
+    "dismissing": "Descartando…",
+    "approved": "Agregamos «{term}» como sinónimo de «{name}».",
+    "dismissed": "Descartamos «{term}». No vamos a volver a proponerlo.",
+    "errors": {
+      "NOT_FOUND": "Esta sugerencia ya no está disponible. Actualizá la página.",
+      "CONFLICT": "El producto ya tiene ese sinónimo."
     }
   },
   "onboarding": {

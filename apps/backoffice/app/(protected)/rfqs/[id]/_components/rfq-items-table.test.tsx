@@ -112,6 +112,7 @@ function renderItems(
   readOnly = false,
   discounts: QuoteDiscountResponse[] = [],
   expandAlternatives = true,
+  learnedItems: Record<string, number> = {},
 ) {
   const view = render(
     <NextIntlClientProvider
@@ -135,6 +136,7 @@ function renderItems(
           discounts={discounts}
           onItemsChange={onItemsChange}
           readOnly={readOnly}
+          learnedItems={learnedItems}
         />
       </RfqListProvider>
     </NextIntlClientProvider>,
@@ -1026,10 +1028,18 @@ describe('RfqItemsTable unit mismatch', () => {
     expect(view.getByText('Elegido por una corrección de un vendedor')).toBeTruthy();
   });
 
+  it('credits a line worded as a learned synonym to the corrections that taught it', () => {
+    const view = renderItems(BRANCH_ID, 'GENERATED', [PRICED_ITEM], vi.fn(), false, [], true, {
+      [PRICED_ITEM.id]: 4,
+    });
+    expect(view.getByText('Aprendido de 4 correcciones')).toBeTruthy();
+  });
+
   it('says nothing when the units agree', () => {
     const view = renderItems();
     expect(view.queryByText(/se vende por/)).toBeNull();
     expect(view.queryByText(/corrección de un vendedor/)).toBeNull();
+    expect(view.queryByText(/Aprendido de/)).toBeNull();
   });
 });
 

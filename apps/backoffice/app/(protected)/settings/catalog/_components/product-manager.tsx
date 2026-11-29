@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   FileSpreadsheetIcon,
+  GraduationCapIcon,
   ImageIcon,
   LayersIcon,
   PackageOpenIcon,
@@ -51,6 +52,7 @@ import {
   uploadProductImage,
 } from '@/app/(protected)/settings/catalog/actions';
 import type { ProductValues } from '@/app/(protected)/settings/catalog/form-schema';
+import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
 import type { Product, ProductFamily, ProductPage } from '@/lib/api/products';
@@ -218,6 +220,12 @@ export function ProductManager({
           <Badge tone="neutral">{t('total', { total: page.total })}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" asChild>
+            <Link href={ROUTES.catalogLearned}>
+              <GraduationCapIcon aria-hidden="true" />
+              {t('learnedSynonyms')}
+            </Link>
+          </Button>
           {suggestionsHref ? (
             <Button variant="outline" asChild>
               <Link href={suggestionsHref}>
