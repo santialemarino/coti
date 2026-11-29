@@ -236,7 +236,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 	}
 	if completer, ok := s.contacts.(inboundContactCompleter); ok {
 		reply := domain.ContactReplyContext{Automated: message.Automated || automatedEmailSender(message.SenderID),
-			MessageID: message.InternetMessageID, ReceivedRFQ: opened}
+			MessageID: message.InternetMessageID, Subject: message.Subject, ReceivedRFQ: opened}
 		if err := completer.CompleteInbound(ctx, route, domain.ChannelTypeEmail, message.SenderID, reply); err != nil {
 			return uuid.Nil, err
 		}

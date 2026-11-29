@@ -34,6 +34,8 @@ type OutboundMail struct {
 	ActionLabel string
 	ActionURL   string
 	Attachments []domain.EmailAttachment
+	// InReplyTo is a customer's Message-ID the mail answers in their thread, blank otherwise.
+	InReplyTo string
 }
 
 // mailAccountReader supplies the brand the templates render with.

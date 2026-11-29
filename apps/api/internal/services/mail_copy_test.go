@@ -90,3 +90,19 @@ func TestValidity_AlwaysStatesSingleUse(t *testing.T) {
 		}
 	}
 }
+
+func TestReplySubject_AnswersTheCustomersSubject(t *testing.T) {
+	for _, tc := range []struct{ original, want string }{
+		{"Pedido obra Palermo", "Re: Pedido obra Palermo"},
+		{"RE: Pedido", "RE: Pedido"},
+		{"Rta: Pedido", "Rta: Pedido"},
+		{"Pedido\r\nBcc: x@y.test", "Re: Pedido Bcc: x@y.test"},
+		{"  ", "Tu pedido"},
+		{"RV: lista", "Re: RV: lista"},
+		{strings.Repeat("a", 250), "Re: " + strings.Repeat("a", 200)},
+	} {
+		if got := replySubject(tc.original, "Tu pedido"); got != tc.want {
+			t.Errorf("replySubject(%q) = %q, want %q", tc.original, got, tc.want)
+		}
+	}
+}

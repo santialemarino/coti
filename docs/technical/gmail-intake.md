@@ -71,6 +71,13 @@ it or is a new order. A reply whose thread's order is closed does not move to an
 carrying files, and a forward, always opens an order, since a conversation keeps no files; only inline
 images totalling up to `GMAIL_SIGNATURE_IMAGE_MAX_BYTES` (64 KB by default, a signature's logo) let a mail through.
 
+Coti's own mail answers inside the customer's thread. The receipt acknowledgement and name prompt
+reply to the mail that arrived; a quote or follow-up emailed to the address an order came from
+replies to that order's first mail. Each carries `In-Reply-To`/`References` with the customer's
+`Message-ID` and answers their subject ("Re: <subject>"), so the customer's next reply lists that
+mail and reaches the order or its quote. A quote emailed anywhere else names its reference
+(`COT-000027`) in the subject, which conversation routing reads.
+
 Each stored message keeps its `Message-ID` and Gmail thread id. A reply (one carrying `In-Reply-To`
 or `References`) from the same sender joins the order its thread belongs to while that order is
 still open to new material: received and not yet read, or with a draft quote not yet sent. Only the

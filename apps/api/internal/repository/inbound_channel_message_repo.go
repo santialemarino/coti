@@ -89,6 +89,28 @@ func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context
 	return &rfqID, nil
 }
 
+// EmailThreadStart returns the first mail from sender that rfqID began with, or nil when the order
+// did not begin with one from that address.
+func (r *InboundChannelMessageRepository) EmailThreadStart(ctx context.Context, q Querier,
+	accountID, branchID, rfqID uuid.UUID, sender string,
+) (*domain.EmailThreadStart, error) {
+	var thread domain.EmailThreadStart
+	err := q.QueryRow(ctx,
+		`SELECT email_message_id, COALESCE(payload->>'subject', '') FROM inbound_channel_message
+		 WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3 AND email_message_id IS NOT NULL
+		   AND $4 <> '' AND lower(sender_id) = lower($4)
+		 ORDER BY provider_received_at, id
+		 LIMIT 1`,
+		accountID, branchID, rfqID, sender).Scan(&thread.MessageID, &thread.Subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &thread, nil
+}
+
 // ListOpenNonOrders lists a branch's messages that opened no order and no seller put away,
 // newest first.
 func (r *InboundChannelMessageRepository) ListOpenNonOrders(ctx context.Context, q Querier,

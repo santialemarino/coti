@@ -21,6 +21,12 @@ type EmailMessage struct {
 	Attachments []EmailAttachment
 }
 
+// EmailThreadStart is the customer's mail an order began with, which Coti's answers thread under.
+type EmailThreadStart struct {
+	MessageID string
+	Subject   string
+}
+
 // EmailAttachment is a file delivered with a message, such as a quotation's PDF.
 type EmailAttachment struct {
 	Filename    string
