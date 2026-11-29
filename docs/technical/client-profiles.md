@@ -262,7 +262,8 @@ GET /orders lists a request when any of these holds:
 - an immutable quotation was successfully sent to that customer's verified email or WhatsApp
   at or after the customer's contact proof.
 
-It pages by `CUSTOMER_ORDER_PAGE_SIZE`, newest first, and answers `X-Has-More: true` when a later
+It pages by `CUSTOMER_ORDER_PAGE_SIZE`, the quotes the customer can still answer first (published,
+unanswered and unexpired, so none sits on a later page) and then newest first, and answers `X-Has-More: true` when a later
 page exists; the portal offers «Siguiente» only then.
 
 Each order carries the status the customer sees: `RECEIVED` until a quotation is published to them,

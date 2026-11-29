@@ -94,9 +94,13 @@ type CustomerOrderRepository struct{}
 // NewCustomerOrderRepository builds the customer history repository.
 func NewCustomerOrderRepository() *CustomerOrderRepository { return &CustomerOrderRepository{} }
 
-// List returns a bounded page without loading internal quote drafts.
+// awaitingAnswer is an order whose published quote the customer can still answer.
+const awaitingAnswer = `COALESCE(published.public_token IS NOT NULL AND q.current_status IN ('DRAFT','QUOTED','SENT') AND published.expires_at > now(),FALSE)`
+
+// List returns a bounded page without loading internal quote drafts: the quotes the customer can
+// still answer first, so none of them sits on a later page, then newest first.
 func (r *CustomerOrderRepository) List(ctx context.Context, q Querier, accountID, customerID uuid.UUID, limit, offset int, env domain.ARCAEnvironment) ([]domain.CustomerOrder, error) {
-	rows, err := q.Query(ctx, `SELECT `+customerOrderColumns+customerOrderFrom("$5")+` ORDER BY r.received_at DESC,r.id DESC LIMIT $3 OFFSET $4`, accountID, customerID, limit, offset, env)
+	rows, err := q.Query(ctx, `SELECT `+customerOrderColumns+customerOrderFrom("$5")+` ORDER BY `+awaitingAnswer+` DESC,r.received_at DESC,r.id DESC LIMIT $3 OFFSET $4`, accountID, customerID, limit, offset, env)
 	if err != nil {
 		return nil, err
 	}
