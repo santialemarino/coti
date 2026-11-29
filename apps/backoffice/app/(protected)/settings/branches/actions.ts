@@ -36,11 +36,6 @@ export async function updateBranch(branchId: string, values: BranchValues): Prom
 }
 
 /*
- * Closing the branch the caller is scoped to has to drop the selection with it: the API refuses a
- * branch that is not active, so the cookie would answer 403 on every branch-scoped read afterwards
- * and leave them locked out of the app until they noticed the switcher.
- */
-/*
  * Saves the branch's own data and leaves its email out of the request, which the API reads as
  * "keep it": the email is edited on its own card, and a stale copy here would put an old one back.
  */
@@ -62,6 +57,11 @@ export async function updateBranchData(
   });
 }
 
+/*
+ * Closing the branch the caller is scoped to has to drop the selection with it: the API refuses a
+ * branch that is not active, so the cookie would answer 403 on every branch-scoped read afterwards
+ * and leave them locked out of the app until they noticed the switcher.
+ */
 export async function closeBranch(branchId: string): Promise<BranchResult> {
   const result = await write({ path: `/v1/branches/${branchId}`, method: 'DELETE' });
   if (!result.ok) return result;
