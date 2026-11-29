@@ -112,6 +112,8 @@ interface RfqItemsTableProps {
   readOnly?: boolean;
   // Products offered on doubtful lines that the client bought before: marked and listed first.
   boughtProductIds?: string[];
+  // Per line worded as an approved learned synonym, the seller corrections that taught it.
+  learnedItems?: Record<string, number>;
 }
 
 function isQuantityMissing(item: QuoteItemResponse): boolean {
@@ -208,6 +210,7 @@ export function RfqItemsTable({
   onRefresh,
   readOnly = false,
   boughtProductIds = [],
+  learnedItems = {},
 }: RfqItemsTableProps) {
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
@@ -865,6 +868,11 @@ export function RfqItemsTable({
                             {t('detail.items.taughtBySeller')}
                           </span>
                         )}
+                        {learnedItems[item.id] ? (
+                          <span className="text-paragraph-xs text-foreground-muted">
+                            {t('detail.items.learned', { count: learnedItems[item.id] ?? 0 })}
+                          </span>
+                        ) : null}
                         {canResolve && item.match_status === 'AMBIGUOUS' && (
                           <Button
                             type="button"
