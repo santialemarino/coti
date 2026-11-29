@@ -71,9 +71,11 @@ describe('AlternativeSuggestions', () => {
     // The kept suggestion starts unticked, so approving again needs a new choice.
     expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('0 seleccionadas')).toBeTruthy();
-    expect((screen.getByRole('button', { name: copy.approve }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    // The button reads «Aprobando…» until the approval's transition ends.
+    const approve = (await screen.findByRole('button', {
+      name: copy.approve,
+    })) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
   });
 
   it('says when an approval no longer applied', async () => {
