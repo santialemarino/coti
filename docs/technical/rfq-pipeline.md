@@ -20,6 +20,12 @@ counts them beside the approval button. Saving positive quantities clears the wa
 allows approval; the backend remains authoritative when the seller clicks the button.
 Empty or non-positive quantity edits retain the stored quantity instead of defaulting to one.
 
+Removing a line from an editable quote removes its candidate and recommendation rows before the
+line itself, along with its discount links, in the service transaction. This applies to both
+single-line and batch removal, including unmatched lines later assigned by a seller. Remaining
+items retain their values and the version total is recalculated. Original AI generation snapshots
+remain available for traceability; immutable versions cannot lose items or their alternatives.
+
 The AI provider layer is in [ai-providers.md](ai-providers.md), the search and matching behind the
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see
