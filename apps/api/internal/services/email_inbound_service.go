@@ -64,6 +64,16 @@ type emailRawTextAppender interface {
 		text string) error
 }
 
+// emailConversations records an email in the conversation of a quote sent to its sender.
+type emailConversations interface {
+	Route(ctx context.Context, q repository.Querier, route domain.InboundChannelRoute, senderID,
+		body string) (*domain.ConversationRoute, error)
+	RouteThread(ctx context.Context, q repository.Querier, route domain.InboundChannelRoute,
+		senderID string, rfqID uuid.UUID) (*domain.ConversationRoute, error)
+	AppendMessage(ctx context.Context, q repository.Querier, tenant domain.Tenant,
+		in domain.NewQuoteMessage) (*domain.QuoteMessage, error)
+}
+
 // EmailInboundService durably records an email and its original files for the RFQ pipeline.
 type EmailInboundService struct {
 	contacts    inboundContactRecorder
@@ -79,6 +89,10 @@ type EmailInboundService struct {
 	threads     emailThreadFinder
 	windows     emailThreadWindows
 	rawText     emailRawTextAppender
+	// conversations claims a mail that answers a quote sent to its sender; nil opens orders only.
+	conversations emailConversations
+	// signatureImageMax bounds the inline images, together, a mail joining a conversation may carry.
+	signatureImageMax int64
 }
 
 // WithThreads lets a reply join the order its email thread is about while nobody has quoted it.
@@ -86,6 +100,16 @@ func (s *EmailInboundService) WithThreads(threads emailThreadFinder, windows ema
 	rawText emailRawTextAppender,
 ) *EmailInboundService {
 	s.threads, s.windows, s.rawText = threads, windows, rawText
+	return s
+}
+
+// WithConversations lets a mail continue the conversation of a live quote sent to its sender, when
+// its only files are inline images of at most signatureImageMax bytes together, such as a signature's
+// logo.
+func (s *EmailInboundService) WithConversations(conversations emailConversations,
+	signatureImageMax int64,
+) *EmailInboundService {
+	s.conversations, s.signatureImageMax = conversations, signatureImageMax
 	return s
 }
 
@@ -161,6 +185,11 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 		if !human {
 			return s.storeAutomated(ctx, route, message)
 		}
+		// A live quote's conversation claims the mail first, as on WhatsApp: «Confirmo» answers the quote.
+		joined, err := s.joinConversation(ctx, route, message)
+		if err != nil || joined {
+			return err
+		}
 		var nameReply *string
 		if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && len(message.Attachments) == 0 {
 			if err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
@@ -187,7 +216,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 				opened = &rfqID
 			}
 		}
-		err := s.storeOne(ctx, route, rfqID, message, nameReply, join)
+		err = s.storeOne(ctx, route, rfqID, message, nameReply, join)
 		// The thread's order was sent or put away while the reply was being stored: it starts a new one.
 		if errors.Is(err, errThreadOrderClosed) {
 			rfqID = uuid.New()
@@ -213,6 +242,86 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 		}
 	}
 	return rfqID, nil
+}
+
+// joinConversation records the mail in the conversation of the quote it answers and reports whether
+// it did. A reply goes to its thread's quote when that quote is live and was sent to the sender, and a
+// reply whose thread's order is closed or unquoted is left to open or join an order. Any other mail goes
+// to the sender's live quote, where the conversation handler tells a change from a new order. A mail
+// carrying any file but a small inline image, or a forward, stays an order, since a conversation
+// keeps no files.
+func (s *EmailInboundService) joinConversation(ctx context.Context, route domain.InboundChannelRoute,
+	message domain.InboundEmailMessage,
+) (bool, error) {
+	if s.conversations == nil || emailForwarded(message.Subject, message.Body) {
+		return false, nil
+	}
+	var inlineBytes int64
+	for _, attachment := range message.Attachments {
+		inlineBytes += int64(len(attachment.Content))
+		if !attachment.Inline || !strings.HasPrefix(normalizeContentType(attachment.ContentType), "image/") ||
+			inlineBytes > s.signatureImageMax {
+			return false, nil
+		}
+	}
+	sender := emailSenderAddress(message.SenderID)
+	text := safeEmailText(emailReplyText(message.Body))
+	if sender == "" || text == "" {
+		return false, nil
+	}
+	record, err := s.inboundRecord(message)
+	if err != nil {
+		return false, err
+	}
+	joined := false
+	err = s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		var thread *uuid.UUID
+		if s.threads != nil && len(message.ReferencedMessageIDs) > 0 {
+			var err error
+			if thread, err = s.threads.FindEmailThreadRFQ(ctx, q, route.AccountID, route.BranchID,
+				route.ChannelID, sender, message.ThreadID, message.ReferencedMessageIDs); err != nil {
+				return err
+			}
+		}
+		var match *domain.ConversationRoute
+		var err error
+		if thread != nil {
+			match, err = s.conversations.RouteThread(ctx, q, route, sender, *thread)
+		} else {
+			// The subject carries the quote's reference when the customer answers Coti's own mail.
+			match, err = s.conversations.Route(ctx, q, route, sender,
+				safeEmailText(message.Subject)+"\n"+text)
+		}
+		if err != nil || match == nil {
+			return err
+		}
+		appended, err := s.conversations.AppendMessage(ctx, q, route.Tenant(), domain.NewQuoteMessage{
+			ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID,
+			AuthorType: domain.MessageAuthorClient, Body: text, ReceivedAt: record.ProviderReceivedAt,
+			OtherLiveQuotes: match.OtherLiveQuotes, RecordedOnly: match.Accepted,
+		})
+		if err != nil {
+			return err
+		}
+		record.QuoteMessageID = &appended.ID
+		reserved, err := s.messages.Reserve(ctx, q, route.AccountID, route.BranchID, route.ChannelID,
+			record)
+		if err != nil {
+			return err
+		}
+		if reserved.ID != record.ID {
+			return errInboundAlreadyReserved
+		}
+		if s.contacts != nil {
+			if err := s.contacts.RecordInbound(ctx, q, route, reserved.ID, domain.ChannelTypeEmail,
+				sender, text, channelClientData(message.Body, &message.SenderLabel)); err != nil {
+				return err
+			}
+		}
+		joined = true
+		return nil
+	})
+	return joined, err
 }
 
 // threadOrder returns the order a reply's thread is about, while that order can still take it. Only a

@@ -185,19 +185,21 @@ func TestRemapChangeRequest_PointsEveryNamedLineAtItsClone(t *testing.T) {
 }
 
 type recordingNewOrders struct {
-	routes []domain.InboundChannelRoute
-	inputs []domain.InboundTextRFQDraftInput
-	ids    []uuid.UUID
+	tenants  []domain.Tenant
+	channels []uuid.UUID
+	inputs   []domain.InboundTextRFQDraftInput
+	ids      []uuid.UUID
 }
 
-func (r *recordingNewOrders) CreateInboundTextDraftForMessage(_ context.Context,
-	route domain.InboundChannelRoute, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
+func (r *recordingNewOrders) CreateConversationOrder(_ context.Context, tenant domain.Tenant,
+	channelID uuid.UUID, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
 ) (*domain.TextRFQDraft, error) {
-	r.routes, r.inputs, r.ids = append(r.routes, route), append(r.inputs, in), append(r.ids, rfqID)
+	r.tenants, r.channels = append(r.tenants, tenant), append(r.channels, channelID)
+	r.inputs, r.ids = append(r.inputs, in), append(r.ids, rfqID)
 	return &domain.TextRFQDraft{}, nil
 }
 
-func TestBatchChangeHandler_TakeNewOrder_SendsOnlyAWhatsAppNewOrderToIntake(t *testing.T) {
+func TestBatchChangeHandler_TakeNewOrder_SendsOnlyAChannelNewOrderToIntake(t *testing.T) {
 	channelID, clientID, actionID := uuid.New(), uuid.New(), uuid.New()
 	tenant := domain.Tenant{AccountID: uuid.New(), BranchID: uuid.New()}
 	batch := domain.MessageBatch{ID: uuid.New()}
@@ -237,11 +239,10 @@ func TestBatchChangeHandler_TakeNewOrder_SendsOnlyAWhatsAppNewOrderToIntake(t *t
 				t.Fatalf("intake = %v, record = %v, want one order named on the record", intake.ids,
 					record.NewOrderRFQID)
 			}
-			route, in := intake.routes[0], intake.inputs[0]
-			if route.AccountID != tenant.AccountID || route.BranchID != tenant.BranchID ||
-				route.ChannelID != channelID || route.ChannelType != domain.ChannelTypeWhatsApp ||
-				in.ClientID == nil || *in.ClientID != clientID || in.RawText != "necesito cotizar\n5 bolsas" {
-				t.Errorf("intake got %+v and %+v, want the batch's tenant, channel, client and text", route, in)
+			got, in := intake.tenants[0], intake.inputs[0]
+			if got.AccountID != tenant.AccountID || got.BranchID != tenant.BranchID ||
+				intake.channels[0] != channelID || in.ClientID == nil || *in.ClientID != clientID || in.RawText != "necesito cotizar\n5 bolsas" {
+				t.Errorf("intake got %+v and %+v, want the batch's tenant, channel, client and text", got, in)
 			}
 			again := decided(tc.decision)
 			_ = handler.takeNewOrder(context.Background(), batch, prepared, &again)

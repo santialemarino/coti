@@ -135,6 +135,11 @@ type rfqChannelReader interface {
 	GetActiveByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
 }
 
+// anyStateChannelReader reads a branch's channel whether or not it is active.
+type anyStateChannelReader interface {
+	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
+}
+
 // catalogMatcher is the matching surface the change handlers need.
 type catalogMatcher interface {
 	Match(ctx context.Context, tenant domain.Tenant, descriptions []string) ([]domain.LineMatch, error)
@@ -1342,6 +1347,32 @@ func (s *RFQService) CreateInboundTextDraftForMessage(
 		return nil, fmt.Errorf("%w: an inbound provider message needs an RFQ ID", domain.ErrInvalidInput)
 	}
 	return s.createInboundTextDraft(ctx, route, in, &rfqID)
+}
+
+// CreateConversationOrder turns a conversation the customer meant as a separate order into one on
+// the channel it arrived through, resuming the RFQ with rfqID.
+func (s *RFQService) CreateConversationOrder(ctx context.Context, tenant domain.Tenant,
+	channelID uuid.UUID, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
+) (*domain.TextRFQDraft, error) {
+	if s.channels == nil {
+		return nil, fmt.Errorf("%w: conversation orders need the channel reader", domain.ErrNotConfigured)
+	}
+	var channel *domain.Channel
+	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		var err error
+		// A channel switched off since the conversation began still names the order's type.
+		if reader, ok := s.channels.(anyStateChannelReader); ok {
+			channel, err = reader.GetByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		} else {
+			channel, err = s.channels.GetActiveByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	route := domain.InboundChannelRoute{AccountID: tenant.AccountID, BranchID: tenant.BranchID,
+		ChannelID: channel.ID, ChannelType: channel.Type}
+	return s.CreateInboundTextDraftForMessage(ctx, route, in, rfqID)
 }
 
 func (s *RFQService) createInboundTextDraft(

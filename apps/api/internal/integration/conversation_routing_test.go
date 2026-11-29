@@ -36,6 +36,12 @@ func (r *recordingInboundRFQs) CreateInboundTextDraftForMessage(_ context.Contex
 	return &domain.TextRFQDraft{}, nil
 }
 
+func (r *recordingInboundRFQs) CreateConversationOrder(ctx context.Context, _ domain.Tenant,
+	_ uuid.UUID, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
+) (*domain.TextRFQDraft, error) {
+	return r.CreateInboundTextDraftForMessage(ctx, domain.InboundChannelRoute{}, in, rfqID)
+}
+
 func (r *recordingInboundRFQs) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
