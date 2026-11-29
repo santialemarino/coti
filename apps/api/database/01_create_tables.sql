@@ -622,6 +622,27 @@ CREATE TABLE rfq (
   acknowledged_at TIMESTAMPTZ
 );
 
+-- The span in which one WhatsApp sender's messages still join the order the first one opened. The
+-- order is read once closes_at passes. appended_at marks a later message that reached the order
+-- after it was drafted, and appended_item_ids the lines it added, which the seller can split back out.
+CREATE TABLE rfq_intake_window (
+  account_id  UUID NOT NULL,
+  rfq_id      UUID NOT NULL,
+  branch_id   UUID NOT NULL,
+  channel_id  UUID NOT NULL,
+  sender_id   VARCHAR(255) NOT NULL,
+  opened_at   TIMESTAMPTZ NOT NULL,
+  closes_at   TIMESTAMPTZ NOT NULL,
+  appended_at TIMESTAMPTZ,
+  appended_item_ids UUID[] NOT NULL DEFAULT '{}',
+  PRIMARY KEY (account_id, rfq_id),
+  CONSTRAINT fk_rfq_intake_window_rfq FOREIGN KEY (account_id, rfq_id) REFERENCES rfq(account_id, id),
+  CONSTRAINT ck_rfq_intake_window_span CHECK (closes_at >= opened_at)
+);
+CREATE INDEX idx_rfq_intake_window_sender
+  ON rfq_intake_window (account_id, channel_id, sender_id, opened_at DESC);
+CREATE INDEX idx_rfq_intake_window_closes ON rfq_intake_window (rfq_id, closes_at);
+
 -- The original input is persisted before it is processed: a quote must always be
 -- reconstructible from its source. The files live in object storage.
 -- The two process timestamps answer different questions and neither substitutes for the other:
@@ -947,6 +968,8 @@ CREATE TABLE quote_send (
   sent_at         TIMESTAMPTZ,
   expires_at      TIMESTAMPTZ,
   tracking_status send_tracking_status NOT NULL DEFAULT 'PENDING',
+  -- When the customer first saw it: WhatsApp reported it read, or the portal rendered it.
+  viewed_at       TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_quote_send_public_token UNIQUE (public_token),
   CONSTRAINT ck_quote_send_validity_days CHECK (validity_days BETWEEN 1 AND 365),
@@ -1458,6 +1481,8 @@ CREATE INDEX idx_promotion_account ON promotion(account_id) WHERE is_active = TR
 CREATE INDEX idx_quote_message_quote ON quote_message(quote_id, received_at);
 CREATE UNIQUE INDEX uq_quote_message_client_action ON quote_message(client_action_id) WHERE client_action_id IS NOT NULL;
 CREATE INDEX idx_quote_send_channel_destination ON quote_send(channel_id, destination);
+-- The order list reads every send of each order's current version, whatever its status.
+CREATE INDEX idx_quote_send_version ON quote_send(account_id, version_id);
 CREATE INDEX idx_message_batch_due ON message_batch(closes_at) WHERE status = 'OPEN';
 CREATE INDEX idx_message_batch_queue ON message_batch(quote_id, closed_at) WHERE status = 'CLOSED';
 CREATE INDEX idx_message_batch_processing_started ON message_batch(processing_started_at) WHERE status = 'PROCESSING';
@@ -2060,4 +2085,8 @@ CREATE POLICY client_merge_rfq_account_isolation ON client_merge_rfq
 
 ALTER TABLE client_tag_exclusion ENABLE ROW LEVEL SECURITY;
 CREATE POLICY client_tag_exclusion_account_isolation ON client_tag_exclusion
+  USING (account_id = app_current_account_id()) WITH CHECK (account_id = app_current_account_id());
+
+ALTER TABLE rfq_intake_window ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rfq_intake_window_account_isolation ON rfq_intake_window
   USING (account_id = app_current_account_id()) WITH CHECK (account_id = app_current_account_id());

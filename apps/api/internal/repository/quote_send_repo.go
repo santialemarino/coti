@@ -129,7 +129,9 @@ func (r *QuoteSendRepository) ApplyProviderStatuses(ctx context.Context, q Queri
 	rows, err := q.Query(ctx, `WITH incoming AS (
 		  SELECT * FROM jsonb_to_recordset($3::jsonb) AS x("ProviderReference" text, "Status" text)
 		), updated AS (
-		  UPDATE quote_send send SET tracking_status = incoming."Status"::send_tracking_status
+		  UPDATE quote_send send SET tracking_status = incoming."Status"::send_tracking_status,
+		    viewed_at = CASE WHEN incoming."Status" = 'VIEWED' THEN COALESCE(send.viewed_at, now())
+		                     ELSE send.viewed_at END
 		  FROM incoming
 		  WHERE send.account_id = $1 AND send.channel_id = $2
 		    AND send.provider_reference = incoming."ProviderReference"
@@ -145,6 +147,18 @@ func (r *QuoteSendRepository) ApplyProviderStatuses(ctx context.Context, q Queri
 		return nil, err
 	}
 	return scanQuoteSends(rows)
+}
+
+// MarkViewed records that the customer saw the delivery behind token, and moves a sent or delivered
+// one to VIEWED. The first sight is kept; a failed or withdrawn delivery is left as it is.
+func (r *QuoteSendRepository) MarkViewed(ctx context.Context, q Querier, accountID uuid.UUID,
+	token string,
+) error {
+	_, err := q.Exec(ctx, `UPDATE quote_send
+		SET viewed_at = COALESCE(viewed_at, now()), tracking_status = 'VIEWED'
+		WHERE account_id = $1 AND public_token = $2
+		  AND tracking_status IN ('SENT', 'DELIVERED', 'VIEWED')`, accountID, token)
+	return err
 }
 
 // ListByQuote loads every delivery attempt for a branch-scoped quote.

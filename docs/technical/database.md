@@ -271,6 +271,7 @@ Whatever can be expressed in the schema is expressed in the schema:
 | `uq_quote_message_client_action`         | a webapp client action becomes one message         |
 | `ck_inbound_channel_message_target`      | an order, a message, or a kept non-order with kind |
 | `ck_inbound_channel_message_dismissed`   | only a non-order message is put away by the seller |
+| `ck_rfq_intake_window_span`              | an intake window never closes before it opens      |
 | `uq_quote_send_public_token`             | the magic-link token is unique                     |
 | `uq_product_account_code`                | a product code is unique within the account        |
 | `uq_product_synonym_term`                | one term per product, case-insensitively           |

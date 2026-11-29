@@ -35,6 +35,17 @@ export const QUEUE_STACK_ORDER: readonly QueueStack[] = [
   'ARCHIVED',
 ];
 
+// The stacks where the seller has to act: inside them what has waited longest comes first.
+export const ACTION_STACKS: ReadonlySet<QueueStack> = new Set([
+  'ACCEPTANCE_TO_CONFIRM',
+  'CHANGE_REQUESTED',
+  'FAILED',
+  'GENERATED',
+  'QUOTED',
+  'CUSTOMER_WROTE',
+  'TO_CLOSE',
+]);
+
 // The closed outcomes: their stacks start folded away, heading only, at the foot of the column.
 export const FOLDED_STACKS: ReadonlySet<QueueStack> = new Set([
   'COMPLETED',
@@ -61,8 +72,8 @@ export function queueStackOf(
 }
 
 /*
- * The open orders by stack, in the order above. Each group keeps the list's own order — follow-ups
- * first, then newest — so the top of a stack is what to look at next.
+ * The open orders by stack, in the order above. An action stack puts what has waited longest first;
+ * the others keep the list's own order — follow-ups first, then newest.
  */
 export function groupQueue(records: readonly RfqRecord[]): QueueStatusGroup[] {
   const byStack = new Map<QueueStack, RfqRecord[]>();
@@ -74,6 +85,15 @@ export function groupQueue(records: readonly RfqRecord[]): QueueStatusGroup[] {
   }
   return QUEUE_STACK_ORDER.flatMap((stack) => {
     const group = byStack.get(stack);
-    return group ? [{ stack, records: group }] : [];
+    if (!group) return [];
+    const records = ACTION_STACKS.has(stack)
+      ? [...group].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      : group;
+    return [{ stack, records }];
   });
+}
+
+// How many orders wait on the seller, which the browser tab shows.
+export function actionCount(records: readonly RfqRecord[]): number {
+  return records.filter((record) => ACTION_STACKS.has(queueStackOf(record))).length;
 }

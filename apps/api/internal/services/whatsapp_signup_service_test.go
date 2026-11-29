@@ -33,6 +33,7 @@ func (s *signupTestStore) HasWhatsAppReceipt(context.Context, repository.Querier
 }
 
 type signupTestProvider struct {
+	authorizeError    error
 	registrationError error
 	calls             int
 	pin               string
@@ -40,7 +41,7 @@ type signupTestProvider struct {
 
 func (p *signupTestProvider) Authorize(context.Context, string, string, string) (domain.WhatsAppSignupGrant, error) {
 	p.calls++
-	return domain.WhatsAppSignupGrant{Identifier: "+5491155550101", AccessToken: "test-business-token", NeedsRegistration: true}, nil
+	return domain.WhatsAppSignupGrant{Identifier: "+5491155550101", AccessToken: "test-business-token", NeedsRegistration: true}, p.authorizeError
 }
 func (p *signupTestProvider) Subscribe(context.Context, string, string) error { return nil }
 func (p *signupTestProvider) Register(_ context.Context, _, _, pin string) error {
@@ -50,23 +51,27 @@ func (p *signupTestProvider) Register(_ context.Context, _, _, pin string) error
 
 func TestWhatsAppSignupWritesOnlyAfterRegistration(t *testing.T) {
 	for _, tc := range []struct {
-		name                         string
-		owner                        uuid.UUID
-		registrationError, errorWant error
+		name                                         string
+		owner                                        uuid.UUID
+		authorizeError, registrationError, errorWant error
 	}{
 		{name: "authorized"},
 		{name: "already routed", owner: uuid.New(), errorWant: domain.ErrConflict},
 		{name: "registration failed", registrationError: errors.New("Meta unavailable"), errorWant: domain.ErrDeliveryUnavailable},
+		{name: "number unusable", authorizeError: domain.WithCode(domain.CodeWhatsAppNumberUnusable, domain.ErrInvalidInput), errorWant: domain.ErrInvalidInput},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := &signupTestDB{}
 			store := &signupTestStore{fakeChannelStore: fakeChannelStore{current: &domain.Channel{ID: testChannelID, Type: domain.ChannelTypeWhatsApp}}, owner: tc.owner}
 			sealer := testSealer(t, true)
-			provider := &signupTestProvider{registrationError: tc.registrationError}
-			signup := NewWhatsAppSignupService(db, store, provider, NewChannelService(db, store, sealer), "test-app-secret")
+			provider := &signupTestProvider{authorizeError: tc.authorizeError, registrationError: tc.registrationError}
+			signup := NewWhatsAppSignupService(db, store, provider, NewChannelService(db, store, sealer, testChannelHealthWindow), "test-app-secret")
 			err := signup.Connect(t.Context(), branchTenant(), testChannelID, "one-use", "456", "123")
 			if !errors.Is(err, tc.errorWant) {
 				t.Fatalf("Connect() = %v, want %v", err, tc.errorWant)
+			}
+			if tc.authorizeError != nil && domain.CodeOf(err) != domain.CodeWhatsAppNumberUnusable {
+				t.Fatalf("Connect() code = %s, want %s", domain.CodeOf(err), domain.CodeWhatsAppNumberUnusable)
 			}
 			if tc.errorWant != nil {
 				if store.updated != nil || (tc.owner != uuid.Nil && provider.calls != 0) {

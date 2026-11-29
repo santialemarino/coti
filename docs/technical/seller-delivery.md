@@ -79,6 +79,10 @@ recipients. Successful recipients from the original quote operation are preselec
 A reminder creates no new version or portal publication, does not rerun evaluation, and retains
 the original expiry. A successful delivery counts as activity and clears the follow-up flag.
 
+A seller who already wrote to the client outside Coti says so with «Ya le escribí»
+(`POST /v1/quotes/{id}/contacted`). It records activity on the quote like any write, which clears
+the flag and restarts the time the follow-up sweep counts before raising it again.
+
 ## Failed requests
 
 `PUT /v1/rfqs/{id}/archive` with an `archived` boolean handles a `FAILED` source without a quote.

@@ -119,6 +119,12 @@ type RfqListItem struct {
 	AcceptanceUnconfirmed bool
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; nil when none.
 	CustomerReply *CustomerReply
+	// ViewedAt is when the customer first saw a delivery of the quote; nil until they did.
+	ViewedAt *time.Time
+	// ExpiresAt is when the latest sent delivery of the quote expires; nil until one was sent.
+	ExpiresAt *time.Time
+	// LastDeliveryStatus is how the latest message carrying the quote went; nil until one was sent.
+	LastDeliveryStatus *SendTrackingStatus
 }
 
 // CustomerReply is a reply recorded on a SENT quote without changing it, waiting for the seller.
@@ -268,6 +274,11 @@ type RfqDetail struct {
 	PublicContact *PublicRFQContact
 	// SplitFrom is the nearest other open order the same sender opened shortly before or after this one.
 	SplitFrom *SplitOrder
+	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
+	BoughtProductIDs []uuid.UUID
+	// IntakeAppendedAt is when a later WhatsApp message joined this order, which the seller can split
+	// back out while the order is unquoted.
+	IntakeAppendedAt *time.Time
 	// OriginalText is the order exactly as it arrived, on every channel.
 	OriginalText      *string
 	PublicAttachments []AttachmentLink

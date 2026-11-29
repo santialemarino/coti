@@ -89,6 +89,12 @@ type RfqListItemResponse struct {
 	AcceptanceUnconfirmed bool `json:"acceptance_unconfirmed"`
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; null when none.
 	CustomerReply *CustomerReplyResponse `json:"customer_reply"`
+	// ViewedAt is when the customer first saw a delivery of the quote; null until they did.
+	ViewedAt *time.Time `json:"viewed_at"`
+	// ExpiresAt is when the latest sent delivery expires; null until one was sent.
+	ExpiresAt *time.Time `json:"expires_at"`
+	// LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.
+	LastDeliveryStatus *string `json:"last_delivery_status"`
 }
 
 // CustomerReplyResponse is a reply that left a SENT quote as it was, waiting for the seller.
@@ -178,11 +184,19 @@ type SplitOrderResponse struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// SplitAppendedResponse is the order a split moved the later messages into.
+type SplitAppendedResponse struct {
+	RFQID uuid.UUID `json:"rfq_id"`
+}
+
 // RfqDetailResponse is returned by GET /v1/rfqs/{rfqId}. It includes the RFQ
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
-	SplitFrom            *SplitOrderResponse                       `json:"split_from,omitempty"`
+	SplitFrom        *SplitOrderResponse `json:"split_from,omitempty"`
+	IntakeAppendedAt *time.Time          `json:"intake_appended_at,omitempty"`
+	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
+	BoughtProductIDs     []uuid.UUID                               `json:"bought_product_ids,omitempty"`
 	PublicContact        *PublicRFQContactResponse                 `json:"public_contact,omitempty"`
 	OriginalText         *string                                   `json:"original_text,omitempty"`
 	PublicAttachments    []RFQAttachmentResponse                   `json:"public_attachments,omitempty"`
@@ -295,6 +309,18 @@ type ConversationMessageResponse struct {
 	Author     string    `json:"author" enums:"CLIENT,SELLER,SYSTEM"`
 	Body       string    `json:"body"`
 	ReceivedAt time.Time `json:"received_at"`
+	// OtherLiveQuotes is how many other open quotes the client had when this message arrived.
+	OtherLiveQuotes int `json:"other_live_quotes,omitempty"`
+}
+
+// ConfirmSuggestedRequest names the ambiguous lines to settle with their proposed products.
+type ConfirmSuggestedRequest struct {
+	ItemIDs []uuid.UUID `json:"item_ids" binding:"required,min=1,max=200"`
+}
+
+// ConfirmSuggestedResponse is the lines that were settled.
+type ConfirmSuggestedResponse struct {
+	ItemIDs []uuid.UUID `json:"item_ids"`
 }
 
 // ConversationDecisionResponse is the handler's run on a batch and the seller's decision on it.

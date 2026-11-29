@@ -18,12 +18,13 @@ const CHANNEL = {
   identifier: '+15556530731',
   isActive: true,
   isConfigured: true,
+  health: null,
 };
 const copy = messages.branchChannels;
 
 beforeEach(() => vi.resetAllMocks());
 
-function renderSettings(configured = true) {
+function renderSettings(configured = true, signupFailed = false) {
   return render(
     <NextIntlClientProvider
       locale="es"
@@ -33,6 +34,7 @@ function renderSettings(configured = true) {
       <WhatsAppChannelSettings
         branchName="Moron"
         channel={{ ...CHANNEL, isConfigured: configured }}
+        signupFailed={signupFailed}
       />
     </NextIntlClientProvider>,
   );
@@ -56,6 +58,11 @@ async function fillCredentials() {
 }
 
 describe('WhatsAppChannelSettings', () => {
+  it('says the Meta connection could not be loaded instead of hiding it', () => {
+    renderSettings(true, true);
+    expect(screen.getByRole('alert').textContent).toBe(copy.signupLoadFailed);
+  });
+
   it('shows the configured number and opens with empty, masked credential fields', async () => {
     renderSettings();
     expect(screen.getByText(CHANNEL.identifier)).toBeTruthy();

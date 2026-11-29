@@ -62,7 +62,8 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"QUOTE_FOLLOWUP_SELLER_IDLE_DAYS", "QUOTE_FOLLOWUP_CUSTOMER_SILENT_DAYS",
 		"QUOTE_FOLLOWUP_BATCH_SIZE",
 		"RFQ_MAX_TEXT_CHARACTERS", "RFQ_MAX_ITEMS", "RFQ_MAX_SPREADSHEET_ROWS",
-		"RFQ_PIPELINE_TIMEOUT_SECONDS",
+		"RFQ_PIPELINE_TIMEOUT_SECONDS", "RFQ_AUTO_QUOTE_ENABLED", "RFQ_INTAKE_WINDOW_IDLE_SECONDS",
+		"RFQ_INTAKE_WINDOW_MAX_SECONDS", "CHANNEL_HEALTH_WINDOW_DAYS",
 		"REPORTS_MAX_RANGE_DAYS",
 		"QUOTE_CORRECTION_SIMILARITY_PERCENT", "QUOTE_CORRECTION_MAX_PATTERNS_PER_ACCOUNT",
 		"QUOTE_CORRECTION_MAX_INTERPRETATION_EXAMPLES", "QUOTE_CORRECTION_PROCESSING_BATCH_SIZE",
@@ -358,6 +359,49 @@ func TestLoad_RFQKeysLandOnTheirOwnFields(t *testing.T) {
 	}
 	if cfg.RFQ.PipelineTimeout != 9*time.Second {
 		t.Errorf("RFQ.PipelineTimeout = %v, want 9s", cfg.RFQ.PipelineTimeout)
+	}
+}
+
+// Automatic quotation is off unless the environment turns it on (decision 96).
+func TestLoad_AutoQuoteIsOffUnlessEnabled(t *testing.T) {
+	setEnv(t, minimalEnv())
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() = %v, want no error", err)
+	}
+	if cfg.RFQ.AutoQuoteEnabled {
+		t.Error("RFQ.AutoQuoteEnabled = true with the key unset, want false")
+	}
+
+	env := minimalEnv()
+	env["RFQ_AUTO_QUOTE_ENABLED"] = "true"
+	setEnv(t, env)
+	if cfg, err = Load(); err != nil {
+		t.Fatalf("Load() = %v, want no error", err)
+	}
+	if !cfg.RFQ.AutoQuoteEnabled {
+		t.Error("RFQ.AutoQuoteEnabled = false with RFQ_AUTO_QUOTE_ENABLED=true, want true")
+	}
+}
+
+func TestLoad_IntakeWindowDefaultsAndRefusesACapBelowTheIdle(t *testing.T) {
+	setEnv(t, minimalEnv())
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() = %v, want no error", err)
+	}
+	if cfg.RFQ.IntakeWindowIdle != 90*time.Second || cfg.RFQ.IntakeWindowMax != 300*time.Second {
+		t.Errorf("intake window = %v / %v, want 1m30s / 5m0s", cfg.RFQ.IntakeWindowIdle,
+			cfg.RFQ.IntakeWindowMax)
+	}
+
+	env := minimalEnv()
+	env["RFQ_INTAKE_WINDOW_IDLE_SECONDS"] = "120"
+	env["RFQ_INTAKE_WINDOW_MAX_SECONDS"] = "60"
+	setEnv(t, env)
+	if _, err := Load(); err == nil ||
+		!strings.Contains(err.Error(), "RFQ_INTAKE_WINDOW_MAX_SECONDS must be at least") {
+		t.Errorf("Load() = %v, want the cap refused", err)
 	}
 }
 
@@ -818,6 +862,11 @@ func TestLoad_Invalid(t *testing.T) {
 			name:    "a scheduled run bounded at nothing",
 			mutate:  func(e map[string]string) { e["JOB_TIMEOUT_MINUTES"] = "0" },
 			wantSub: "JOB_TIMEOUT_MINUTES must be greater than zero",
+		},
+		{
+			name:    "channel health counted over no time at all",
+			mutate:  func(e map[string]string) { e["CHANNEL_HEALTH_WINDOW_DAYS"] = "0" },
+			wantSub: "CHANNEL_HEALTH_WINDOW_DAYS must be greater than zero",
 		},
 		{
 			name:    "a quote archived the moment it stops moving",

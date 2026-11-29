@@ -78,8 +78,9 @@ The account settings **Access** section shows the signed-in administrator's emai
 state. This is a user credential, separate from the branch mailbox used for customer requests.
 The same page lists incoming request mailboxes by active branch above the access section, with a
 link to configure each one. A listed address does not imply that Gmail authorization is complete.
-The branch list displays that mailbox and links to its administrator-only channel settings at
-`/settings/branches/{branchId}/channels`. Channel reads and writes explicitly carry that branch,
+The branch list displays that mailbox, and each open branch's name links to its administrator-only
+page, `/settings/branches/{branchId}`: its data edited in place and its channel cards, the one place
+its email is edited. The old `/settings/branches/{branchId}/channels` address redirects there. Channel reads and writes explicitly carry that branch,
 independently of the branch selected in the header.
 
 Both paths that create a branch — registration and `POST /v1/branches` — open four channels in the
@@ -148,7 +149,11 @@ back out. Four types, the `channel_type` enum: `WHATSAPP`, `EMAIL`, `WEBAPP`, `M
 Every route is branch-scoped and reads the branch from `X-Branch-Id`; a request without one is a 422. Reading is not admin-only because a text draft has to name the channel its order arrived
 through — `rfq.channel_id` is `NOT NULL` — so every seller needs the list. `include_inactive`
 returns the closed ones too, for administering them rather than taking an order through one, and is
-refused to a seller with a **403**.
+refused to a seller with a **403**. That list also carries each channel's `health` for the branch's
+channel cards: the Gmail mailbox's `gmail_connected_at`, `gmail_last_synced_at` and
+`gmail_initial_sync_pending` (null and false without one), `recent_failed_sends` (quote sends through
+the channel that failed in the last `recent_failed_sends_days`, set by `CHANNEL_HEALTH_WINDOW_DAYS`)
+and `last_inbound_at`.
 
 `DELETE` deactivates rather than removes: `rfq`, `quote_send` and `quote_message` all reference
 `channel(id)`, so the orders that arrived through it stay explainable. **Closing a branch's
@@ -405,6 +410,9 @@ stays valid. `config.Load()` refuses a value of zero or less.
 `CHANNEL_CONFIG_ENCRYPTION_KEY` (no default) is 32 bytes of base64 — `openssl rand -base64 32` — and
 seals the credential fields of `channel.config`. Unset, storing a credential is refused; malformed,
 `config.Load()` refuses to start.
+
+`CHANNEL_HEALTH_WINDOW_DAYS` (default `7`) is how far back a channel card counts failed sends.
+`config.Load()` refuses a value of zero or less.
 
 Gmail intake binds an administrator-authorized mailbox to its branch channel instead of resolving a
 provider callback destination. It uses the same encryption key for mailbox credentials. See

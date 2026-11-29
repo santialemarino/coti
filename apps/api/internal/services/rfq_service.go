@@ -218,6 +218,7 @@ type RFQService struct {
 	// inboundMessages decorates WhatsApp RFQs with their sender without turning that sender into
 	// a client record.
 	inboundMessages   rfqInboundMessageReader
+	intake            *rfqIntake
 	publicContacts    rfqPublicContactReader
 	publicAttachments rfqPublicAttachmentLinks
 	// handlerDecisions explains the latest conversation handler run beside a change request.
@@ -440,6 +441,16 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			}
 			detail.SplitFrom = split
 		}
+		if s.intake != nil {
+			window, windowErr := s.intake.windows.Get(ctx, q, tenant.AccountID, rfqID)
+			if windowErr != nil {
+				return windowErr
+			}
+			// Offered once the late message added lines, so a split always has lines to take back.
+			if window != nil && len(window.AppendedItemIDs) > 0 {
+				detail.IntakeAppendedAt = window.AppendedAt
+			}
+		}
 
 		rfqChanges, rfqChangesErr := s.rfqs.ListStatusChanges(ctx, q, tenant.AccountID,
 			rfq.BranchID, rfqID)
@@ -517,6 +528,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 					return altErr
 				}
 				detail.Alternatives = alternatives
+				bought, boughtErr := s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
+				if boughtErr != nil {
+					return boughtErr
+				}
+				detail.BoughtProductIDs = bought
 
 				detail.Discounts = []domain.QuoteDiscount{}
 				if s.discounts != nil {

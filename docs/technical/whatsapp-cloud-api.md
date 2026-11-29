@@ -135,6 +135,36 @@ image sent as a document is read as a photo. A file no format accepts (a video) 
 leaves the order claimed for the next run instead. A file whose sender has a live quote joins that
 conversation as «[Foto]», «[Audio]», «[Documento]» or «[Video]» plus its caption.
 
+### Intake window
+
+A customer rarely sends an order in one message: «Hola», the list, «y 5 de cal» and a voice note
+arrive as four. Each message that would start an order is stored on the order its sender is writing,
+as an attachment of that order (the text as a text file, a file as its pending Meta reference), and
+nothing is read until the sender stops. `rfq_intake_window` holds one row per order: the sender, when
+the window opened and when it closes. Each message pushes the close to
+`RFQ_INTAKE_WINDOW_IDLE_SECONDS` after it (90 by default), never past
+`RFQ_INTAKE_WINDOW_MAX_SECONDS` after the first (300). The attachment sweep skips an order whose
+window is still open and is woken just after it closes; it then reads the whole order at once.
+Messages from one sender are serialized by an advisory lock, so two delivered together never open
+two windows.
+
+What the window gathered decides what follows:
+
+- **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
+  for an unknown sender, the name question), in one message.
+- **No material and no file** (a greeting or a question) is filed as a message that is not an order,
+  and the order the window opened is removed.
+- **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.
+
+A message that arrives after the window closed joins the sender's latest order, opened within
+`RFQ_SPLIT_ORDER_WINDOW_MINUTES`, while no one has quoted it (still being read, or a draft not
+archived). The sweep reads only the new material and adds its lines to the draft, never a second
+draft version; the order is marked appended and the window records the lines it added. The seller
+sees «Se sumaron mensajes que llegaron después» with «Separar en otro pedido»
+(`POST /v1/rfqs/{rfqId}/split-appended`), which removes those lines from the draft, moves the later
+messages and their files to a new order, and has the sweep read it. Once the order was quoted, a
+later message is a new order, shown with «Otro pedido de este cliente».
+
 A **reaction** (👍 on a quote message) is materialized as a message whose text is the emoji, but only
 when its sender has a live quote conversation: it joins that conversation like any reply, and with no
 conversation it is dropped, so a reaction never becomes an order. Removing a reaction (an empty
@@ -148,6 +178,15 @@ forward only: `delivered` → `DELIVERED`, `read` → `VIEWED`, `failed` → `FA
 a late failure never undoes a delivery). `sent` repeats what the send call already recorded and is
 skipped. Meta may report out of order, so one delivery keeps only the furthest status per message,
 and the update never moves a send backwards.
+
+The first `read` also stamps `quote_send.viewed_at`. The portal stamps it too, and moves a sent or
+delivered send to `VIEWED`, once the quote has rendered for the signed-in customer
+(`POST /v1/customer/sites/{hostname}/quote-sends/{token}/viewed`); a link preview that only fetches
+the page does not count. The order list reads the quote's current version only and carries the first
+sight through any of its links, a follow-up's included (`viewed_at`), when its sent delivery expires
+(`expires_at`), and how the latest send operation went (`last_delivery_status`, the best outcome among
+the phones and addresses it reached, the portal publication left out), which is what the seller's
+queue reads.
 
 A status resolves its channel by `metadata.phone_number_id` and is applied in that channel's tenant
 transaction. Statuses for a channel whose account or branch is inactive are dropped rather than

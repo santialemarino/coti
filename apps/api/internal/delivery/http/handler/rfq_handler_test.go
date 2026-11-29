@@ -786,3 +786,15 @@ func deref(value *string) string {
 func (s *stubRFQService) SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error {
 	return nil
 }
+
+func (s *stubRFQService) SplitAppended(context.Context, domain.Tenant, uuid.UUID) (*domain.RFQ, error) {
+	return nil, nil
+}
+
+func (s *stubRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *stubRFQService) MarkContacted(context.Context, domain.Tenant, uuid.UUID) error {
+	return nil
+}

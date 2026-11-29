@@ -36,6 +36,28 @@ export async function updateBranch(branchId: string, values: BranchValues): Prom
 }
 
 /*
+ * Saves the branch's own data and leaves its email out of the request, which the API reads as
+ * "keep it": the email is edited on its own card, and a stale copy here would put an old one back.
+ */
+export async function updateBranchData(
+  branchId: string,
+  values: Omit<BranchValues, 'email'>,
+): Promise<BranchResult> {
+  const parsed = branchSchema().omit({ email: true }).safeParse(values);
+  if (!parsed.success) return { error: 'INVALID_BODY' };
+
+  return write({
+    path: `/v1/branches/${branchId}`,
+    method: 'PUT',
+    body: {
+      name: parsed.data.name,
+      address: parsed.data.address || undefined,
+      default_expiry_days: Number(parsed.data.defaultExpiryDays),
+    },
+  });
+}
+
+/*
  * Closing the branch the caller is scoped to has to drop the selection with it: the API refuses a
  * branch that is not active, so the cookie would answer 403 on every branch-scoped read afterwards
  * and leave them locked out of the app until they noticed the switcher.

@@ -140,16 +140,18 @@ the attachment row; an image and a PDF have no text step and reach the model as 
 held to the same limits here as at the inline intake — `RFQ_MAX_SPREADSHEET_ROWS` and
 `RFQ_MAX_TEXT_CHARACTERS` — because what a file says is decided by the file, not by which door it
 came through. What the order's already-processed files yielded is passed along with the new
-material, so an order whose photo was read an hour ago and whose recording arrives now is not
-extracted from the recording alone. Only stored text is reused — an earlier image or PDF is not
-downloaded again.
+material to an order with no draft yet, so its extraction sees the whole order. Only stored text is
+reused — an earlier image or PDF is not downloaded again.
 
 **A file WhatsApp still holds is fetched first.** An attachment keyed `whatsapp-media:<id>` is
 downloaded with its order's channel token, stored under the order's key and then read like the
 rest, which is why this job carries `CHANNEL_CONFIG_ENCRYPTION_KEY`. A provider outage leaves the
 whole order claimed for a later run rather than closing a readable file out as failed. The API runs
 the same sweep in-process, woken the moment an email or a WhatsApp file is stored, whenever a
-language model is bound; the scheduled run is its backstop.
+language model is bound; the scheduled run is its backstop. An order a WhatsApp intake window is
+still gathering is not claimed until the window closes (see
+[whatsapp-cloud-api.md](whatsapp-cloud-api.md#intake-window)); once read, the sweep sends that
+sender's acknowledgement, or files a greeting-only window as a message that is not an order.
 
 **It also catches what the request path could not finish.** The inline file intake runs on a budget
 below the platform's edge timeout (`RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS`, 75s), which is smaller than
@@ -163,7 +165,7 @@ rewrites a reviewed quote_:
 | Quote on the order | What happens                                                        |
 | ------------------ | ------------------------------------------------------------------- |
 | None               | The material drafts one, exactly as the inline intake would         |
-| `DRAFT`            | A **new draft version** of the same quote; the earlier one is kept  |
+| `DRAFT`            | The **new material's lines are added** to the draft; its own stay   |
 | `QUOTED` onwards   | Nothing is written — the file is stored and surfaced for the seller |
 
 A second quote is never created for an order: `rfq → quote` is one to one. The seller is never

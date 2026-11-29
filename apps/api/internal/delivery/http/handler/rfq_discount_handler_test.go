@@ -364,3 +364,15 @@ func TestRfqHandler_DeleteDiscount_RemovesTheRow(t *testing.T) {
 func (s *stubDiscountRFQService) SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error {
 	return nil
 }
+
+func (s *stubDiscountRFQService) SplitAppended(context.Context, domain.Tenant, uuid.UUID) (*domain.RFQ, error) {
+	return nil, nil
+}
+
+func (s *stubDiscountRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *stubDiscountRFQService) MarkContacted(context.Context, domain.Tenant, uuid.UUID) error {
+	return nil
+}

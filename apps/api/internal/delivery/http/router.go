@@ -161,6 +161,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 			customers.GET("/orders/:rfqId", h.CustomerOrders.Get)
 			customers.GET("/quote-sends/:token/order", h.CustomerOrders.GetByToken)
 			customers.GET("/quote-sends/:token", h.CustomerOrders.AuthorizeDelivery, h.Quote.ResolvePublic)
+			customers.POST("/quote-sends/:token/viewed", limit("quote-view", cfg.RateLimit.Global), h.CustomerOrders.AuthorizeDelivery, h.Quote.MarkViewed)
 			customers.POST("/quote-sends/:token/preview", limit("quote-preview", cfg.RateLimit.Global), h.CustomerOrders.AuthorizeDelivery, h.Quote.PreviewPublic)
 			customers.POST("/quote-sends/:token/action", limit("quote-action", cfg.RateLimit.Global), h.CustomerOrders.AuthorizeDelivery, h.Quote.RespondPublic)
 		}
@@ -238,6 +239,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 	// pool, an admin steers the whole branch.
 	rfqs.PUT("/:rfqId/seller", middleware.RequireAdmin(), h.Rfq.SetSeller)
 	rfqs.PUT("/:rfqId/archive", h.Rfq.SetFailedArchived)
+	rfqs.POST("/:rfqId/split-appended", h.Rfq.SplitAppended)
 	rfqs.GET("/:rfqId/attachments", h.RFQAttachment.List)
 	rfqs.POST("/:rfqId/attachments", h.RFQAttachment.Upload)
 	inbound := verified.Group("/inbound-messages")
@@ -296,7 +298,9 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 	quotes.POST("/:quoteId/items", h.Rfq.AddItem)
 	quotes.GET("/:quoteId/combo-suggestions", h.Combo.Suggestions)
 	quotes.POST("/:quoteId/combo-suggestions/:comboId/add", h.Combo.AddItems)
+	quotes.POST("/:quoteId/items/confirm-suggested", h.Rfq.ConfirmSuggested)
 	quotes.PATCH("/:quoteId/items/:itemId", h.Rfq.UpdateItem)
+	quotes.POST("/:quoteId/contacted", h.Rfq.MarkContacted)
 	quotes.DELETE("/:quoteId/items/:itemId", h.Rfq.DeleteItem)
 	quotes.POST("/:quoteId/discounts", h.Rfq.AddDiscount)
 	quotes.PATCH("/:quoteId/discounts/:discountId", h.Rfq.UpdateDiscount)

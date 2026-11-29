@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -33,5 +33,31 @@ describe('follow-up callout', () => {
       </NextIntlClientProvider>,
     );
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('«Ya le escribí»', () => {
+  it('clears the follow-up and reads the order again', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onSent = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NextIntlClientProvider locale="es" messages={messages}>
+        <FollowupCallout
+          quoteId="quote"
+          branchId="branch"
+          origin="customer"
+          quietSince={null}
+          detail={{} as RfqDetailResponse}
+          onSent={onSent}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ya le escribí' }));
+
+    await vi.waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/quotes/quote/contacted');
+    vi.unstubAllGlobals();
   });
 });

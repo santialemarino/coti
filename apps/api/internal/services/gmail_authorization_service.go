@@ -114,19 +114,28 @@ func (s *GmailAuthorizationService) Start(ctx context.Context, tenant domain.Ten
 	return s.provider.AuthorizationURL(state, verifier), nil
 }
 
-// Complete consumes the state and connects only the mailbox named by the selected channel.
-func (s *GmailAuthorizationService) Complete(ctx context.Context, state, code string) error {
+// Complete consumes the state and connects only the mailbox named by the selected channel. It
+// returns the branch the authorization was for once the state is known, failure included, so the
+// seller lands back on that branch.
+func (s *GmailAuthorizationService) Complete(ctx context.Context, state, code string) (uuid.UUID, error) {
 	if s.provider == nil || s.cipher == nil || !s.cipher.Enabled() {
-		return domain.ErrNotConfigured
+		return uuid.Nil, domain.ErrNotConfigured
 	}
 	if len(state) < 32 || len(state) > 256 || strings.TrimSpace(code) == "" || len(code) > 4096 {
-		return domain.ErrInvalidInput
+		return uuid.Nil, domain.ErrInvalidInput
 	}
 	hash := sha256.Sum256([]byte(state))
 	a, err := s.store.ConsumeAuthorization(ctx, s.db.CrossAccount(), hash[:], s.now())
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
+	return a.BranchID, s.connect(ctx, a, code)
+}
+
+// connect exchanges the code and stores the mailbox for the consumed authorization a.
+func (s *GmailAuthorizationService) connect(ctx context.Context, a *domain.GmailAuthorization,
+	code string,
+) error {
 	verifier, err := s.cipher.Open(a.VerifierCiphertext)
 	if err != nil {
 		return err

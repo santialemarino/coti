@@ -130,6 +130,9 @@ const (
 	AttachmentReadNoMaterials AttachmentFoldOutcome = "READ_NO_MATERIALS"
 	// AttachmentUnreadable means nothing the order carried could be read at all, so no model ran.
 	AttachmentUnreadable AttachmentFoldOutcome = "UNREADABLE"
+	// AttachmentFiledAsNonOrder means what a WhatsApp sender wrote named no material, so it was kept
+	// as a message that is not an order and the order it opened was removed.
+	AttachmentFiledAsNonOrder AttachmentFoldOutcome = "FILED_AS_NON_ORDER"
 )
 
 // NewRFQAttachment is the input for recording a stored file against an RFQ.

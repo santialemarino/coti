@@ -127,9 +127,12 @@ func (r *RFQAttachmentRepository) ClaimPendingByRFQ(
 		`WITH targets AS MATERIALIZED (
 		        SELECT a.rfq_id
 		          FROM rfq_attachment a
-		         WHERE a.processing_status = 'PENDING'
+		         WHERE (a.processing_status = 'PENDING'
 		            OR (a.processing_status = 'PROCESSING'
-		                AND a.processing_started_at < $2::timestamptz - $3::interval)
+		                AND a.processing_started_at < $2::timestamptz - $3::interval))
+		           AND NOT EXISTS (SELECT 1 FROM rfq_intake_window w
+		                            WHERE w.account_id = a.account_id AND w.rfq_id = a.rfq_id
+		                              AND w.closes_at > $2::timestamptz)
 		         GROUP BY a.rfq_id
 		         ORDER BY MIN(a.created_at), a.rfq_id
 		         LIMIT $1),
@@ -243,6 +246,52 @@ func (r *RFQAttachmentRepository) MarkPending(
 		return domain.ErrNotFound
 	}
 	return nil
+}
+
+// MoveSince moves the attachments an order received from since on to the order toRFQID, handed
+// back to the sweep so the new order reads them.
+func (r *RFQAttachmentRepository) MoveSince(
+	ctx context.Context, q Querier, accountID, fromRFQID, toRFQID uuid.UUID, since time.Time,
+) error {
+	_, err := q.Exec(ctx,
+		`UPDATE rfq_attachment
+		    SET rfq_id = $3,
+		        processing_status = CASE WHEN processing_status = 'FAILED' THEN processing_status
+		                                 ELSE 'PENDING' END,
+		        processing_started_at = NULL,
+		        processed_at = CASE WHEN processing_status = 'FAILED' THEN processed_at END
+		  WHERE account_id = $1 AND rfq_id = $2 AND created_at >= $4`,
+		accountID, fromRFQID, toRFQID, since)
+	return err
+}
+
+// UnreadCounts returns how many of an order's attachments wait to be read and how many are being read.
+func (r *RFQAttachmentRepository) UnreadCounts(
+	ctx context.Context, q Querier, accountID, rfqID uuid.UUID,
+) (pending, processing int, err error) {
+	err = q.QueryRow(ctx,
+		`SELECT count(*) FILTER (WHERE processing_status = 'PENDING'),
+		        count(*) FILTER (WHERE processing_status = 'PROCESSING')
+		   FROM rfq_attachment WHERE account_id = $1 AND rfq_id = $2`,
+		accountID, rfqID).Scan(&pending, &processing)
+	return pending, processing, err
+}
+
+// DeleteTextOnly removes an order's attachments when every one is a text, as when what a sender
+// wrote turned out not to be an order. It reports false, and removes nothing, when any is a file.
+func (r *RFQAttachmentRepository) DeleteTextOnly(
+	ctx context.Context, q Querier, accountID, rfqID uuid.UUID,
+) (bool, error) {
+	var files bool
+	if err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM rfq_attachment
+		                 WHERE account_id = $1 AND rfq_id = $2 AND type <> 'TEXT')`,
+		accountID, rfqID).Scan(&files); err != nil || files {
+		return false, err
+	}
+	_, err := q.Exec(ctx, `DELETE FROM rfq_attachment WHERE account_id = $1 AND rfq_id = $2`,
+		accountID, rfqID)
+	return err == nil, err
 }
 
 // MarkProcessed records what the multi-format engine read out of one attachment and closes it

@@ -3,7 +3,9 @@
 import { useId, useMemo, useState } from 'react';
 import {
   BanIcon,
+  CheckCheckIcon,
   CheckIcon,
+  InfoIcon,
   PackageOpenIcon,
   PencilIcon,
   PlusIcon,
@@ -52,6 +54,7 @@ import type {
 import {
   addDiscount,
   addQuoteItem,
+  confirmSuggestedItems,
   deleteDiscount,
   deleteQuoteItem,
   deleteQuoteRecommendation,
@@ -107,6 +110,8 @@ interface RfqItemsTableProps {
   onRefresh?: () => Promise<void>;
   // An archived quote shows its lines and prices but takes no edit until it is unarchived.
   readOnly?: boolean;
+  // Products offered on doubtful lines that the client bought before: marked and listed first.
+  boughtProductIds?: string[];
 }
 
 function toQuantity(value: string): string {
@@ -137,8 +142,12 @@ function confidenceBadge(item: QuoteItemResponse): {
 }
 
 // The products matching offered for the line, best first. A flagged line leads with the product it
-// already carries, so confirming it is one click rather than a search for what is on screen.
-function suggestionsFor(item: QuoteItemResponse | undefined): ProductSuggestion[] {
+// already carries, so confirming it is one click rather than a search for what is on screen; what
+// the client bought before is marked and moves ahead of the rest.
+export function suggestionsFor(
+  item: QuoteItemResponse | undefined,
+  bought: ReadonlySet<string>,
+): ProductSuggestion[] {
   if (!item) return [];
   const current: ProductSuggestion[] =
     item.product_id && item.match_status !== 'MATCHED'
@@ -162,7 +171,14 @@ function suggestionsFor(item: QuoteItemResponse | undefined): ProductSuggestion[
       unit: alternative.unit ?? '',
       recommendationType: alternative.recommendation_type,
     }));
-  return [...current, ...offered];
+  const marked = [...current, ...offered].map((product) => ({
+    ...product,
+    boughtBefore: bought.has(product.id),
+  }));
+  return [
+    ...marked.filter((product) => product.boughtBefore),
+    ...marked.filter((product) => !product.boughtBefore),
+  ];
 }
 
 // The raw rule a seller-typed discount carries, e.g. "10 %" or "$ 1.500,00"; null when the
@@ -187,6 +203,7 @@ export function RfqItemsTable({
   onDiscountsChange,
   onRefresh,
   readOnly = false,
+  boughtProductIds = [],
 }: RfqItemsTableProps) {
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
@@ -200,6 +217,9 @@ export function RfqItemsTable({
   const [pendingDelete, setPendingDelete] = useState<QuoteItemResponse | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [editingQuantity, setEditingQuantity] = useState<Record<string, string>>({});
+  const [confirmingSuggested, setConfirmingSuggested] = useState<QuoteItemResponse[] | null>(null);
+  const [settlingSuggested, setSettlingSuggested] = useState(false);
+  const bought = useMemo(() => new Set(boughtProductIds), [boughtProductIds]);
   const [editingPrice, setEditingPrice] = useState<Record<string, string>>({});
   const [discountDialogOpen, setDiscountDialogOpen] = useState(false);
   const [editingDiscount, setEditingDiscount] = useState<QuoteDiscountResponse | null>(null);
@@ -357,6 +377,36 @@ export function RfqItemsTable({
     } catch (error) {
       toast.error(message(errorCodeOf(error)));
     }
+  }
+
+  // The ambiguous lines carrying a proposed product, which «Confirmar sugeridos» settles at once.
+  const suggestedLines = items.filter(
+    (item) => item.match_status === 'AMBIGUOUS' && item.product_id != null,
+  );
+
+  async function handleConfirmSuggested(lines: QuoteItemResponse[]) {
+    if (!quoteId) return;
+    setSettlingSuggested(true);
+    try {
+      const settled = await confirmSuggestedItems(
+        quoteId,
+        lines.map((line) => line.id),
+        branchId,
+      );
+      setConfirmingSuggested(null);
+      if (settled.length > 0) {
+        toast.success(t('detail.items.confirmSuggested.done', { count: settled.length }));
+      } else {
+        toast.info(t('detail.items.confirmSuggested.none'));
+      }
+    } catch (error) {
+      toast.error(message(errorCodeOf(error)));
+      return;
+    } finally {
+      setSettlingSuggested(false);
+    }
+    // The lines are settled whatever the refresh does: it only reads them again.
+    await onRefresh?.().catch(() => undefined);
   }
 
   function openProductSearch(itemId?: string) {
@@ -690,10 +740,23 @@ export function RfqItemsTable({
             <span className="ml-2 text-paragraph-sm text-foreground-muted">({items.length})</span>
           </CardTitle>
           {canEditProducts && (
-            <Button type="button" variant="outline" size="sm" onClick={() => openProductSearch()}>
-              <PlusIcon className="size-4" />
-              {t('detail.items.add')}
-            </Button>
+            <div className="flex items-center gap-x-2">
+              {suggestedLines.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmingSuggested(suggestedLines)}
+                >
+                  <CheckCheckIcon className="size-4" />
+                  {t('detail.items.confirmSuggested.button', { count: suggestedLines.length })}
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" onClick={() => openProductSearch()}>
+                <PlusIcon className="size-4" />
+                {t('detail.items.add')}
+              </Button>
+            </div>
           )}
         </CardHeader>
 
@@ -846,31 +909,42 @@ export function RfqItemsTable({
                     </TableCell>
                   )}
                   <TableCell kind={quantityKind}>
-                    {canEditProducts ? (
-                      <AmountInput
-                        aria-label={t('detail.items.columns.quantity')}
-                        maxDecimals={QUANTITY_DECIMALS}
-                        value={quantityValue}
-                        onChange={(next) =>
-                          setEditingQuantity((prev) => ({ ...prev, [item.id]: next }))
-                        }
-                        onBlur={() => handleQuantityBlur(item.id, item.quantity)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            (event.target as HTMLInputElement).blur();
+                    <span className="flex items-center justify-end gap-x-1">
+                      {item.quantity_rationale ? (
+                        <RowActionButton
+                          type="button"
+                          icon={InfoIcon}
+                          label={t('detail.items.quantityRationale', {
+                            reason: item.quantity_rationale,
+                          })}
+                        />
+                      ) : null}
+                      {canEditProducts ? (
+                        <AmountInput
+                          aria-label={t('detail.items.columns.quantity')}
+                          maxDecimals={QUANTITY_DECIMALS}
+                          value={quantityValue}
+                          onChange={(next) =>
+                            setEditingQuantity((prev) => ({ ...prev, [item.id]: next }))
                           }
-                        }}
-                        suffix={unitLabel}
-                        className="text-right tabular-nums"
-                      />
-                    ) : (
-                      <span className="text-paragraph-sm">
-                        {fmt.value(Number(item.quantity))}
-                        {unitLabel ? (
-                          <span className="text-foreground-muted"> {unitLabel}</span>
-                        ) : null}
-                      </span>
-                    )}
+                          onBlur={() => handleQuantityBlur(item.id, item.quantity)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              (event.target as HTMLInputElement).blur();
+                            }
+                          }}
+                          suffix={unitLabel}
+                          className="text-right tabular-nums"
+                        />
+                      ) : (
+                        <span className="text-paragraph-sm">
+                          {fmt.value(Number(item.quantity))}
+                          {unitLabel ? (
+                            <span className="text-foreground-muted"> {unitLabel}</span>
+                          ) : null}
+                        </span>
+                      )}
+                    </span>
                   </TableCell>
                   {showPricing && (
                     <TableCell kind={priceKind} className="text-paragraph-sm">
@@ -1367,7 +1441,7 @@ export function RfqItemsTable({
               )
             : undefined
         }
-        suggestions={suggestionsFor(editingItem)}
+        suggestions={suggestionsFor(editingItem, bought)}
       />
 
       <ProductSearchDialog
@@ -1406,6 +1480,29 @@ export function RfqItemsTable({
             </label>
           ) : undefined
         }
+      />
+
+      <ConfirmDialog
+        open={confirmingSuggested !== null}
+        onOpenChange={(open) => !open && !settlingSuggested && setConfirmingSuggested(null)}
+        entity={confirmingSuggested}
+        pending={settlingSuggested}
+        tone="default"
+        title={t('detail.items.confirmSuggested.title')}
+        description={(lines) =>
+          t('detail.items.confirmSuggested.description', {
+            count: lines.length,
+            lines: fmt.list(lines.map((line) => line.product_name ?? line.requested_description)),
+          })
+        }
+        onConfirm={() => {
+          if (confirmingSuggested) void handleConfirmSuggested(confirmingSuggested);
+        }}
+        labels={{
+          confirm: t('detail.items.confirmSuggested.confirm'),
+          pending: t('detail.items.confirmSuggested.pending'),
+          cancel: tCommon('actions.cancel'),
+        }}
       />
 
       <ConfirmDialog

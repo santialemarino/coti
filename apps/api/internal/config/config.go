@@ -222,6 +222,8 @@ type ChannelConfig struct {
 	// and still serves channels — storing a credential is the one thing refused, so a deployment
 	// that never set a key cannot end up keeping a provider token in the clear.
 	EncryptionKey []byte
+	// HealthWindow is how far back a channel card counts failed sends.
+	HealthWindow time.Duration
 }
 
 // WhatsAppConfig holds app-wide WhatsApp Cloud API settings.
@@ -639,8 +641,15 @@ type RFQConfig struct {
 	 * cut the sweep short for a limit that does not apply to it.
 	 */
 	InlinePipelineTimeout time.Duration
-	// SplitOrderWindow is how close two orders from one sender must be for each to show the other.
+	// SplitOrderWindow is how close two orders from one sender must be for each to show the other,
+	// and how recent an unquoted order must be for a later WhatsApp message to join it.
 	SplitOrderWindow time.Duration
+	// IntakeWindowIdle is how long a WhatsApp order waits for its sender's next message before it is read.
+	IntakeWindowIdle time.Duration
+	// IntakeWindowMax caps how long one WhatsApp order keeps taking messages from its first.
+	IntakeWindowMax time.Duration
+	// AutoQuoteEnabled lets an order whose every line matched with a price reach Cotizado without the seller.
+	AutoQuoteEnabled bool
 }
 
 // QuoteCorrectionConfig bounds account-local correction learning.
@@ -1033,6 +1042,9 @@ func Load() (*Config, error) {
 			InlinePipelineTimeout: getDuration("RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS",
 				75*time.Second, &problems),
 			SplitOrderWindow: getDuration("RFQ_SPLIT_ORDER_WINDOW_MINUTES", 60*time.Minute, &problems),
+			IntakeWindowIdle: getDuration("RFQ_INTAKE_WINDOW_IDLE_SECONDS", 90*time.Second, &problems),
+			IntakeWindowMax:  getDuration("RFQ_INTAKE_WINDOW_MAX_SECONDS", 300*time.Second, &problems),
+			AutoQuoteEnabled: getBool("RFQ_AUTO_QUOTE_ENABLED", false, &problems),
 		},
 		QuoteCorrection: QuoteCorrectionConfig{
 			SimilarityPercent:         getInt("QUOTE_CORRECTION_SIMILARITY_PERCENT", 80, &problems),
@@ -1097,6 +1109,7 @@ func Load() (*Config, error) {
 		},
 		Channel: ChannelConfig{
 			EncryptionKey: getBase64Key("CHANNEL_CONFIG_ENCRYPTION_KEY", channelKeyLength, &problems),
+			HealthWindow:  getDuration("CHANNEL_HEALTH_WINDOW_DAYS", 7*24*time.Hour, &problems),
 		},
 		WhatsApp: WhatsAppConfig{
 			AppSecret:         getString("WHATSAPP_APP_SECRET", ""),
@@ -1300,6 +1313,15 @@ func Load() (*Config, error) {
 	}
 	if cfg.RFQ.SplitOrderWindow <= 0 {
 		problems = append(problems, "RFQ_SPLIT_ORDER_WINDOW_MINUTES must be greater than zero")
+	}
+	if cfg.Channel.HealthWindow <= 0 {
+		problems = append(problems, "CHANNEL_HEALTH_WINDOW_DAYS must be greater than zero")
+	}
+	if cfg.RFQ.IntakeWindowIdle <= 0 {
+		problems = append(problems, "RFQ_INTAKE_WINDOW_IDLE_SECONDS must be greater than zero")
+	}
+	if cfg.RFQ.IntakeWindowMax < cfg.RFQ.IntakeWindowIdle {
+		problems = append(problems, "RFQ_INTAKE_WINDOW_MAX_SECONDS must be at least RFQ_INTAKE_WINDOW_IDLE_SECONDS")
 	}
 	if cfg.RFQ.InlinePipelineTimeout <= 0 {
 		problems = append(problems, "RFQ_INLINE_PIPELINE_TIMEOUT_SECONDS must be greater than zero")

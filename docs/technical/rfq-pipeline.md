@@ -220,8 +220,10 @@ carries `quote` and `version` as `null` for exactly this case.
 
 ## One conversation, two orders
 
-A client who writes again a few minutes after an order («agregá 10 ladrillos») gets a second order
-today. The order screen shows each such pair: `GET /v1/rfqs/{rfqId}` carries `split_from`, the
+On WhatsApp, the messages a client sends in a row form one order, and a later «agregá 10 ladrillos»
+joins the client's unquoted order (see
+[whatsapp-cloud-api.md](whatsapp-cloud-api.md#intake-window)). A client who writes once their order
+was quoted, or on another channel, gets a second order. The order screen shows each such pair: `GET /v1/rfqs/{rfqId}` carries `split_from`, the
 nearest other open (not archived) order the same sender opened on the same channel within
 `RFQ_SPLIT_ORDER_WINDOW_MINUTES` (60 by default), before or after this one. The seller sees «Otro
 pedido de este cliente hace N min», opens the other order, or archives this one from the callout.
@@ -318,7 +320,18 @@ never dropped — but a quote is only sent with every line on a confirmed produc
 send otherwise answers `422 QUOTE_ITEMS_UNRESOLVED`. The seller settles a line on any editable quote,
 priced ones included: `PATCH /v1/quotes/:quoteId/items/:itemId` with `confirm_match: true` marks the
 product the line carries `MATCHED` and keeps its price, and choosing another product on a `QUOTED`
-quote prices it at the branch's current price.
+quote prices it at the branch's current price. «Confirmar sugeridos»
+(`POST /v1/quotes/:quoteId/items/confirm-suggested` with `item_ids`) does the same for several
+`AMBIGUOUS` lines at once, settles only those that carry a proposed product, and answers with the
+lines it settled. A line's `quantity_rationale` explains the quantity it was given for, so any write
+that changes the quantity, the seller's or one from a customer's message, drops it.
+
+The detail carries `bought_product_ids`: among the products a flagged line carries or offers, the
+ones the client bought on another quote they accepted, within the sales the seller sees in the
+client's history (their branches; for a seller, their own and unassigned quotes). The workspace marks them «Lo compró antes»
+and lists them first; it never picks the match. A conversation message carries
+`other_live_quotes`, how many other open quotes its sender had when it arrived, which the
+conversation shows as «Este cliente tiene otra cotización abierta».
 
 ## The original AI proposal is preserved separately
 

@@ -72,11 +72,12 @@ func TestGmailAuthorization_BindsMailboxToBranchAndConsumesState(t *testing.T) {
 		return u.Query().Get("state")
 	}
 	state := start()
-	if err := service.Complete(context.Background(), state, "valid-code"); err != nil {
-		t.Fatalf("complete: %v", err)
+	if branch, err := service.Complete(context.Background(), state, "valid-code"); err != nil || branch != branchID {
+		t.Fatalf("complete = %v, %v; want the authorized branch %v", branch, err, branchID)
 	}
-	if err := service.Complete(context.Background(), state, "valid-code"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("replayed state error = %v", err)
+	if branch, err := service.Complete(context.Background(), state, "valid-code"); !errors.Is(err, domain.ErrNotFound) ||
+		branch != uuid.Nil {
+		t.Fatalf("replayed state = %v, %v; want not found and no branch", branch, err)
 	}
 	var mailbox *domain.GmailMailbox
 	if err := e.db.InTenantTx(context.Background(), tenant, func(q repository.Querier) error {
@@ -94,8 +95,9 @@ func TestGmailAuthorization_BindsMailboxToBranchAndConsumesState(t *testing.T) {
 		t.Fatalf("stored credential did not decrypt: %v", err)
 	}
 	provider.grant.Address = "different@example.test"
-	if err := service.Complete(context.Background(), start(), "valid-code"); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Fatalf("wrong mailbox error = %v", err)
+	if branch, err := service.Complete(context.Background(), start(), "valid-code"); !errors.Is(err, domain.ErrInvalidInput) ||
+		branch != branchID {
+		t.Fatalf("wrong mailbox = %v, %v; want invalid input on the authorized branch", branch, err)
 	}
 	provider.grant.Address = address
 	state = start()
@@ -104,7 +106,7 @@ func TestGmailAuthorization_BindsMailboxToBranchAndConsumesState(t *testing.T) {
 		accountID, admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Complete(context.Background(), state, "valid-code"); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := service.Complete(context.Background(), state, "valid-code"); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("revoked administrator error = %v", err)
 	}
 }

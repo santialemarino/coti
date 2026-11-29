@@ -3792,6 +3792,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/customer/sites/{hostname}/quote-sends/{token}/viewed": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "public quote sends"
+                ],
+                "summary": "Record that the customer saw a delivered quote",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registered supplier hostname",
+                        "name": "hostname",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Public delivery token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/customer/sites/{hostname}/rfq-channels/{channelId}/requests": {
             "post": {
                 "security": [
@@ -8132,6 +8172,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/quotes/{quoteId}/contacted": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "quotes"
+                ],
+                "summary": "Mark the client as contacted",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Quote id",
+                        "name": "quoteId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/quotes/{quoteId}/customer-reply/read": {
             "post": {
                 "security": [
@@ -8962,6 +9048,82 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.QuoteItemResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/quotes/{quoteId}/items/confirm-suggested": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "quotes"
+                ],
+                "summary": "Confirm several suggested lines at once",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Quote id",
+                        "name": "quoteId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Lines to confirm",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ConfirmSuggestedRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ConfirmSuggestedResponse"
                         }
                     },
                     "400": {
@@ -11185,6 +11347,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/rfqs/{rfqId}/split-appended": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Split later messages out of an order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SplitAppendedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/sellers": {
             "get": {
                 "security": [
@@ -12474,6 +12691,29 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ChannelHealthResponse": {
+            "type": "object",
+            "properties": {
+                "gmail_connected_at": {
+                    "type": "string"
+                },
+                "gmail_initial_sync_pending": {
+                    "type": "boolean"
+                },
+                "gmail_last_synced_at": {
+                    "type": "string"
+                },
+                "last_inbound_at": {
+                    "type": "string"
+                },
+                "recent_failed_sends": {
+                    "type": "integer"
+                },
+                "recent_failed_sends_days": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.ChannelListResponse": {
             "type": "object",
             "properties": {
@@ -12493,6 +12733,14 @@ const docTemplate = `{
                 },
                 "created_at": {
                     "type": "string"
+                },
+                "health": {
+                    "description": "Health is present only on the administrator's list (include_inactive).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.ChannelHealthResponse"
+                        }
+                    ]
                 },
                 "id": {
                     "type": "string"
@@ -13179,6 +13427,33 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ConfirmSuggestedRequest": {
+            "type": "object",
+            "required": [
+                "item_ids"
+            ],
+            "properties": {
+                "item_ids": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "dto.ConfirmSuggestedResponse": {
+            "type": "object",
+            "properties": {
+                "item_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "dto.ConnectWhatsAppSignupRequest": {
             "type": "object",
             "required": [
@@ -13473,6 +13748,10 @@ const docTemplate = `{
                 },
                 "body": {
                     "type": "string"
+                },
+                "other_live_quotes": {
+                    "description": "OtherLiveQuotes is how many other open quotes the client had when this message arrived.",
+                    "type": "integer"
                 },
                 "received_at": {
                     "type": "string"
@@ -16697,6 +16976,13 @@ const docTemplate = `{
                         }
                     }
                 },
+                "bought_product_ids": {
+                    "description": "BoughtProductIDs are the products offered on doubtful lines that the client bought before.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "changes_requested": {
                     "$ref": "#/definitions/dto.ChangeRequestDiffResponse"
                 },
@@ -16725,6 +17011,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "inbound_whatsapp_phone": {
+                    "type": "string"
+                },
+                "intake_appended_at": {
                     "type": "string"
                 },
                 "items": {
@@ -16807,6 +17096,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "expires_at": {
+                    "description": "ExpiresAt is when the latest sent delivery expires; null until one was sent.",
+                    "type": "string"
+                },
                 "followup_flagged_at": {
                     "description": "FollowupFlaggedAt is when the quote was flagged for follow-up; null while it is not.",
                     "type": "string"
@@ -16831,6 +17124,10 @@ const docTemplate = `{
                 },
                 "item_count": {
                     "type": "integer"
+                },
+                "last_delivery_status": {
+                    "description": "LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.",
+                    "type": "string"
                 },
                 "needs_followup": {
                     "type": "boolean"
@@ -16866,6 +17163,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total": {
+                    "type": "string"
+                },
+                "viewed_at": {
+                    "description": "ViewedAt is when the customer first saw a delivery of the quote; null until they did.",
                     "type": "string"
                 }
             }
@@ -17570,6 +17871,14 @@ const docTemplate = `{
                 },
                 "tokens": {
                     "$ref": "#/definitions/dto.TokenResponse"
+                }
+            }
+        },
+        "dto.SplitAppendedResponse": {
+            "type": "object",
+            "properties": {
+                "rfq_id": {
+                    "type": "string"
                 }
             }
         },

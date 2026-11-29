@@ -16,7 +16,7 @@ vi.mock('@/app/(protected)/settings/branches/actions', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const { closeBranch, createBranch, reopenBranch, updateBranch } =
+const { closeBranch, createBranch, reopenBranch } =
   await import('@/app/(protected)/settings/branches/actions');
 const { toast } = await import('sonner');
 
@@ -76,7 +76,6 @@ function field(view: RenderResult, name: string): HTMLInputElement {
 function rowActions(view: RenderResult, name: string) {
   const row = view.getByRole('row', { name: new RegExp(name) });
   return {
-    edit: within(row).getByRole('button', { name: copy.edit.action }),
     close: within(row).getByRole('button', { name: copy.close.action }),
   };
 }
@@ -110,40 +109,22 @@ describe('BranchTable listing', () => {
     expect(within(rowOf(view, CENTRAL.name)).queryByText(copy.table.noEmail)).toBeNull();
     expect(within(rowOf(view, CLOSED.name)).queryByText(copy.table.noEmail)).toBeTruthy();
     expect(within(rowOf(view, CENTRAL.name)).getByText('centro@corralon.test')).toBeTruthy();
+  });
+
+  // The branch's page is where it is edited and its channels connected; the row leads there.
+  it('links an open branch name to its page and leaves no edit or Gmail action in the row', () => {
+    const view = renderTable([{ ...CENTRAL, email: 'centro@gmail.com' }, MORON, CLOSED]);
+
     expect(
       within(rowOf(view, CENTRAL.name))
-        .getByRole('link', { name: copy.table.channels })
+        .getByRole('link', { name: CENTRAL.name })
         .getAttribute('href'),
-    ).toBe('/settings/branches/b1/channels');
-    expect(
-      within(rowOf(view, CLOSED.name)).queryByRole('link', { name: copy.table.channels }),
-    ).toBeNull();
-  });
-
-  it('offers Google connection only for an active branch with a real email address', () => {
-    const view = renderTable([
-      { ...CENTRAL, email: 'centro@gmail.com' },
-      MORON,
-      { ...CLOSED, email: 'closed@gmail.com' },
-    ]);
-    expect(
-      within(rowOf(view, CENTRAL.name)).getByRole('button', { name: copy.gmail.connect }),
-    ).toBeTruthy();
-    expect(
-      within(rowOf(view, MORON.name)).queryByRole('button', { name: copy.gmail.connect }),
-    ).toBeNull();
-    expect(
-      within(rowOf(view, CLOSED.name)).queryByRole('button', { name: copy.gmail.connect }),
-    ).toBeNull();
-  });
-
-  it('does not offer Google connection for a reserved test address', () => {
-    const view = renderTable([{ ...CENTRAL, email: 'admin@corralon.test' }]);
+    ).toBe('/settings/branches/b1');
+    expect(within(rowOf(view, CLOSED.name)).queryByRole('link')).toBeNull();
+    expect(view.queryByRole('button', { name: copy.edit.action })).toBeNull();
     expect(view.queryByRole('button', { name: copy.gmail.connect })).toBeNull();
-    expect(view.getByText('admin@corralon.test')).toBeTruthy();
   });
 
-  // A branch with no address must read as one, not as an empty cell that looks like a render bug.
   it('names the absence of an address', () => {
     const view = renderTable();
 
@@ -160,55 +141,6 @@ describe('BranchTable listing', () => {
 
 describe('BranchTable dialogs', () => {
   /*
-   * The mode is an explicit prop rather than something derived from whether a branch is selected:
-   * the dialog holds its last mode so the copy survives the close animation, so a create opened
-   * after an edit would otherwise still be wearing the edit copy.
-   */
-  it('wears the create copy after having been opened to edit', async () => {
-    const view = renderTable();
-
-    fireEvent.click(rowActions(view, CENTRAL.name).edit);
-    await waitFor(() => expect(within(dialog(view)).getByText(copy.edit.title)).toBeTruthy());
-    fireEvent.click(within(dialog(view)).getByRole('button', { name: copy.cancel }));
-
-    fireEvent.click(view.getByRole('button', { name: copy.add }));
-    await waitFor(() => expect(within(dialog(view)).getByText(copy.create.title)).toBeTruthy());
-  });
-
-  // The dialog outlives every branch it edits, so without a reset on open the second row opened
-  // would still be showing the first row's values.
-  it('shows the values of the row it was opened on, each time', async () => {
-    const view = renderTable();
-
-    fireEvent.click(rowActions(view, CENTRAL.name).edit);
-    await waitFor(() => expect(field(view, 'name').value).toBe(CENTRAL.name));
-    fireEvent.click(within(dialog(view)).getByRole('button', { name: copy.cancel }));
-
-    fireEvent.click(rowActions(view, MORON.name).edit);
-    await waitFor(() => expect(field(view, 'name').value).toBe(MORON.name));
-    expect(field(view, 'defaultExpiryDays').value).toBe(String(MORON.defaultExpiryDays));
-  });
-
-  it('sends an edit to the branch it was opened on', async () => {
-    vi.mocked(updateBranch).mockResolvedValue({ ok: true });
-    const view = renderTable();
-
-    fireEvent.click(rowActions(view, MORON.name).edit);
-    await waitFor(() => expect(field(view, 'name').value).toBe(MORON.name));
-    fireEvent.change(field(view, 'name'), { target: { value: 'Morón Centro' } });
-    submitDialog(view);
-
-    await waitFor(() => expect(updateBranch).toHaveBeenCalledOnce());
-    expect(updateBranch).toHaveBeenCalledWith(MORON.id, {
-      name: 'Morón Centro',
-      address: '',
-      email: '',
-      defaultExpiryDays: String(MORON.defaultExpiryDays),
-    });
-    expect(createBranch).not.toHaveBeenCalled();
-  });
-
-  /*
    * A schema message carries its numbers as ICU placeholders, so the range the caller reads comes
    * from the constants rather than from the copy. Only a rendered form shows whether they resolved:
    * the schema test asserts the key, and the key is right either way.
@@ -216,8 +148,9 @@ describe('BranchTable dialogs', () => {
   it('renders a validation message with nothing left to interpolate', async () => {
     const view = renderTable();
 
-    fireEvent.click(rowActions(view, MORON.name).edit);
-    await waitFor(() => expect(field(view, 'name').value).toBe(MORON.name));
+    fireEvent.click(view.getByRole('button', { name: copy.add }));
+    await waitFor(() => expect(within(dialog(view)).getByText(copy.create.title)).toBeTruthy());
+    fireEvent.change(field(view, 'name'), { target: { value: 'Villa Bosch' } });
     fireEvent.change(field(view, 'defaultExpiryDays'), { target: { value: '400' } });
     submitDialog(view);
 
@@ -228,7 +161,7 @@ describe('BranchTable dialogs', () => {
     expect(message.textContent).not.toMatch(/[{}]/);
   });
 
-  it('creates rather than edits when opened from the add button', async () => {
+  it('creates a branch from the add button', async () => {
     vi.mocked(createBranch).mockResolvedValue({ ok: true });
     const view = renderTable();
 
@@ -238,7 +171,6 @@ describe('BranchTable dialogs', () => {
     submitDialog(view);
 
     await waitFor(() => expect(createBranch).toHaveBeenCalledOnce());
-    expect(updateBranch).not.toHaveBeenCalled();
     // Names the branch: a toast that arrives while the caller is looking elsewhere has to say
     // which one it is about, so the assertion is on the name reaching it, not on the sentence.
     await waitFor(() =>

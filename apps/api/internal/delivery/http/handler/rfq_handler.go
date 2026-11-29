@@ -17,6 +17,9 @@ import (
 // ManualRFQService is the request-to-quote surface the manual entry handler needs.
 type ManualRFQService interface {
 	SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error
+	SplitAppended(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RFQ, error)
+	ConfirmSuggested(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, itemIDs []uuid.UUID) ([]uuid.UUID, error)
+	MarkContacted(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID) error
 	List(ctx context.Context, tenant domain.Tenant, includeArchived bool) ([]domain.RfqListItem, error)
 	CreateManual(ctx context.Context, tenant domain.Tenant, in domain.NewRfq) (*domain.RfqCreation, error)
 	GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error)
@@ -629,6 +632,9 @@ func toListItemResponse(item domain.RfqListItem) dto.RfqListItemResponse {
 
 		AcceptanceUnconfirmed: item.AcceptanceUnconfirmed,
 		CustomerReply:         toCustomerReplyResponse(item.CustomerReply),
+		ViewedAt:              item.ViewedAt,
+		ExpiresAt:             item.ExpiresAt,
+		LastDeliveryStatus:    (*string)(item.LastDeliveryStatus),
 	}
 }
 
@@ -884,6 +890,8 @@ func toRfqDetailResponse(
 		QuoteHistory:         toQuoteStatusChangeResponses(detail.QuoteStatusChanges),
 		Deliveries:           toQuoteSendTrackingResponses(detail.Deliveries),
 		AcceptedByReply:      detail.AcceptedByReply(),
+		IntakeAppendedAt:     detail.IntakeAppendedAt,
+		BoughtProductIDs:     detail.BoughtProductIDs,
 	}
 	if split := detail.SplitFrom; split != nil {
 		resp.SplitFrom = &dto.SplitOrderResponse{RFQID: split.RFQID, QuoteNumber: split.QuoteNumber,
@@ -986,7 +994,7 @@ func toConversationMessageResponses(messages []domain.QuoteMessage) []dto.Conver
 	resp := make([]dto.ConversationMessageResponse, 0, len(messages))
 	for _, message := range messages {
 		resp = append(resp, dto.ConversationMessageResponse{Author: string(message.AuthorType),
-			Body: message.Body, ReceivedAt: message.ReceivedAt})
+			Body: message.Body, ReceivedAt: message.ReceivedAt, OtherLiveQuotes: message.OtherLiveQuotes})
 	}
 	return resp
 }
@@ -1196,6 +1204,95 @@ func (h *RfqHandler) SetFailedArchived(c *gin.Context) {
 		return
 	}
 	if err := h.rfqs.SetFailedArchived(c.Request.Context(), tenant, id, *body.Archived); err != nil {
+		Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// SplitAppended moves what later WhatsApp messages added to an order into an order of its own.
+// @Summary Split later messages out of an order
+// @Tags rfqs
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param rfqId path string true "Request ID"
+// @Success 201 {object} dto.SplitAppendedResponse
+// @Failure 401,404,409 {object} dto.ErrorResponse
+// @Router /v1/rfqs/{rfqId}/split-appended [post]
+func (h *RfqHandler) SplitAppended(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(c, "rfqId")
+	if !ok {
+		return
+	}
+	split, err := h.rfqs.SplitAppended(c.Request.Context(), tenant, id)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, dto.SplitAppendedResponse{RFQID: split.ID})
+}
+
+// ConfirmSuggested settles the chosen ambiguous lines with the product each was proposed.
+// @Summary Confirm several suggested lines at once
+// @Tags quotes
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param quoteId path string true "Quote id"
+// @Param body body dto.ConfirmSuggestedRequest true "Lines to confirm"
+// @Success 200 {object} dto.ConfirmSuggestedResponse
+// @Failure 400,401,404,409 {object} dto.ErrorResponse
+// @Router /v1/quotes/{quoteId}/items/confirm-suggested [post]
+func (h *RfqHandler) ConfirmSuggested(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	quoteID, ok := pathUUID(c, "quoteId")
+	if !ok {
+		return
+	}
+	var body dto.ConfirmSuggestedRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		RespondBindError(c, err)
+		return
+	}
+	settled, err := h.rfqs.ConfirmSuggested(c.Request.Context(), tenant, quoteID, body.ItemIDs)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	if settled == nil {
+		settled = []uuid.UUID{}
+	}
+	c.JSON(http.StatusOK, dto.ConfirmSuggestedResponse{ItemIDs: settled})
+}
+
+// MarkContacted records that the seller already wrote to the client outside Coti, clearing the
+// quote's follow-up flag.
+// @Summary Mark the client as contacted
+// @Tags quotes
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param quoteId path string true "Quote id"
+// @Success 204
+// @Failure 401,404 {object} dto.ErrorResponse
+// @Router /v1/quotes/{quoteId}/contacted [post]
+func (h *RfqHandler) MarkContacted(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	quoteID, ok := pathUUID(c, "quoteId")
+	if !ok {
+		return
+	}
+	if err := h.rfqs.MarkContacted(c.Request.Context(), tenant, quoteID); err != nil {
 		Respond(c, err)
 		return
 	}

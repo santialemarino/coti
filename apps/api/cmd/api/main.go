@@ -180,7 +180,7 @@ func run() error {
 	productPriceImportService := services.NewProductPriceImportService(db, productPriceRepo, nil)
 	catalogImportService := services.NewCatalogImportService(db, catalogImportRepo, nil)
 	dataExportService := services.NewDataExportService(db, dataExportRepo)
-	channelService := services.NewChannelService(db, channelRepo, channelSealer)
+	channelService := services.NewChannelService(db, channelRepo, channelSealer, cfg.Channel.HealthWindow)
 	signup := services.NewWhatsAppSignupService(db, channelRepo, nil, channelService, "")
 	signupEnabled := cfg.WhatsApp.SignupEnabled() && channelSealer.Enabled()
 	if signupEnabled {
@@ -259,22 +259,31 @@ func run() error {
 		default:
 		}
 	}
-	var attachmentJobs *services.JobService
-	if providers.LanguageModelBound() {
-		reader := attachmentReader(db, rfqAttachmentService, rfqAttachmentRepo, channelRepo, productRepo,
-			channelSealer, objectStorage.Storage, providers.Transcriber, cfg, log)
-		attachmentJobs, err = services.NewJobService(db, repository.NewJobRunRepository(), log,
-			services.NewAttachmentExtractionJob(rfqAttachmentRepo, reader, rfqService, cfg.Attachment, log))
-		if err != nil {
-			return err
-		}
-	}
+	intakeWindowRepo := repository.NewRFQIntakeWindowRepository()
+	rfqService.WithIntakeWindows(intakeWindowRepo, rfqAttachmentRepo, inboundChannelMessageRepo,
+		wakeAttachments)
 	whatsAppInboundService := services.NewWhatsAppInboundService(db, inboundRoutingService,
 		inboundChannelMessageRepo, channelRepo, rfqService, channelSealer, log).
 		WithConversations(conversationService).WithContacts(contactService).
 		WithContactProofs(contactVerification).
 		WithMedia(services.NewWhatsAppMediaIntake(db, rfqRepo, rfqAttachmentRepo,
 			objectStorage.Storage, wakeAttachments))
+	var attachmentJobs *services.JobService
+	if providers.LanguageModelBound() {
+		// The window defers reading to the sweep, so it runs only where the sweep does.
+		intakeWindow := services.NewWhatsAppIntakeWindow(db, intakeWindowRepo, rfqRepo,
+			rfqAttachmentRepo, objectStorage.Storage, cfg.RFQ, wakeAttachments, log).
+			WithContacts(contactService)
+		whatsAppInboundService.WithIntakeWindow(intakeWindow)
+		reader := attachmentReader(db, rfqAttachmentService, rfqAttachmentRepo, channelRepo, productRepo,
+			channelSealer, objectStorage.Storage, providers.Transcriber, cfg, log)
+		attachmentJobs, err = services.NewJobService(db, repository.NewJobRunRepository(), log,
+			services.NewAttachmentExtractionJob(rfqAttachmentRepo, reader, rfqService, cfg.Attachment, log).
+				WithIntake(intakeWindow))
+		if err != nil {
+			return err
+		}
+	}
 	var gmailHandler *handler.GmailHandler
 	var gmailWorker *services.GmailSyncWorker
 	if cfg.Gmail.Enabled() {
@@ -302,7 +311,9 @@ func run() error {
 		WithRecommendationProducts(productRepo).
 		WithReplyAcceptance(quoteRepo, clientActionRepo, quoteSendRepo, quoteDiscountRepo,
 			handlerDecisionRepo)
-	rfqService.WithAutomaticQuoting(quoteService)
+	if cfg.RFQ.AutoQuoteEnabled {
+		rfqService.WithAutomaticQuoting(quoteService)
+	}
 	recommendationRequestService := services.NewRecommendationRequestService(db, quoteRepo,
 		productAlternativeRepo, productPriceRepo)
 	quoteQualityService := services.NewQuoteQualityService(db, quoteQualityRepo).
@@ -427,6 +438,21 @@ func run() error {
 		go func() {
 			defer close(attachmentDone)
 			runAttachmentWake(tickerCtx, attachmentWake, attachmentJobs, cfg.Gmail.PollInterval, cfg.Job.Timeout, log)
+		}()
+		// A restart drops the in-memory wake of every open intake window, so the sweep also looks
+		// at boot and then once per idle span.
+		go func() {
+			wakeAttachments()
+			beat := time.NewTicker(cfg.RFQ.IntakeWindowIdle)
+			defer beat.Stop()
+			for {
+				select {
+				case <-tickerCtx.Done():
+					return
+				case <-beat.C:
+					wakeAttachments()
+				}
+			}
 		}()
 	}
 	defer func() {

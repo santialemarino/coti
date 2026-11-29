@@ -67,35 +67,16 @@ func (m *WhatsAppMediaIntake) CreateMediaOrder(ctx context.Context,
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
-	media := message.Media
-	files := make([]domain.NewRetainedAttachment, 0, 2)
-	file := domain.NewRetainedAttachment{ID: uuid.New(), Type: domain.AttachmentTypeOther,
-		Status: domain.AttachmentProcessingFailed}
-	if name := strings.TrimSpace(media.Filename); name != "" {
-		file.OriginalFilename = &name
-	}
-	if format, ok := domain.AttachmentFormatFor(normalizeContentType(media.MediaType)); ok {
-		file.Type, file.Status = format.Type, domain.AttachmentProcessingPending
-		file.StorageKey = domain.WhatsAppMediaKeyPrefix + media.ProviderID
-	}
-	files = append(files, file)
-	if caption := strings.TrimSpace(message.Body); caption != "" {
-		id := uuid.New()
-		key := attachmentKey(route.AccountID, rfqID, id, "txt")
-		if err := m.storage.Upload(ctx, key, "text/plain", bytes.NewReader([]byte(caption))); err != nil {
-			return err
-		}
-		files = append(files, domain.NewRetainedAttachment{ID: id, Type: domain.AttachmentTypeText,
-			StorageKey: key, Status: domain.AttachmentProcessingPending})
+	files, err := whatsAppMessageFiles(ctx, m.storage, route.AccountID, rfqID, message)
+	if err != nil {
+		return err
 	}
 	status := domain.RFQStatusFailed
-	for _, f := range files {
-		if f.Status == domain.AttachmentProcessingPending {
-			status = domain.RFQStatusReceived
-		}
+	if readable(files) {
+		status = domain.RFQStatusReceived
 	}
 	text := mediaMessageText(message)
-	err := m.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+	err = m.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
 		if _, err := m.rfqs.GetByID(ctx, q, route.AccountID, route.BranchID, rfqID); err == nil {
 			return errInboundAlreadyReserved
 		} else if !errors.Is(err, domain.ErrNotFound) {
@@ -119,6 +100,46 @@ func (m *WhatsAppMediaIntake) CreateMediaOrder(ctx context.Context,
 		m.onRecorded()
 	}
 	return nil
+}
+
+// whatsAppMessageFiles is what one WhatsApp message adds to an order: the file it carried, still
+// held by Meta and failed up front when no format reads it, and its text stored as a text file.
+func whatsAppMessageFiles(ctx context.Context, storage domain.ObjectStorage, accountID,
+	rfqID uuid.UUID, message domain.InboundTextMessage,
+) ([]domain.NewRetainedAttachment, error) {
+	files := make([]domain.NewRetainedAttachment, 0, 2)
+	if media := message.Media; media != nil {
+		file := domain.NewRetainedAttachment{ID: uuid.New(), Type: domain.AttachmentTypeOther,
+			Status: domain.AttachmentProcessingFailed}
+		if name := strings.TrimSpace(media.Filename); name != "" {
+			file.OriginalFilename = &name
+		}
+		if format, ok := domain.AttachmentFormatFor(normalizeContentType(media.MediaType)); ok {
+			file.Type, file.Status = format.Type, domain.AttachmentProcessingPending
+			file.StorageKey = domain.WhatsAppMediaKeyPrefix + media.ProviderID
+		}
+		files = append(files, file)
+	}
+	if text := strings.TrimSpace(message.Body); text != "" {
+		id := uuid.New()
+		key := attachmentKey(accountID, rfqID, id, "txt")
+		if err := storage.Upload(ctx, key, "text/plain", bytes.NewReader([]byte(text))); err != nil {
+			return nil, err
+		}
+		files = append(files, domain.NewRetainedAttachment{ID: id, Type: domain.AttachmentTypeText,
+			StorageKey: key, Status: domain.AttachmentProcessingPending})
+	}
+	return files, nil
+}
+
+// readable reports whether any of files waits to be read.
+func readable(files []domain.NewRetainedAttachment) bool {
+	for _, f := range files {
+		if f.Status == domain.AttachmentProcessingPending {
+			return true
+		}
+	}
+	return false
 }
 
 // mediaMessageText is what a file reads as where only text fits: its caption after a note naming

@@ -411,6 +411,7 @@
     "DELIVERY_CHANNEL": "Esta sucursal no tiene los canales de envío necesarios configurados.",
     "CHANNEL_ALREADY_USED": "Esta versión de la cotización ya se envió por ese medio.",
     "CHANNEL_IDENTIFIER": "Revisá la dirección: no es un correo válido.",
+    "WHATSAPP_NUMBER_UNUSABLE": "Ese número no se puede usar con WhatsApp en Coti. Elegí otro número en Meta.",
     "CHANNEL_CONFIG_SHAPE": "Revisá la configuración del canal e intentá de nuevo.",
     "DELIVERY_UNAVAILABLE": "No se pudo entregar por ningún canal. Revisá la configuración de envío o intentá más tarde.",
     "UNSUPPORTED_FILE_TYPE": "Ese tipo de archivo no está soportado.",
@@ -523,6 +524,10 @@
     "branchChannels": {
       "title": "Canales de la sucursal",
       "description": "Configurá el correo y WhatsApp de cada sucursal."
+    },
+    "branchDetail": {
+      "title": "Sucursal",
+      "description": "Datos y canales de la sucursal."
     },
     "onboardingSettings": {
       "title": "Configuración inicial",
@@ -1398,6 +1403,23 @@
       "results": "Mostrando {from}–{to} de {total} pedidos",
       "items": "{count, plural, one {# ítem} other {# ítems}}",
       "toReview": "{count} a revisar",
+      "age": {
+        "minutes": "hace {count} min",
+        "hours": "hace {count} h",
+        "days": "hace {count} d"
+      },
+      "seen": "Visto {when}",
+      "expiry": {
+        "expired": "Venció",
+        "today": "Vence hoy",
+        "tomorrow": "Vence mañana"
+      },
+      "delivery": {
+        "read": "Lo leyó, sin respuesta",
+        "delivered": "Le llegó, sin leer",
+        "notDelivered": "No le llegó",
+        "sent": "Sin confirmación de entrega"
+      },
       "numberPending": "Sin número",
       "unassigned": "Sin asignar",
       "selectAll": "Seleccionar todos los pedidos de esta página",
@@ -1621,6 +1643,13 @@
         "none": "Sin datos"
       },
       "callouts": {
+        "appendedOrder": {
+          "title": "Se sumaron mensajes que llegaron después",
+          "description": "El cliente escribió de nuevo cuando el pedido ya estaba generado, y sus líneas se agregaron acá.",
+          "split": "Separar en otro pedido",
+          "splitting": "Separando…",
+          "splitDone": "Se separó en un pedido nuevo"
+        },
         "splitOrder": {
           "earlier": "Otro pedido de este cliente {when}",
           "later": "Este cliente mandó otro pedido {when}",
@@ -1669,6 +1698,11 @@
         },
         "followup": {
           "title": "Requiere seguimiento",
+          "contacted": {
+            "button": "Ya le escribí",
+            "pending": "Guardando…",
+            "done": "Listo: el seguimiento se reinicia"
+          },
           "customer": "El cliente no respondió desde el {date}. Escribile para retomar la cotización.",
           "customerUndated": "El cliente todavía no respondió. Escribile para retomar la cotización.",
           "seller": "La cotización no avanza desde el {date}. Revisala y enviala al cliente.",
@@ -1759,6 +1793,17 @@
         "taughtBySeller": "Elegido por una corrección de un vendedor",
         "select": "Seleccionar",
         "suggested": "Sugerido",
+        "boughtBefore": "Lo compró antes",
+        "quantityRationale": "Por qué esta cantidad: {reason}",
+        "confirmSuggested": {
+          "button": "Confirmar sugeridos ({count})",
+          "title": "Confirmar los productos sugeridos",
+          "description": "{count, plural, one {Se confirma # línea} other {Se confirman # líneas}} con el producto propuesto: {lines}.",
+          "confirm": "Confirmar",
+          "pending": "Confirmando…",
+          "done": "{count, plural, one {Se confirmó # línea} other {Se confirmaron # líneas}}",
+          "none": "Esas líneas ya estaban resueltas"
+        },
         "recommendationType": {
           "ECONOMY": "Alternativa económica",
           "PREMIUM": "Alternativa premium",
@@ -2042,6 +2087,7 @@
         }
       },
       "conversation": {
+        "otherLiveQuotes": "{count, plural, one {Este cliente tiene otra cotización abierta: ¿era para esa?} other {Este cliente tiene # cotizaciones abiertas más: ¿era para otra?}}",
         "title": "Conversación con el cliente",
         "customer": "Cliente",
         "seller": "Cotización enviada",
@@ -2696,6 +2742,16 @@
     "backToBranches": "Volver a sucursales"
   },
   "branches": {
+    "detail": {
+      "description": "Sus datos y los canales por los que recibe pedidos y envía cotizaciones.",
+      "data": "Datos",
+      "channels": "Canales"
+    },
+    "emailEdit": {
+      "title": "Correo de la sucursal",
+      "description": "La casilla donde los clientes mandan sus pedidos.",
+      "saved": "Guardamos el correo de la sucursal."
+    },
     "title": "Sucursales",
     "add": "Agregar sucursal",
     "cancel": "Cancelar",
@@ -2795,11 +2851,13 @@
     "whatsapp": "WhatsApp",
     "whatsappDescription": "El número de WhatsApp Business asociado a esta sucursal.",
     "email": "Correo de la sucursal",
-    "emailDescription": "Tus clientes envían sus pedidos a esta casilla. Conectala con Gmail o Google Workspace para que aparezcan en Coti.",
+    "emailDescription": "Tus clientes envían sus pedidos a esta casilla y Coti los convierte en pedidos.",
     "status": {
       "configured": "Configurado",
       "missing": "Sin configurar",
-      "inactive": "Inactivo"
+      "inactive": "Inactivo",
+      "connected": "Conectado",
+      "notConnected": "Sin conectar"
     },
     "statusHint": "Configurado indica que guardaste las credenciales. No comprueba si el token de Meta sigue vigente.",
     "noNumber": "Sin número de WhatsApp",
@@ -2808,11 +2866,13 @@
       "connect": "Conectar WhatsApp",
       "reconnect": "Volver a conectar con Meta",
       "connecting": "Conectando con Meta…",
+      "loading": "Cargando Meta…",
       "metaHint": "Elegí o verificá el número de esta sucursal en la ventana de Meta.",
       "cancelled": "La conexión quedó pendiente. Volvé a abrir Meta y elegí Finalizar.",
       "loadFailed": "No pudimos abrir Meta. Revisá que el navegador permita las ventanas emergentes y recargá la página.",
       "failed": "No pudimos completar la conexión. Volvé a abrir Meta e intentá de nuevo.",
       "conflict": "Este número ya está asociado a otro canal o la configuración cambió. Actualizá la página y revisá la sucursal.",
+      "invalidNumber": "Ese número no se puede usar con Coti: está en la app WhatsApp Business o no pertenece a la cuenta que elegiste. Volvé a abrir Meta y elegí otro número.",
       "awaiting": "Para comprobar la recepción, mandá un pedido de texto desde otro celular y después verificá si llegó.",
       "received": "Esta línea ya recibió un pedido en Coti.",
       "check": "Comprobar recepción",
@@ -2867,7 +2927,19 @@
     "secretTooLong": "El token supera el tamaño permitido.",
     "connecting": "Conectando…",
     "gmailHint": "Google te va a pedir permiso para que Coti lea los correos y adjuntos de esta casilla y los convierta en pedidos. Elegí la cuenta que coincide con el correo de la sucursal.",
-    "emailRegistered": "Casilla registrada",
+    "workspaceNotice": "La recepción por correo funciona solo con casillas de Gmail o Google Workspace.",
+    "gmailConnected": "Conectado · última sincronización: {when}",
+    "gmailSyncing": "Conectado · sincronizando los correos por primera vez",
+    "gmailNotSynced": "Conectado · todavía no sincronizó",
+    "reauthorizeGmail": "Volver a autorizar Gmail",
+    "addEmail": "Cargar correo",
+    "signupLoadFailed": "No pudimos cargar la conexión con Meta. Recargá la página para intentarlo de nuevo.",
+    "health": {
+      "lastInbound": "Último mensaje recibido: {when}",
+      "noInbound": "Todavía no llegó ningún mensaje por este canal.",
+      "failedSends": "{count, plural, one {# envío falló} other {# envíos fallaron}} en {days, plural, one {el último día} other {los últimos # días}}. Revisá las cotizaciones enviadas.",
+      "noFailedSends": "Sin envíos fallidos en {days, plural, one {el último día} other {los últimos # días}}."
+    },
     "testMailbox": "Esta es una dirección de prueba. Cargá una casilla real de Gmail o Google Workspace para conectar la recepción.",
     "emailRequired": "Primero cargá el correo de la sucursal para conectar Gmail.",
     "noWhatsAppChannel": "Esta sucursal no tiene un canal de WhatsApp disponible. Contactá al administrador de Coti.",

@@ -269,6 +269,37 @@ export async function setInvoiceWaived(
   return (await response.json()) as QuoteResponse;
 }
 
+// Settles the chosen ambiguous lines with their proposed products; returns the lines it settled.
+export async function confirmSuggestedItems(
+  quoteId: string,
+  itemIds: string[],
+  branchId: string,
+): Promise<string[]> {
+  const response = await fetch(
+    `/api/quotes/${encodeURIComponent(quoteId)}/items/confirm-suggested`,
+    {
+      method: 'POST',
+      headers: branchHeaders(branchId, true),
+      body: JSON.stringify({ item_ids: itemIds }),
+      cache: 'no-store',
+    },
+  );
+  if (!response.ok) await throwApiError(response);
+  const body = (await response.json()) as { item_ids: string[] };
+  return body.item_ids;
+}
+
+// Records that the seller already wrote to the client outside Coti, which clears the follow-up.
+export async function markClientContacted(quoteId: string, branchId: string): Promise<void> {
+  const response = await fetch(`/api/quotes/${encodeURIComponent(quoteId)}/contacted`, {
+    method: 'POST',
+    headers: branchHeaders(branchId, true),
+    body: '{}',
+    cache: 'no-store',
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 /*
  * Patch an editable quote item. Only provided fields are written.
  */
@@ -792,6 +823,19 @@ export async function addComboItems(
   if (!response.ok) await throwApiError(response);
   const body = (await response.json()) as { items: QuoteItemResponse[] };
   return body.items;
+}
+
+// Moves what later WhatsApp messages added to an order into a new order; returns its ID.
+export async function splitAppendedRfq(rfqId: string, branchId: string): Promise<string> {
+  const response = await fetch(`/api/rfqs/${encodeURIComponent(rfqId)}/split-appended`, {
+    method: 'POST',
+    headers: branchHeaders(branchId, true),
+    body: '{}',
+    cache: 'no-store',
+  });
+  if (!response.ok) await throwApiError(response);
+  const body = (await response.json()) as { rfq_id: string };
+  return body.rfq_id;
 }
 
 export async function setFailedRfqArchived(

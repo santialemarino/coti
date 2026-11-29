@@ -6,6 +6,7 @@ import {
   createBranch,
   reopenBranch,
   updateBranch,
+  updateBranchData,
 } from '@/app/(protected)/settings/branches/actions';
 import { type BranchValues } from '@/app/(protected)/settings/branches/form-schema';
 import { BRANCH_COOKIE } from '@/lib/auth/tokens';
@@ -125,6 +126,30 @@ describe('updateBranch', () => {
     vi.mocked(apiRequest).mockRejectedValue(new ApiError('NOT_FOUND', 404));
 
     await expect(updateBranch(BRANCH_ID, VALUES)).resolves.toEqual({ error: 'NOT_FOUND' });
+  });
+});
+
+describe('updateBranchData', () => {
+  // The email is the email card's: leaving it out of the request is what the API reads as "keep it".
+  it('puts the branch data and leaves the email out of the request', async () => {
+    jar();
+    vi.mocked(apiRequest).mockResolvedValue(undefined);
+
+    await expect(
+      updateBranchData(BRANCH_ID, {
+        name: VALUES.name,
+        address: VALUES.address,
+        defaultExpiryDays: VALUES.defaultExpiryDays,
+      }),
+    ).resolves.toEqual({ ok: true });
+    const sent = requestSent() as { body?: Record<string, unknown> } | undefined;
+    expect(sent).toMatchObject({ path: `/v1/branches/${BRANCH_ID}`, method: 'PUT' });
+    expect(sent?.body).toEqual({
+      name: 'Casa Central',
+      address: 'Av. Siempre Viva 742',
+      default_expiry_days: 14,
+    });
+    expect(sent?.body && 'email' in sent.body).toBe(false);
   });
 });
 

@@ -33,6 +33,9 @@ const RAW: RfqListItem = {
     reply_acceptance: 'SIGNAL',
     created_at: '2026-09-29T10:00:00.000Z',
   },
+  viewed_at: '2026-09-29T11:00:00.000Z',
+  expires_at: '2026-10-04T12:00:00.000Z',
+  last_delivery_status: 'VIEWED',
 };
 
 describe('normalizeRfqStatus', () => {
@@ -92,6 +95,9 @@ describe('mapListItem', () => {
         replyAcceptance: 'SIGNAL',
         createdAt: '2026-09-29T10:00:00.000Z',
       },
+      viewedAt: '2026-09-29T11:00:00.000Z',
+      expiresAt: '2026-10-04T12:00:00.000Z',
+      lastDeliveryStatus: 'VIEWED',
     });
   });
 

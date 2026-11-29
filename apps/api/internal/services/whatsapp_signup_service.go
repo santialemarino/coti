@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -103,6 +104,9 @@ func (s *WhatsAppSignupService) Connect(ctx context.Context, tenant domain.Tenan
 		}
 
 		grant, err := s.provider.Authorize(ctx, code, accountID, phoneID)
+		if errors.Is(err, domain.ErrInvalidInput) {
+			return err
+		}
 		if err != nil {
 			return signupProviderError(err)
 		}

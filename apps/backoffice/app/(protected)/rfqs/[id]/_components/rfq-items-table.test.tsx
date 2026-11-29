@@ -3,7 +3,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RfqListProvider } from '@/app/(protected)/rfqs/_components/rfq-list-context';
-import { RfqItemsTable } from '@/app/(protected)/rfqs/[id]/_components/rfq-items-table';
+import {
+  RfqItemsTable,
+  suggestionsFor,
+} from '@/app/(protected)/rfqs/[id]/_components/rfq-items-table';
 import { ApiError } from '@/lib/api/errors';
 import type {
   QuoteDiscountResponse,
@@ -29,6 +32,7 @@ vi.mock('@/lib/api/catalog', async (importOriginal) => ({
 
 vi.mock('@/lib/api/rfqs-client', () => ({
   addDiscount: vi.fn(),
+  confirmSuggestedItems: vi.fn(),
   addQuoteItem: vi.fn(),
   deleteDiscount: vi.fn(),
   deleteQuoteItem: vi.fn(),
@@ -42,6 +46,7 @@ vi.mock('@/lib/api/rfqs-client', () => ({
 
 const { toast } = await import('sonner');
 const {
+  confirmSuggestedItems,
   deleteQuoteItem,
   deleteQuoteRecommendation,
   fillQuoteRecommendations,
@@ -978,5 +983,60 @@ describe('RfqItemsTable unit mismatch', () => {
     const view = renderItems();
     expect(view.queryByText(/se vende por/)).toBeNull();
     expect(view.queryByText(/corrección de un vendedor/)).toBeNull();
+  });
+});
+
+describe('workspace hints', () => {
+  const SUGGESTED: QuoteItemResponse = {
+    ...PRICED_ITEM,
+    id: 'i0000000-0000-4000-8000-000000000002',
+    match_status: 'AMBIGUOUS',
+    product_name: 'Cemento Avellaneda',
+    requested_description: 'cemento',
+    quantity_rationale: 'Pidió 2 pallets de 40 bolsas',
+  };
+  const UNPROPOSED: QuoteItemResponse = {
+    ...PRICED_ITEM,
+    id: 'i0000000-0000-4000-8000-000000000003',
+    match_status: 'AMBIGUOUS',
+    product_id: null,
+    product_name: null,
+  };
+
+  it('lists the suggested lines first and settles them in one step', async () => {
+    vi.mocked(confirmSuggestedItems).mockResolvedValue([SUGGESTED.id]);
+    const view = renderItems(BRANCH_ID, 'DRAFT', [PRICED_ITEM, SUGGESTED, UNPROPOSED]);
+
+    fireEvent.click(view.getByRole('button', { name: 'Confirmar sugeridos (1)' }));
+    expect(
+      await view.findByText(/Se confirma 1 línea con el producto propuesto: Cemento Avellaneda/),
+    ).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Confirmar' }));
+
+    await vi.waitFor(() =>
+      expect(confirmSuggestedItems).toHaveBeenCalledWith(QUOTE_ID, [SUGGESTED.id], BRANCH_ID),
+    );
+  });
+
+  it('explains a quantity the AI worked out', () => {
+    const view = renderItems(BRANCH_ID, 'DRAFT', [SUGGESTED]);
+
+    expect(
+      view.getByRole('button', { name: 'Por qué esta cantidad: Pidió 2 pallets de 40 bolsas' }),
+    ).toBeTruthy();
+  });
+
+  it('marks and puts first what the client bought before', () => {
+    const item: QuoteItemResponse = {
+      ...SUGGESTED,
+      alternatives: [ECONOMY_ALTERNATIVE],
+    };
+
+    const suggestions = suggestionsFor(item, new Set([ECONOMY_ALTERNATIVE.product_id as string]));
+
+    expect(suggestions.map((product) => [product.id, product.boughtBefore])).toEqual([
+      [ECONOMY_ALTERNATIVE.product_id, true],
+      [SUGGESTED.product_id, false],
+    ]);
   });
 });
