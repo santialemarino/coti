@@ -77,6 +77,12 @@ it('preserves the original link expiry reference in the unified detail', async (
     status: 'SENT',
     originalText: '',
     deliveryToken: 'newer-token',
+    reference: null,
+    total: null,
+    currency: null,
+    expiresAt: null,
+    branchWhatsApp: null,
+    branchEmail: null,
   });
   await expect(
     PublicQuotePage({ params: Promise.resolve({ token: 'legacy-token' }) }),

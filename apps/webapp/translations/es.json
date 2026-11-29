@@ -336,8 +336,31 @@
       "REJECTED": "Rechazado",
       "CHANGE_REQUESTED": "Cambio solicitado",
       "QUOTED": "En preparación",
-      "DRAFT": "En preparación"
+      "DRAFT": "En preparación",
+      "EXPIRED": "Vencida"
     },
+    "nextSteps": {
+      "RECEIVED": "El corralón está preparando tu cotización.",
+      "SENT": "Revisá la cotización y respondé si la aceptás.",
+      "IN_REVIEW": "El corralón está revisando tu respuesta.",
+      "ACCEPTED": "El corralón te va a contactar para coordinar el pago y la entrega.",
+      "CHANGE_REQUESTED": "El corralón va a revisar los cambios que pediste y te va a enviar una cotización nueva.",
+      "REJECTED": "Rechazaste esta cotización. Si necesitás otra, hacé un pedido nuevo.",
+      "COMPLETED": "Pedido finalizado. Gracias por tu compra.",
+      "EXPIRED": "Esta cotización venció el {date}. Pedile una actualizada al corralón."
+    },
+    "waitingTitle": "Esperan tu respuesta",
+    "waitingHint": "Revisá estas cotizaciones y respondé antes de que venzan.",
+    "otherOrders": "Otros pedidos",
+    "reference": "Cotización {reference}",
+    "expiresIn": "{days, plural, =0 {Vence hoy} one {Vence mañana} other {Vence en # días}}",
+    "review": "Ver cotización",
+    "viewOrder": "Ver pedido",
+    "askOnWhatsApp": "Consultar por WhatsApp",
+    "askMessage": "Hola, les escribo por la cotización {reference}.",
+    "requestUpdate": "Pedir cotización actualizada",
+    "updateMessage": "Hola, les escribo por la cotización {reference}, que venció. ¿Me pueden enviar una actualizada?",
+    "updateSubject": "Cotización {reference} actualizada",
     "pagination": "Páginas de pedidos",
     "profile": "Mis datos",
     "previousDelivery": {
