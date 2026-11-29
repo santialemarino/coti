@@ -123,6 +123,8 @@ type ProductSynonym struct {
 	Term      string
 	Source    SynonymSource
 	CreatedAt time.Time
+	// LearnedSupport is how many seller corrections backed a LEARNED synonym when it was approved.
+	LearnedSupport *int
 }
 
 // ProductAlternative links a base catalog item to another that can stand in for it.
