@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -172,4 +173,45 @@ func deref(value *string) string {
 		return "<nil>"
 	}
 	return *value
+}
+
+// A quote the customer can still answer leads the list even when newer orders arrived after it, so
+// it never sits on a later page.
+func TestCustomerOrders_ListPutsAnswerableQuotesFirst(t *testing.T) {
+	e := newEnv(t)
+	seed := e.seedSendableQuote(t, "Order list order", false)
+	account, quoteID := seed.tenant.AccountID, seed.draft.Quote.ID
+	ctx := context.Background()
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO channel(account_id,branch_id,type,identifier) VALUES($1,$2,'EMAIL','branch@example.test')`, account, seed.tenant.BranchID); err != nil {
+		t.Fatal(err)
+	}
+	host, session := e.registerCustomer(t, account, "20123456786")
+	value := "customer20123456786@example.test"
+	e.verifyCustomerContact(t, account, "20123456786", domain.ChannelTypeEmail, value)
+	service := e.quoteDeliveryService(t, &captureWhatsAppSender{}, &stagedQuoteEmailSender{}, nil)
+	if _, err := service.Send(ctx, seed.tenant, quoteID, domain.QuoteDeliveryInput{IdempotencyKey: uuid.New(), Email: &value}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq SET received_at = now() - interval '3 days' WHERE account_id = $1 AND id = $2`, account, seed.draft.RFQ.ID); err != nil {
+		t.Fatal(err)
+	}
+	var customer, portal uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT id FROM customer_identity WHERE account_id=$1 AND tax_id='20123456786'`, account).Scan(&customer); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT id FROM channel WHERE account_id=$1 AND branch_id=$2 AND type='WEBAPP'`, account, seed.tenant.BranchID).Scan(&portal); err != nil {
+		t.Fatal(err)
+	}
+	newer := e.observedOrder(t, account, seed.tenant.BranchID, portal, "", time.Now(), map[string]any{"customer_id": customer.String()})
+
+	list := e.do(t, request{method: http.MethodGet, path: "/v1/customer/sites/" + host + "/orders", token: session})
+	var page []struct {
+		ID uuid.UUID `json:"id"`
+	}
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil {
+		t.Fatalf("order list: %d %s", list.Code, list.Body)
+	}
+	if len(page) != 2 || page[0].ID != seed.draft.RFQ.ID || page[1].ID != newer {
+		t.Errorf("order list = %+v, want the answerable quote before the newer order", page)
+	}
 }
