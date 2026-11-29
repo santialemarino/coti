@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -741,3 +742,88 @@ func TestChannelRepository_ListAllByBranchIncludesTheClosedOnes(t *testing.T) {
 }
 
 func ptrString(s string) *string { return &s }
+
+// A channel's health reads its own Gmail mailbox, its failed sends inside the window and its last
+// inbound message; an old failure, a send that went out and another account's channel stay out.
+func TestChannelRepository_ListHealthByBranch_ReadsEachChannelAtWork(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	accountID := seedAccount(t, db, "Channel health")
+	branchID := branchOf(t, db, accountID)
+	otherAccountID := seedAccount(t, db, "Channel health other")
+	foreign := seedChannel(t, db, otherAccountID, branchOf(t, db, otherAccountID),
+		domain.ChannelTypeWhatsApp, true)
+	productID := seedProduct(t, db, accountID, "Cemento")
+	priceCleanup(t, db, productID)
+	quoteID, versionID, _ := seedQuoteChain(t, db, accountID, branchID, productID)
+	whatsApp := channelForQuote(t, db, quoteID)
+	mailbox := seedChannel(t, db, accountID, branchID, domain.ChannelTypeEmail, true)
+	otherBranch := seedChannel(t, db, accountID, seedExtraBranch(t, db, accountID, "Sucursal Norte"),
+		domain.ChannelTypeWhatsApp, true)
+	now := time.Now()
+	connectedAt, syncedAt := now.Add(-48*time.Hour), now.Add(-time.Hour)
+	inboundAt := now.Add(-3 * time.Hour)
+
+	exec := func(what, sql string, args ...any) {
+		t.Helper()
+		if _, err := db.CrossAccount().Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("seed %s: %v", what, err)
+		}
+	}
+	t.Cleanup(func() {
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM quote_send WHERE version_id = $1`, versionID)
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM inbound_channel_message WHERE channel_id = $1`,
+			whatsApp)
+		mustCleanup(t, db.CrossAccount(), `DELETE FROM gmail_mailbox WHERE channel_id = $1`, mailbox)
+	})
+	exec("sends", `INSERT INTO quote_send (account_id, version_id, channel_id, destination, format,
+		tracking_status, created_at)
+		VALUES ($1, $2, $3, '+5491100000001', 'WEBAPP_LINK', 'FAILED', now() - interval '1 day'),
+		       ($1, $2, $3, '+5491100000002', 'WEBAPP_LINK', 'FAILED', now() - interval '10 days'),
+		       ($1, $2, $3, '+5491100000003', 'WEBAPP_LINK', 'SENT', now() - interval '1 day')`,
+		accountID, versionID, whatsApp)
+	exec("inbound", `INSERT INTO inbound_channel_message (account_id, branch_id, channel_id,
+		external_message_id, sender_id, body, payload, provider_received_at, kind)
+		VALUES ($1, $2, $3, 'wamid.health-old', '5491112345678', 'hola', '{}', $4::timestamptz - interval '1 day', 'GREETING'),
+		       ($1, $2, $3, 'wamid.health-new', '5491112345678', 'hola', '{}', $4, 'GREETING')`,
+		accountID, branchID, whatsApp, inboundAt)
+	exec("mailbox", `INSERT INTO gmail_mailbox (channel_id, account_id, branch_id, email_address,
+		refresh_token_ciphertext, history_id, connected_at, initial_sync_pending, last_synced_at)
+		VALUES ($1, $2, $3, 'ventas@corralon.test', 'sealed', '1', $4, FALSE, $5)`,
+		mailbox, accountID, branchID, connectedAt, syncedAt)
+
+	var health map[uuid.UUID]domain.ChannelHealth
+	if err := db.InTenantTx(ctx, domain.Tenant{AccountID: accountID, BranchID: branchID},
+		func(q Querier) error {
+			var readErr error
+			health, readErr = NewChannelRepository().ListHealthByBranch(ctx, q, accountID, branchID,
+				now.Add(-7*24*time.Hour))
+			return readErr
+		}); err != nil {
+		t.Fatalf("ListHealthByBranch() = %v", err)
+	}
+
+	if _, ok := health[foreign]; ok {
+		t.Error("another account's channel is in the health read")
+	}
+	if _, ok := health[otherBranch]; ok {
+		t.Error("another branch's channel is in the health read")
+	}
+	got := health[whatsApp]
+	if got.RecentFailedSends != 1 {
+		t.Errorf("recent failed sends = %d, want 1", got.RecentFailedSends)
+	}
+	if got.LastInboundAt == nil || !got.LastInboundAt.Equal(inboundAt.Truncate(time.Microsecond)) {
+		t.Errorf("last inbound = %v, want %v", got.LastInboundAt, inboundAt)
+	}
+	if got.GmailConnectedAt != nil {
+		t.Errorf("WhatsApp channel has a Gmail connection %v", got.GmailConnectedAt)
+	}
+	mail := health[mailbox]
+	if mail.GmailConnectedAt == nil || mail.GmailLastSyncedAt == nil || mail.GmailInitialSyncPending {
+		t.Errorf("mailbox health = %+v, want connected, synced and past its first sync", mail)
+	}
+	if mail.LastInboundAt != nil || mail.RecentFailedSends != 0 {
+		t.Errorf("mailbox health = %+v, want no messages and no failures", mail)
+	}
+}

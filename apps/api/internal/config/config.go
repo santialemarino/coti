@@ -222,6 +222,8 @@ type ChannelConfig struct {
 	// and still serves channels — storing a credential is the one thing refused, so a deployment
 	// that never set a key cannot end up keeping a provider token in the clear.
 	EncryptionKey []byte
+	// HealthWindow is how far back a channel card counts failed sends.
+	HealthWindow time.Duration
 }
 
 // WhatsAppConfig holds app-wide WhatsApp Cloud API settings.
@@ -1107,6 +1109,7 @@ func Load() (*Config, error) {
 		},
 		Channel: ChannelConfig{
 			EncryptionKey: getBase64Key("CHANNEL_CONFIG_ENCRYPTION_KEY", channelKeyLength, &problems),
+			HealthWindow:  getDuration("CHANNEL_HEALTH_WINDOW_DAYS", 7*24*time.Hour, &problems),
 		},
 		WhatsApp: WhatsAppConfig{
 			AppSecret:         getString("WHATSAPP_APP_SECRET", ""),
@@ -1310,6 +1313,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.RFQ.SplitOrderWindow <= 0 {
 		problems = append(problems, "RFQ_SPLIT_ORDER_WINDOW_MINUTES must be greater than zero")
+	}
+	if cfg.Channel.HealthWindow <= 0 {
+		problems = append(problems, "CHANNEL_HEALTH_WINDOW_DAYS must be greater than zero")
 	}
 	if cfg.RFQ.IntakeWindowIdle <= 0 {
 		problems = append(problems, "RFQ_INTAKE_WINDOW_IDLE_SECONDS must be greater than zero")

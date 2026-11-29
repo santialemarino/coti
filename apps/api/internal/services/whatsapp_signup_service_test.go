@@ -63,7 +63,7 @@ func TestWhatsAppSignupWritesOnlyAfterRegistration(t *testing.T) {
 			store := &signupTestStore{fakeChannelStore: fakeChannelStore{current: &domain.Channel{ID: testChannelID, Type: domain.ChannelTypeWhatsApp}}, owner: tc.owner}
 			sealer := testSealer(t, true)
 			provider := &signupTestProvider{registrationError: tc.registrationError}
-			signup := NewWhatsAppSignupService(db, store, provider, NewChannelService(db, store, sealer), "test-app-secret")
+			signup := NewWhatsAppSignupService(db, store, provider, NewChannelService(db, store, sealer, testChannelHealthWindow), "test-app-secret")
 			err := signup.Connect(t.Context(), branchTenant(), testChannelID, "one-use", "456", "123")
 			if !errors.Is(err, tc.errorWant) {
 				t.Fatalf("Connect() = %v, want %v", err, tc.errorWant)
