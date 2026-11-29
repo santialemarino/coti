@@ -31,7 +31,9 @@ export function BranchSwitcher({ branches, activeBranchId, isAdmin }: BranchSwit
   const router = usePendingRouter();
   const [pending, startTransition] = useTransition();
   const branchSettingsPage =
-    pathname === ROUTES.priceSettings || pathname === ROUTES.catalogSettings;
+    pathname === ROUTES.priceSettings ||
+    pathname === ROUTES.catalogSettings ||
+    pathname === ROUTES.catalogAlternatives;
   const requestedBranch = branchSettingsPage ? searchParams.get('branch_id') : null;
   const effectiveBranchId = requestedBranch ?? activeBranchId;
 
