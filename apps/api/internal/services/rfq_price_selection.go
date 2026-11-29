@@ -179,17 +179,8 @@ func pricePresentation(product domain.Product) string {
 }
 
 func priceUnitKey(unit string) string {
-	unit = strings.Trim(strings.ToLower(strings.TrimSpace(unit)), ".")
-	switch unit {
-	case "bol", "bolsa", "bolsas":
-		return "bolsa"
-	case "u", "un", "unidad", "unidades":
-		return "unidad"
-	}
-	if normalized, ok := unitWords[unit]; ok {
-		return normalized
-	}
-	return unit
+	key, _ := normalizedCommercialUnit(unit)
+	return key
 }
 
 func priceConstraintsCovered(query, document []matchToken) bool {
