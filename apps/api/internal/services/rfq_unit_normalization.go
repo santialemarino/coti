@@ -21,7 +21,9 @@ var commercialCountAliases = map[string][]string{
 	"pieza": {"pieza", "piezas"}, "par": {"par", "pares"}, "viaje": {"viaje", "viajes"},
 }
 
-var packageWeightPattern = regexp.MustCompile(`(?i)(?:^|[^0-9a-z.,+\-])([0-9]+(?:[.,][0-9]+)?)\s*(kilogramos?|kilos?|kgs?|gramos?|grs?|g)\b`)
+// packageWeightPattern reads a package's weight from a catalog name; a figure after a slash is the
+// second half of a fraction ("1/2 kg"), so it is never read as a weight of its own.
+var packageWeightPattern = regexp.MustCompile(`(?i)(?:^|[^0-9a-z.,+\-/])([0-9]+(?:[.,][0-9]+)?)\s*(kilogramos?|kilos?|kgs?|gramos?|grs?|g)\b`)
 var multiplePackagePattern = regexp.MustCompile(`(?i)\d\s*[x×]\s*\d|\b[x×]\s*\d|\b(?:packs?|combos?|kits?|pallets?|palets?)\b`)
 var commercialPackagePattern = regexp.MustCompile(`^([a-z]+)\s+(?:de\s+)?[0-9]+(?:[.,][0-9]+)?\s*(?:kilogramos?|kilos?|kgs?|gramos?|grs?|g)$`)
 
@@ -127,6 +129,10 @@ func catalogPackageWeight(name, unit string) (decimal.Decimal, bool) {
 		}
 		if len(matches) == 0 {
 			continue
+		}
+		// "1.000 kg" groups thousands, which a decimal read would take as one: left to the seller.
+		if thousandsFigure.MatchString(matches[0][1]) {
+			return decimal.Zero, false
 		}
 		amount, err := decimal.NewFromString(strings.ReplaceAll(matches[0][1], ",", "."))
 		canonical, known := normalizedCommercialUnit(matches[0][2])
