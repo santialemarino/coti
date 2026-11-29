@@ -81,6 +81,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"GMAIL_OAUTH_CLIENT_ID", "GMAIL_OAUTH_CLIENT_SECRET", "GMAIL_OAUTH_REDIRECT_URL",
 		"GMAIL_REQUEST_TIMEOUT_SECONDS", "GMAIL_POLL_INTERVAL_SECONDS", "GMAIL_OAUTH_STATE_TTL_MINUTES",
 		"GMAIL_MAX_RAW_BYTES", "GMAIL_MAX_JSON_BYTES", "GMAIL_MAX_MIME_PARTS",
+		"GMAIL_SIGNATURE_IMAGE_MAX_BYTES",
 	}
 	for _, k := range known {
 		t.Setenv(k, "")
@@ -306,6 +307,7 @@ func TestLoad_GmailSettingsAreDistinct(t *testing.T) {
 	env["GMAIL_MAX_RAW_BYTES"] = "2000"
 	env["GMAIL_MAX_JSON_BYTES"] = "4000"
 	env["GMAIL_MAX_MIME_PARTS"] = "30"
+	env["GMAIL_SIGNATURE_IMAGE_MAX_BYTES"] = "9000"
 	setEnv(t, env)
 	cfg, err := Load()
 	if err != nil {
@@ -313,7 +315,8 @@ func TestLoad_GmailSettingsAreDistinct(t *testing.T) {
 	}
 	if !cfg.Gmail.Enabled() || cfg.Gmail.RequestTimeout != 15*time.Second ||
 		cfg.Gmail.PollInterval != 35*time.Second || cfg.Gmail.StateTTL != 7*time.Minute ||
-		cfg.Gmail.MaxRawBytes != 2000 || cfg.Gmail.MaxJSONBytes != 4000 || cfg.Gmail.MaxParts != 30 {
+		cfg.Gmail.MaxRawBytes != 2000 || cfg.Gmail.MaxJSONBytes != 4000 || cfg.Gmail.MaxParts != 30 ||
+		cfg.Gmail.SignatureImageMaxBytes != 9000 {
 		t.Fatalf("Gmail configuration = %+v", cfg.Gmail)
 	}
 }

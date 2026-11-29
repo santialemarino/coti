@@ -91,6 +91,8 @@ type EmailInboundService struct {
 	rawText     emailRawTextAppender
 	// conversations claims a mail that answers a quote sent to its sender; nil opens orders only.
 	conversations emailConversations
+	// signatureImageMax is the largest inline image a mail joining a conversation may carry.
+	signatureImageMax int64
 }
 
 // WithThreads lets a reply join the order its email thread is about while nobody has quoted it.
@@ -101,9 +103,12 @@ func (s *EmailInboundService) WithThreads(threads emailThreadFinder, windows ema
 	return s
 }
 
-// WithConversations lets a mail continue the conversation of a live quote sent to its sender.
-func (s *EmailInboundService) WithConversations(conversations emailConversations) *EmailInboundService {
-	s.conversations = conversations
+// WithConversations lets a mail continue the conversation of a live quote sent to its sender, when
+// its only files are inline images of at most signatureImageMax bytes, such as a signature's logo.
+func (s *EmailInboundService) WithConversations(conversations emailConversations,
+	signatureImageMax int64,
+) *EmailInboundService {
+	s.conversations, s.signatureImageMax = conversations, signatureImageMax
 	return s
 }
 
@@ -242,7 +247,8 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 // it did. A reply goes to its thread's quote when that quote is live and was sent to the sender, and a
 // reply whose thread's order is closed or unquoted is left to open or join an order. Any other mail goes
 // to the sender's live quote, where the conversation handler tells a change from a new order. A mail
-// carrying files, or a forward, stays an order, since a conversation keeps no files.
+// carrying any file but a small inline image, or a forward, stays an order, since a conversation
+// keeps no files.
 func (s *EmailInboundService) joinConversation(ctx context.Context, route domain.InboundChannelRoute,
 	message domain.InboundEmailMessage,
 ) (bool, error) {
@@ -250,7 +256,8 @@ func (s *EmailInboundService) joinConversation(ctx context.Context, route domain
 		return false, nil
 	}
 	for _, attachment := range message.Attachments {
-		if !attachment.Inline {
+		if !attachment.Inline || !strings.HasPrefix(normalizeContentType(attachment.ContentType), "image/") ||
+			int64(len(attachment.Content)) > s.signatureImageMax {
 			return false, nil
 		}
 	}

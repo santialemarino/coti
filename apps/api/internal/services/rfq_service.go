@@ -135,6 +135,11 @@ type rfqChannelReader interface {
 	GetActiveByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
 }
 
+// anyStateChannelReader reads a branch's channel whether or not it is active.
+type anyStateChannelReader interface {
+	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
+}
+
 // catalogMatcher is the matching surface the change handlers need.
 type catalogMatcher interface {
 	Match(ctx context.Context, tenant domain.Tenant, descriptions []string) ([]domain.LineMatch, error)
@@ -1355,7 +1360,12 @@ func (s *RFQService) CreateConversationOrder(ctx context.Context, tenant domain.
 	var channel *domain.Channel
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var err error
-		channel, err = s.channels.GetActiveByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		// A channel switched off since the conversation began still names the order's type.
+		if reader, ok := s.channels.(anyStateChannelReader); ok {
+			channel, err = reader.GetByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		} else {
+			channel, err = s.channels.GetActiveByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		}
 		return err
 	}); err != nil {
 		return nil, err

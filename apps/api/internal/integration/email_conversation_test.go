@@ -44,7 +44,7 @@ func TestEmailInbound_MailFromAQuotedSenderJoinsTheConversation(t *testing.T) {
 		repository.NewChannelRepository(), objects, 1024).
 		WithThreads(repository.NewInboundChannelMessageRepository(), repository.NewRFQIntakeWindowRepository(),
 			repository.NewRFQRepository()).
-		WithConversations(conversations)
+		WithConversations(conversations, 64*1024)
 	route := domain.InboundChannelRoute{AccountID: accountID, BranchID: branchID,
 		ChannelID: channel.id, ChannelType: domain.ChannelTypeEmail}
 	const customer = "camila@example.com"
@@ -137,8 +137,28 @@ func TestEmailInbound_MailFromAQuotedSenderJoinsTheConversation(t *testing.T) {
 		t.Error("an order-bound mail reached a conversation")
 	}
 
+	logo := email("c7", "Dale, gracias")
+	logo.Attachments = []domain.InboundEmailAttachment{{Filename: "image001.png", ContentType: "image/png",
+		Inline: true, Content: make([]byte, 2048)}}
+	if order, err := service.Ingest(ctx, route, logo); err != nil || order != uuid.Nil || conversation(newest) != 2 {
+		t.Fatalf("a mail with a signature logo = %s, %v; want it in the conversation", order, err)
+	}
+	photo := email("c8", "Te paso la lista en la foto")
+	photo.Attachments = []domain.InboundEmailAttachment{{Filename: "IMG_0412.jpg", ContentType: "image/jpeg",
+		Inline: true, Content: make([]byte, 200*1024)}}
+	if order, err := service.Ingest(ctx, route, photo); err != nil || order == uuid.Nil {
+		t.Fatalf("a mail with an inline photo = %s, %v; want an order that keeps the photo", order, err)
+	}
+	// A reply to the mail that continued a conversation stays on that conversation's quote.
+	if order, err := service.Ingest(ctx, route, email("c9", "Y sumale 2 de arena", "<c2@mail.example.com>")); err != nil || order != uuid.Nil {
+		t.Fatalf("a reply to a conversation mail = %s, %v; want it in a conversation", order, err)
+	}
+	if got := conversation(threaded); got != 2 {
+		t.Errorf("thread's quote conversation = %d, want the follow-up reply on it too", got)
+	}
+
 	again, err := service.Ingest(ctx, route, email("c1", "Confirmo, mandalo el lunes"))
-	if err != nil || again != uuid.Nil || conversation(newest) != 1 {
+	if err != nil || again != uuid.Nil || conversation(newest) != 2 {
 		t.Errorf("a redelivered mail = %s, %v; want it recorded once", again, err)
 	}
 }
