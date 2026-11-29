@@ -60,7 +60,7 @@ func (f *fakeLearnedSynonyms) CreateLearned(
 func TestLearnedSynonymService_Approve_StoresThePhraseWithItsSupport(t *testing.T) {
 	product := uuid.New()
 	corrections := &fakeSynonymSuggestions{suggestion: &domain.LearnedSynonymSuggestion{
-		MemoryID: uuid.New(), Term: "cemento del gris", Support: 4, ProductID: product}}
+		MemoryID: uuid.New(), Term: "\tcemento  del gris ", Support: 4, ProductID: product}}
 	synonyms := &fakeLearnedSynonyms{}
 	service := NewLearnedSynonymService(&fakeDB{}, corrections, synonyms,
 		config.QuoteCorrectionConfig{SynonymMinSupport: 3}, 200)
