@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -74,8 +75,9 @@ func (s *LearnedSynonymService) Approve(
 		if err != nil {
 			return err
 		}
+		term := strings.Join(strings.Fields(suggestion.Term), " ")
 		synonym, err = s.synonyms.CreateLearned(ctx, q, tenant.AccountID, suggestion.ProductID,
-			suggestion.Term, suggestion.Support)
+			term, suggestion.Support)
 		return err
 	})
 	return synonym, err

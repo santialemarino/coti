@@ -89,7 +89,10 @@ seller's catalog corrections: a client phrase corrected to the same active produ
 already its synonym (case and spacing aside), most repeated first. `POST …/{id}/approve` stores it as
 a `LEARNED` synonym with `learned_support`, the corrections that backed it; `POST …/{id}/dismiss`
 sets `quote_correction_memory.synonym_dismissed_at`, so it is not proposed again. Nothing becomes a
-synonym until approved. In the order detail, `learned_items` maps a line whose wording is a learned
+synonym until approved. A phrase longer than a synonym's 255 characters is not proposed. An
+approved synonym stays if sellers later correct the phrase to another product; a dismissal lives on
+the correction, so a phrase pruned from memory or re-taught to another product can be proposed again.
+In the order detail, `learned_items` maps a line whose wording is a learned
 synonym of its product to that count, which the workspace shows as «Aprendido de N correcciones».
 
 ## Alternatives
