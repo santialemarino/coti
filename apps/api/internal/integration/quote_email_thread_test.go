@@ -48,6 +48,20 @@ func TestQuoteDelivery_EmailAnswersInTheOrdersThread(t *testing.T) {
 		account, branch, channel, seed.draft.RFQ.ID, uuid.NewString()); err != nil {
 		t.Fatal(err)
 	}
+	// An older mail from the same address about another order must never be the quote's thread.
+	otherOrder := uuid.New()
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO rfq (id, account_id, branch_id, channel_id, raw_text, status)
+		VALUES ($1, $2, $3, $4, 'otro pedido', 'RECEIVED')`, otherOrder, account, branch, channel); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO inbound_channel_message
+		(account_id, branch_id, channel_id, rfq_id, external_message_id, sender_id, body, payload,
+		 provider_received_at, email_message_id)
+		VALUES ($1, $2, $3, $4, $5, $6, 'otro', jsonb_build_object('subject', 'Otra obra'),
+		        now() - interval '1 day', '<other-order@mail.example.com>')`,
+		account, branch, channel, otherOrder, uuid.NewString(), customer); err != nil {
+		t.Fatal(err)
+	}
 	mail := &capturedQuoteMail{}
 	service := e.quoteDeliveryService(t, &captureWhatsAppSender{}, mail, nil).
 		WithEmailThreads(repository.NewInboundChannelMessageRepository())

@@ -91,7 +91,8 @@ func (m *SMTPMailer) compose(msg domain.EmailMessage) ([]byte, error) {
 	headers := []string{
 		"From: " + (&netmail.Address{Name: fromName, Address: m.cfg.FromAddress}).String(),
 		"To: " + (&netmail.Address{Name: msg.ToName, Address: msg.To}).String(),
-		"Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject),
+		// A long subject encodes to several words; one per line keeps each line under RFC 5322's 998.
+		"Subject: " + strings.ReplaceAll(mime.QEncoding.Encode("utf-8", msg.Subject), "?= =?", "?=\r\n =?"),
 		"Date: " + time.Now().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",
 	}
