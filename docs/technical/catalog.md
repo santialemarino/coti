@@ -20,6 +20,9 @@ Account level:
 | `PUT`    | `/v1/products/{productId}`                              | Replace                                  |
 | `DELETE` | `/v1/products/{productId}`                              | Soft delete                              |
 | `GET`    | `/v1/products/{productId}/synonyms`                     | The product's synonyms                   |
+| `GET`    | `/v1/products/learned-synonyms`                         | «Coti aprendió» suggestions              |
+| `POST`   | `/v1/products/learned-synonyms/{id}/approve`            | Approve one as a learned synonym         |
+| `POST`   | `/v1/products/learned-synonyms/{id}/dismiss`            | Dismiss one                              |
 | `POST`   | `/v1/products/{productId}/synonyms`                     | Add a synonym                            |
 | `DELETE` | `/v1/products/{productId}/synonyms/{synonymId}`         | Remove a synonym                         |
 | `GET`    | `/v1/products/{productId}/alternatives`                 | Alternatives, in the requested direction |
@@ -70,7 +73,7 @@ Trade vocabulary that improves lexical matching.
 | Value      | Who writes it                                       |
 | ---------- | --------------------------------------------------- |
 | `MANUAL`   | A person, from the backoffice. This is the default. |
-| `LEARNED`  | The matching pipeline, proposing from real requests |
+| `LEARNED`  | «Coti aprendió», from repeated seller corrections   |
 | `IMPORTED` | The bulk catalog import, and the seed               |
 
 **The endpoint accepts only `MANUAL` and `LEARNED`.** `IMPORTED` is written by the bulk
@@ -81,6 +84,18 @@ A repeated term on the same product returns **409**, enforced by `uq_product_syn
 unique over `(account_id, product_id, lower(term))` — case-insensitive, because "Portland"
 and "portland" are the same term to a matcher. The insert uses it as its `ON CONFLICT`
 target, so two simultaneous requests carrying the same term cannot both pass.
+
+**«Coti aprendió»** (`GET /v1/products/learned-synonyms`, administrators) proposes synonyms from the
+seller's catalog corrections: a client phrase corrected to the same active product at least
+`QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT` times (default 3), that is neither the product's name nor
+already its synonym (case and spacing aside), most repeated first. `POST …/{id}/approve` stores it as
+a `LEARNED` synonym with `learned_support`, the corrections that backed it; `POST …/{id}/dismiss`
+sets `quote_correction_memory.synonym_dismissed_at`, so it is not proposed again. Nothing becomes a
+synonym until approved. A phrase longer than a synonym's 255 characters is not proposed. An
+approved synonym stays if sellers later correct the phrase to another product; a dismissal lives on
+the correction, so a phrase pruned from memory or re-taught to another product can be proposed again.
+In the order detail, `learned_items` maps a line whose wording is a learned
+synonym of its product to that count, which the workspace shows as «Aprendido de N correcciones».
 
 ## Alternatives
 

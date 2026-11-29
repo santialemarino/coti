@@ -276,6 +276,9 @@ type RfqDetail struct {
 	SplitFrom *SplitOrder
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
 	BoughtProductIDs []uuid.UUID
+	// LearnedItems counts, per line whose wording is an approved learned synonym of its product, the
+	// seller corrections that taught it.
+	LearnedItems map[uuid.UUID]int
 	// IntakeAppendedAt is when a later WhatsApp message joined this order, which the seller can split
 	// back out while the order is unquoted.
 	IntakeAppendedAt *time.Time

@@ -662,6 +662,9 @@ type QuoteCorrectionConfig struct {
 	MaxPatternsPerAccount     int
 	MaxInterpretationExamples int
 	ProcessingBatchSize       int
+	// SynonymMinSupport is how many times sellers must make the same catalog correction before
+	// «Coti aprendió» proposes it as a synonym.
+	SynonymMinSupport int
 }
 
 // QuoteQualityConfig bounds the durable post-send evaluation retry.
@@ -1062,6 +1065,7 @@ func Load() (*Config, error) {
 			MaxPatternsPerAccount:     getInt("QUOTE_CORRECTION_MAX_PATTERNS_PER_ACCOUNT", 1000, &problems),
 			MaxInterpretationExamples: getInt("QUOTE_CORRECTION_MAX_INTERPRETATION_EXAMPLES", 3, &problems),
 			ProcessingBatchSize:       getInt("QUOTE_CORRECTION_PROCESSING_BATCH_SIZE", 100, &problems),
+			SynonymMinSupport:         getInt("QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT", 3, &problems),
 		},
 		QuoteLogo: QuoteLogoConfig{
 			FetchTimeout: getDuration("QUOTE_LOGO_FETCH_TIMEOUT_SECONDS", 3*time.Second, &problems),
@@ -1365,6 +1369,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.QuoteCorrection.ProcessingBatchSize < 1 {
 		problems = append(problems, "QUOTE_CORRECTION_PROCESSING_BATCH_SIZE must be greater than zero")
+	}
+	if cfg.QuoteCorrection.SynonymMinSupport < 2 {
+		problems = append(problems, "QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT must be at least 2: one correction is not a repetition")
 	}
 	if cfg.QuoteQuality.ProcessingBatchSize < 1 {
 		problems = append(problems, "QUOTE_QUALITY_PROCESSING_BATCH_SIZE must be greater than zero")

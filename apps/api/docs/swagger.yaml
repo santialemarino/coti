@@ -2152,6 +2152,30 @@ definitions:
     - type
     - version_id
     type: object
+  dto.LearnedSynonymSuggestionListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.LearnedSynonymSuggestionResponse'
+        type: array
+    type: object
+  dto.LearnedSynonymSuggestionResponse:
+    properties:
+      id:
+        type: string
+      last_seen_at:
+        type: string
+      product_code:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      support:
+        type: integer
+      term:
+        type: string
+    type: object
   dto.LoginRequest:
     properties:
       email:
@@ -3462,6 +3486,13 @@ definitions:
         items:
           $ref: '#/definitions/dto.QuoteItemResponse'
         type: array
+      learned_items:
+        additionalProperties:
+          type: integer
+        description: |-
+          LearnedItems maps a line id to the seller corrections that taught the learned synonym it is
+          worded as.
+        type: object
       original_text:
         type: string
       public_attachments:
@@ -4094,6 +4125,10 @@ definitions:
         type: string
       id:
         type: string
+      learned_support:
+        description: LearnedSupport is how many seller corrections backed a LEARNED
+          synonym; null otherwise.
+        type: integer
       product_id:
         type: string
       source:
@@ -8931,6 +8966,98 @@ paths:
       summary: Preview bulk catalog changes
       tags:
       - catalog
+  /v1/products/learned-synonyms:
+    get:
+      description: Returns the account's catalog corrections that sellers made at
+        least QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT times, to an active product, that
+        are neither its name nor already its synonym and that nobody dismissed, the
+        most repeated first. Nothing becomes a synonym until approved.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LearnedSynonymSuggestionListResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List «Coti aprendió» suggestions
+      tags:
+      - products
+  /v1/products/learned-synonyms/{suggestionId}/approve:
+    post:
+      description: Adds the corrected phrase as a LEARNED synonym of its product,
+        recording how many corrections backed it. 404 when it is no longer a suggestion.
+      parameters:
+      - description: Suggestion ID
+        in: path
+        name: suggestionId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.SynonymResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: The product already carries the term
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve a «Coti aprendió» suggestion
+      tags:
+      - products
+  /v1/products/learned-synonyms/{suggestionId}/dismiss:
+    post:
+      parameters:
+      - description: Suggestion ID
+        in: path
+        name: suggestionId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Dismiss a «Coti aprendió» suggestion
+      tags:
+      - products
   /v1/promotions:
     get:
       description: Returns every promotion rule of the account, inactive ones included,
