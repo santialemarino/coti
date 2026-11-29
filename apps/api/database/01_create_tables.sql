@@ -571,6 +571,9 @@ CREATE TABLE inbound_channel_message (
   kind                 inbound_message_kind,
   -- Set when the seller puts a message that is not an order away.
   dismissed_at         TIMESTAMPTZ,
+  -- An email's own Message-ID and its Gmail thread, so a reply can find the order its thread is about.
+  email_message_id     VARCHAR(255),
+  email_thread_id      VARCHAR(255),
   CONSTRAINT uq_inbound_channel_message_external UNIQUE (channel_id, external_message_id),
   CONSTRAINT ck_inbound_channel_message_target CHECK (
     (rfq_id IS NOT NULL AND quote_message_id IS NULL AND kind IS NULL)
@@ -579,6 +582,13 @@ CREATE TABLE inbound_channel_message (
   CONSTRAINT ck_inbound_channel_message_dismissed
     CHECK (dismissed_at IS NULL OR kind IS NOT NULL)
 );
+
+CREATE INDEX idx_inbound_channel_message_email_message
+  ON inbound_channel_message (account_id, channel_id, email_message_id)
+  WHERE email_message_id IS NOT NULL;
+CREATE INDEX idx_inbound_channel_message_email_thread
+  ON inbound_channel_message (account_id, channel_id, email_thread_id)
+  WHERE email_thread_id IS NOT NULL;
 
 CREATE TABLE gmail_mailbox (
   channel_id               UUID PRIMARY KEY REFERENCES channel(id),

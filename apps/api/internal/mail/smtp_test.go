@@ -359,6 +359,29 @@ func TestSMTPMailer_Send_ActsForTheSupplierInTheCustomersThread(t *testing.T) {
 	}
 }
 
+func TestSMTPMailer_Send_FoldsALongEncodedSubject(t *testing.T) {
+	t.Parallel()
+	server := startFakeSMTP(t, nil)
+	subject := "Re: " + strings.Repeat("🧱", 200)
+	if err := NewSMTPMailer(smtpConfig(t, server.addr, false)).Send(context.Background(),
+		domain.EmailMessage{To: testTo, Subject: subject, TextBody: smtpText}); err != nil {
+		t.Fatalf("Send() = %v, want no error", err)
+	}
+	got := server.delivered(t)
+	for _, line := range strings.Split(got.data, "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("a header line runs %d characters, over RFC 5322's 998", len(line))
+		}
+	}
+	msg, err := netmail.ReadMessage(strings.NewReader(got.data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); err != nil || decoded != subject {
+		t.Fatalf("Subject = %q (%v), want the original back", decoded, err)
+	}
+}
+
 func TestSMTPMailer_Send_AuthenticatesWhenTheServerOffersIt(t *testing.T) {
 	t.Parallel()
 	server := startFakeSMTP(t, []string{"AUTH PLAIN"})

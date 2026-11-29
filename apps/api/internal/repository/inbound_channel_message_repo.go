@@ -47,15 +47,68 @@ func (r *InboundChannelMessageRepository) Reserve(ctx context.Context, q Querier
 		`INSERT INTO inbound_channel_message
 			(id, account_id, branch_id, channel_id, rfq_id, quote_message_id, kind,
 			 external_message_id, sender_id, sender_label, body, payload, provider_received_at,
-			 dismissed_at)
+			 dismissed_at, email_message_id, email_thread_id)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13,
-			 CASE WHEN $14::boolean THEN now() END)
+			 CASE WHEN $14::boolean THEN now() END, $15, $16)
 		 ON CONFLICT (channel_id, external_message_id) DO UPDATE
 		 SET external_message_id = EXCLUDED.external_message_id
 		 RETURNING `+inboundChannelMessageColumns,
 		in.ID, accountID, branchID, channelID, in.RFQID, in.QuoteMessageID, in.Kind,
 		in.ExternalMessageID, in.SenderID, in.SenderLabel, in.Body, in.Payload,
-		in.ProviderReceivedAt, in.Dismissed))
+		in.ProviderReceivedAt, in.Dismissed, in.EmailMessageID, in.EmailThreadID))
+}
+
+// FindEmailThreadRFQ returns the order of an earlier email from sender that the reply answers on the
+// channel, the one it opened or joined or whose quote conversation it continued: one whose Message-ID
+// it names, the latest of them, or failing that the latest in its provider thread. It returns nil
+// when the reply answers no known email.
+func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context, q Querier,
+	accountID, branchID, channelID uuid.UUID, sender, threadID string, referenced []string,
+) (*uuid.UUID, error) {
+	var rfqID uuid.UUID
+	err := q.QueryRow(ctx,
+		`SELECT COALESCE(message.rfq_id, quote.rfq_id) FROM inbound_channel_message message
+		 LEFT JOIN quote_message ON quote_message.account_id = message.account_id
+		   AND quote_message.id = message.quote_message_id
+		 LEFT JOIN quote ON quote.account_id = message.account_id AND quote.branch_id = message.branch_id
+		   AND quote.id = quote_message.quote_id
+		 WHERE message.account_id = $1 AND message.branch_id = $2 AND message.channel_id = $3
+		   AND COALESCE(message.rfq_id, quote.rfq_id) IS NOT NULL
+		   AND $4 <> '' AND lower(message.sender_id) = lower($4)
+		   AND (message.email_message_id = ANY($6) OR ($5 <> '' AND message.email_thread_id = $5))
+		 ORDER BY message.email_message_id = ANY($6) DESC, message.provider_received_at DESC,
+		   message.id DESC
+		 LIMIT 1`,
+		accountID, branchID, channelID, sender, threadID, referenced).Scan(&rfqID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &rfqID, nil
+}
+
+// EmailThreadStart returns the first mail from sender that rfqID began with, or nil when the order
+// did not begin with one from that address.
+func (r *InboundChannelMessageRepository) EmailThreadStart(ctx context.Context, q Querier,
+	accountID, branchID, rfqID uuid.UUID, sender string,
+) (*domain.EmailThreadStart, error) {
+	var thread domain.EmailThreadStart
+	err := q.QueryRow(ctx,
+		`SELECT email_message_id, COALESCE(payload->>'subject', '') FROM inbound_channel_message
+		 WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3 AND email_message_id IS NOT NULL
+		   AND $4 <> '' AND lower(sender_id) = lower($4)
+		 ORDER BY provider_received_at, id
+		 LIMIT 1`,
+		accountID, branchID, rfqID, sender).Scan(&thread.MessageID, &thread.Subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &thread, nil
 }
 
 // ListOpenNonOrders lists a branch's messages that opened no order and no seller put away,

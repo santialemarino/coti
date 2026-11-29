@@ -70,6 +70,11 @@ type InboundEmailMessage struct {
 	ProviderReceivedAt    time.Time
 	// InternetMessageID is the validated RFC 5322 Message-ID, angle brackets included.
 	InternetMessageID string
+	// ReferencedMessageIDs are the messages this one answers (In-Reply-To, References); empty when
+	// it starts a conversation.
+	ReferencedMessageIDs []string
+	// ThreadID is the provider's thread, when it keeps one (Gmail).
+	ThreadID string
 	// Automated is set by Auto-Submitted, Precedence bulk/list/junk or mailing-list headers.
 	Automated bool
 }
@@ -139,4 +144,7 @@ type NewInboundChannelMessage struct {
 	Body               string
 	Payload            []byte
 	ProviderReceivedAt time.Time
+	// EmailMessageID and EmailThreadID are an email's own Message-ID and provider thread.
+	EmailMessageID *string
+	EmailThreadID  *string
 }

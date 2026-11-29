@@ -206,7 +206,8 @@ send's destination is the address the quote actually reached.
 
 - **The sender's forms.** Meta's `wa_id` is digits only, and an Argentine mobile is written both
   with and without the 9 after `54`; `domain.InboundSenderDestinations` returns `+<wa_id>` plus the
-  other Argentine form, and either matches a destination.
+  other Argentine form, and either matches a destination. An email sender is its bare address,
+  lowercased as sends store it.
 - **A named quote wins.** A message naming one of the sender's live quotes by number (`COT-000027`,
   `#27`, «cotización 27», «la 27»; `domain.QuoteReferences`) joins that quote. A number that is not
   one of them, or one followed by «de» («la 9 de julio»), is ignored. The other live quotes stay
@@ -225,8 +226,9 @@ send's destination is the address the quote actually reached.
 
 A joined message is written in one tenant transaction with its reservation: the `CLIENT`
 `quote_message`, its window, and the `inbound_channel_message` pointing at it. The router takes a
-resolved route and a sender, not a WhatsApp payload, so an email inbox can reuse it once
-`InboundSenderDestinations` learns that channel.
+resolved route and a sender, not a WhatsApp payload, and the Gmail inbox uses it too (see
+[Gmail intake](gmail-intake.md)). A `NEW_ORDER` batch becomes an order on the channel its messages
+arrived through.
 
 ### Message windows
 

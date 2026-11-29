@@ -111,6 +111,7 @@ type ConversationCandidate struct {
 	QuoteID     uuid.UUID
 	QuoteNumber int64
 	QuoteSendID uuid.UUID
+	RFQID       uuid.UUID
 	SentAt      time.Time
 }
 
@@ -128,8 +129,16 @@ type ConversationRoute struct {
 
 // InboundSenderDestinations returns every quote_send.destination form an inbound sender may have
 // been sent to on a channel type. A WhatsApp sender is Meta's digits-only wa_id; an Argentine
-// mobile is written both with and without the 9 after the country code.
+// mobile is written both with and without the 9 after the country code. An email sender is its
+// address, lowercased as quote sends store it.
 func InboundSenderDestinations(channelType ChannelType, senderID string) ([]string, error) {
+	if channelType == ChannelTypeEmail {
+		address := strings.ToLower(strings.TrimSpace(senderID))
+		if address == "" || !strings.Contains(address, "@") || strings.ContainsAny(address, " <>\t\r\n") {
+			return nil, fmt.Errorf("%w: an email sender is a bare address", ErrInvalidInput)
+		}
+		return []string{address}, nil
+	}
 	if channelType != ChannelTypeWhatsApp {
 		return nil, fmt.Errorf("%w: %s has no inbound conversation routing", ErrInvalidInput, channelType)
 	}

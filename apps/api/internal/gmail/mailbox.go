@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/santialemarino/coti/apps/api/internal/domain"
@@ -95,6 +96,10 @@ func (m *Mailbox) ReadMessage(ctx context.Context, id string) (domain.InboundEma
 	result.Subject = parsed.Subject
 	result.Body = parsed.Text
 	result.InternetMessageID = parsed.MessageID
+	result.ReferencedMessageIDs = parsed.Referenced
+	if validThreadID(message.ThreadID) {
+		result.ThreadID = message.ThreadID
+	}
 	result.Automated = parsed.Automated
 	for _, part := range parsed.Attachments {
 		result.Attachments = append(result.Attachments, domain.InboundEmailAttachment{
@@ -103,4 +108,14 @@ func (m *Mailbox) ReadMessage(ctx context.Context, id string) (domain.InboundEma
 		})
 	}
 	return result, nil
+}
+
+// validThreadID accepts Gmail's thread ids, which are short hexadecimal strings.
+func validThreadID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	return !strings.ContainsFunc(id, func(r rune) bool {
+		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F')
+	})
 }

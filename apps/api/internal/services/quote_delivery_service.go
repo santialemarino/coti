@@ -129,6 +129,12 @@ type quoteEmailSender interface {
 	Send(ctx context.Context, out OutboundMail) error
 }
 
+// quoteEmailThreads finds the customer's mail a quote's order began with, so its email answers there.
+type quoteEmailThreads interface {
+	EmailThreadStart(ctx context.Context, q repository.Querier, accountID, branchID, rfqID uuid.UUID,
+		sender string) (*domain.EmailThreadStart, error)
+}
+
 type quoteRepresentationEnsurer interface {
 	Ensure(ctx context.Context, tenant domain.Tenant,
 		quoteID uuid.UUID) (*domain.QuoteRepresentationResult, error)
@@ -174,6 +180,7 @@ type QuoteDeliveryService struct {
 	portalContacts      quotePortalContactReader
 	recentSenders       quoteRecentSenderReader
 	templates           domain.QuoteWhatsAppTemplates
+	emailThreads        quoteEmailThreads
 	now                 func() time.Time
 	log                 *slog.Logger
 }
@@ -191,6 +198,12 @@ func (s *QuoteDeliveryService) WithRepresentationService(
 	representations quoteRepresentationEnsurer,
 ) *QuoteDeliveryService {
 	s.representations = representations
+	return s
+}
+
+// WithEmailThreads lets a quote's email answer in the thread of the mail its order began with.
+func (s *QuoteDeliveryService) WithEmailThreads(threads quoteEmailThreads) *QuoteDeliveryService {
+	s.emailThreads = threads
 	return s
 }
 
@@ -826,6 +839,11 @@ func (s *QuoteDeliveryService) dispatch(ctx context.Context, tenant domain.Tenan
 		s.log.WarnContext(ctx, "whatsapp channel credentials are unavailable",
 			slog.String("quote_id", quote.ID.String()), slog.Any("error", credentialsErr))
 	}
+	threads, threadsErr := s.quoteEmailThreads(ctx, tenant, quote, sends)
+	if threadsErr != nil {
+		s.log.WarnContext(ctx, "quote email threads are unavailable; sending unthreaded",
+			slog.String("quote_id", quote.ID.String()), slog.Any("error", threadsErr))
+	}
 	outcomes := make([]domain.QuoteSendOutcome, 0, len(sends))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -895,11 +913,20 @@ func (s *QuoteDeliveryService) dispatch(ctx context.Context, tenant domain.Tenan
 						Heading: "Seguimiento de cotización", Paragraphs: []string{*send.Message},
 						ActionLabel: "Ver cotización"}
 				}
+				// In the customer's own thread when the order began with their mail; otherwise the
+				// subject names the quote, so a reply finds it.
+				subject, inReplyTo := content.Subject, ""
+				if reference := domain.QuoteReference(quote.Number); !strings.Contains(subject, reference) {
+					subject += " · " + reference
+				}
+				if thread := threads[send.Destination]; thread != nil {
+					subject, inReplyTo = replySubject(thread.Subject, subject), thread.MessageID
+				}
 				err = s.email.Send(ctx, OutboundMail{AccountID: tenant.AccountID,
 					UserID: &tenant.UserID, ClientID: clientID, QuoteID: &quote.ID,
 					Event: domain.NotificationEventQuoteSent, To: send.Destination,
 					FromName: fromName, ReplyTo: replyTo, ReplyToName: replyToName,
-					Subject: content.Subject, Heading: content.Heading,
+					Subject: subject, InReplyTo: inReplyTo, Heading: content.Heading,
 					Paragraphs: content.Paragraphs, Items: content.Items, Closing: content.Closing,
 					ActionLabel: content.ActionLabel, ActionURL: message.Link,
 					Attachments: message.Attachments})
@@ -920,6 +947,35 @@ func (s *QuoteDeliveryService) dispatch(ctx context.Context, tenant domain.Tenan
 	}
 	wg.Wait()
 	return outcomes
+}
+
+// quoteEmailThreads returns, per email destination, the mail from that address the quote's order
+// began with.
+func (s *QuoteDeliveryService) quoteEmailThreads(ctx context.Context, tenant domain.Tenant,
+	quote domain.Quote, sends []domain.QuoteSend,
+) (map[string]*domain.EmailThreadStart, error) {
+	threads := map[string]*domain.EmailThreadStart{}
+	if s.emailThreads == nil {
+		return threads, nil
+	}
+	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		for _, send := range sends {
+			if send.ChannelType != domain.ChannelTypeEmail {
+				continue
+			}
+			if _, done := threads[send.Destination]; done {
+				continue
+			}
+			thread, err := s.emailThreads.EmailThreadStart(ctx, q, tenant.AccountID, tenant.BranchID,
+				quote.RFQID, send.Destination)
+			if err != nil {
+				return err
+			}
+			threads[send.Destination] = thread
+		}
+		return nil
+	})
+	return threads, err
 }
 
 func (s *QuoteDeliveryService) whatsAppCredentials(ctx context.Context, tenant domain.Tenant,

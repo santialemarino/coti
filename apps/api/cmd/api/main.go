@@ -306,6 +306,8 @@ func run() error {
 		intake := services.NewEmailInboundService(db, inboundChannelMessageRepo, rfqRepo,
 			rfqAttachmentRepo, channelRepo, objectStorage.Storage, cfg.Storage.MaxFileSize).
 			WithContacts(contactService).
+			WithThreads(inboundChannelMessageRepo, intakeWindowRepo, rfqRepo).
+			WithConversations(conversationService, cfg.Gmail.SignatureImageMaxBytes).
 			WithRecordedCallback(wakeAttachments)
 		gmailWorker = services.NewGmailSyncWorker(db, mailboxes, channelSealer,
 			gmail.NewFactory(cfg.Gmail), services.NewEmailSyncService(intake), cfg.Gmail.PollInterval, log)
@@ -343,6 +345,7 @@ func run() error {
 		quoteQualityService, cfg.Web.WebAppURL, nil, log).
 		WithRepresentationService(quoteRepresentationService).
 		WithSelectionSnapshots(quoteRepresentationRepo).
+		WithEmailThreads(inboundChannelMessageRepo).
 		WithClientActions(clientActionRepo, userRepo).
 		WithMessages(quoteMessageRepo, messageBatchRepo).
 		WithDraftDiscounts(quoteDiscountRepo, promotionRepo, quoteRepo).

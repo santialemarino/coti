@@ -388,4 +388,11 @@ func TestContactNameReply_EmailPromptAnswersAsTheSupplierMailbox(t *testing.T) {
 	if _, err := delivery.SendContact(ctx, domain.ContactMessage{AccountID: account, Kind: domain.ChannelTypeEmail, To: "cliente@example.test", Body: "x"}); err == nil {
 		t.Fatal("a contact mail without a purpose was sent")
 	}
+	// Answering a mail with a subject, the reply keeps it, so the customer's inbox threads the two.
+	if _, err := delivery.SendContact(ctx, domain.ContactMessage{AccountID: account, BranchID: branch, ChannelID: channel, Purpose: domain.ContactPurposeAcknowledgement, Kind: domain.ChannelTypeEmail, To: "cliente@example.test", Body: "fixed", InReplyTo: "<order@mail.test>", ReplySubject: "Pedido obra"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mailer.sent[len(mailer.sent)-1]; got.Subject != "Re: Pedido obra" || got.InReplyTo != "<order@mail.test>" {
+		t.Errorf("acknowledgement = %q in reply to %q, want the customer's subject answered", got.Subject, got.InReplyTo)
+	}
 }

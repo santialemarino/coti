@@ -124,6 +124,9 @@ type GmailConfig struct {
 	MaxRawBytes    int64
 	MaxJSONBytes   int64
 	MaxParts       int
+	// SignatureImageMaxBytes bounds the inline images, together, a mail may carry and still continue a
+	// quote's conversation, which keeps no files: a logo passes, a photographed list opens an order.
+	SignatureImageMaxBytes int64
 }
 
 // Enabled reports whether an OAuth client has been configured.
@@ -169,6 +172,9 @@ func (g GmailConfig) problems() []string {
 	}
 	if g.MaxParts <= 0 {
 		problems = append(problems, "GMAIL_MAX_MIME_PARTS must be greater than zero")
+	}
+	if g.SignatureImageMaxBytes < 0 {
+		problems = append(problems, "GMAIL_SIGNATURE_IMAGE_MAX_BYTES must not be negative")
 	}
 	return problems
 }
@@ -1148,6 +1154,8 @@ func Load() (*Config, error) {
 			MaxRawBytes:    int64(getInt("GMAIL_MAX_RAW_BYTES", 50*1024*1024, &problems)),
 			MaxJSONBytes:   int64(getInt("GMAIL_MAX_JSON_BYTES", 72*1024*1024, &problems)),
 			MaxParts:       getInt("GMAIL_MAX_MIME_PARTS", 200, &problems),
+			SignatureImageMaxBytes: int64(getInt("GMAIL_SIGNATURE_IMAGE_MAX_BYTES", 64*1024,
+				&problems)),
 		},
 		ARCA: ARCASetupConfig{
 			EncryptionKey:  getBase64Key("ARCA_SETUP_ENCRYPTION_KEY", channelKeyLength, &problems),

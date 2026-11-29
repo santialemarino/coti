@@ -71,6 +71,52 @@ func (r *RFQIntakeWindowRepository) FindAppendable(ctx context.Context, q Querie
 		accountID, branchID, channelID, senderID, since))
 }
 
+// Appendable reports whether rfqID can still take a reply: not archived, and either unread with no
+// quote or holding an unarchived DRAFT. It locks the quote, then the order, so neither can be sent or
+// archived before the caller's transaction ends, and two replies to one order take turns.
+func (r *RFQIntakeWindowRepository) Appendable(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID,
+) (bool, error) {
+	var quoted, draft bool
+	err := q.QueryRow(ctx, `SELECT current_status = 'DRAFT' AND archived_at IS NULL FROM quote
+		WHERE account_id = $1 AND rfq_id = $2 FOR SHARE`, accountID, rfqID).Scan(&draft)
+	if err == nil {
+		quoted = true
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	var open, received bool
+	err = q.QueryRow(ctx, `SELECT archived_at IS NULL, status = 'RECEIVED' FROM rfq
+		WHERE account_id = $1 AND id = $2 FOR NO KEY UPDATE`, accountID, rfqID).Scan(&open, &received)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return open && ((!quoted && received) || draft), nil
+}
+
+// MarkAppended records that later material joined rfqID at at, in its window, opening one for an order
+// that never had one. As with Reopen, only a drafted order is marked, and the earliest mark is kept.
+func (r *RFQIntakeWindowRepository) MarkAppended(ctx context.Context, q Querier,
+	in domain.NewIntakeWindow,
+) error {
+	_, err := q.Exec(ctx, `INSERT INTO rfq_intake_window
+		 (account_id, rfq_id, branch_id, channel_id, sender_id, opened_at, closes_at, appended_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7,
+		         CASE WHEN EXISTS (SELECT 1 FROM quote WHERE quote.account_id = $1 AND quote.rfq_id = $2)
+		              THEN now() END)
+		 ON CONFLICT (account_id, rfq_id) DO UPDATE
+		 SET opened_at = EXCLUDED.opened_at, closes_at = EXCLUDED.closes_at,
+		     appended_at = CASE WHEN EXISTS (SELECT 1 FROM quote
+		                                      WHERE quote.account_id = $1 AND quote.rfq_id = $2)
+		                        THEN COALESCE(rfq_intake_window.appended_at, now())
+		                        ELSE rfq_intake_window.appended_at END`,
+		in.AccountID, in.RFQID, in.BranchID, in.ChannelID, in.SenderID, in.OpenedAt, in.ClosesAt)
+	return err
+}
+
 // Open records the window a new order was opened with.
 func (r *RFQIntakeWindowRepository) Open(ctx context.Context, q Querier,
 	in domain.NewIntakeWindow,
