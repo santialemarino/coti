@@ -210,6 +210,7 @@ type RFQService struct {
 	matcher             rfqLineMatcher
 	priceSelector       rfqPriceSelector
 	productAlternatives productAlternativeReader
+	learnedSynonyms     learnedSynonymLister
 	combos              comboSuggestionReader
 	memories            interpretationMemoryFinder
 	// clientActions trails the customer responses the quote's versions received; the detail
@@ -290,6 +291,12 @@ func (s *RFQService) WithPriceSelection(selector rfqPriceSelector) *RFQService {
 // WithProductAlternatives adds configured ECONOMY and PREMIUM offers to eligible draft lines.
 func (s *RFQService) WithProductAlternatives(alternatives productAlternativeReader) *RFQService {
 	s.productAlternatives = alternatives
+	return s
+}
+
+// WithLearnedSynonyms wires the approved learned synonyms the workspace credits a line to.
+func (s *RFQService) WithLearnedSynonyms(synonyms learnedSynonymLister) *RFQService {
+	s.learnedSynonyms = synonyms
 	return s
 }
 
@@ -533,6 +540,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 					return boughtErr
 				}
 				detail.BoughtProductIDs = bought
+				learned, learnedErr := s.learnedItems(ctx, q, tenant.AccountID, items)
+				if learnedErr != nil {
+					return learnedErr
+				}
+				detail.LearnedItems = learned
 
 				detail.Discounts = []domain.QuoteDiscount{}
 				if s.discounts != nil {

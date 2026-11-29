@@ -54,6 +54,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", "CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT",
 		"CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", "CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT",
 		"CATALOG_MATCH_REVIEW_FLOOR_PERCENT", "CATALOG_MATCH_REVIEW_MAX_LINES",
+		"QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT",
 		"CATALOG_IMPORT_MAX_BYTES",
 		"PRICE_IMPORT_MAX_BYTES",
 		"JOB_TIMEOUT_MINUTES",
@@ -1057,6 +1058,11 @@ func TestLoad_Invalid(t *testing.T) {
 			},
 			wantSub: "CATALOG_MATCH_REVIEW_FLOOR_PERCENT (60) must not exceed " +
 				"CATALOG_MATCH_MIN_CONFIDENCE_PERCENT (55)",
+		},
+		{
+			name:    "a learned synonym from a single correction",
+			mutate:  func(e map[string]string) { e["QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT"] = "1" },
+			wantSub: "QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT must be at least 2",
 		},
 		{
 			name:    "a negative review cap",

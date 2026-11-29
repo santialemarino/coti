@@ -892,6 +892,7 @@ func toRfqDetailResponse(
 		AcceptedByReply:      detail.AcceptedByReply(),
 		IntakeAppendedAt:     detail.IntakeAppendedAt,
 		BoughtProductIDs:     detail.BoughtProductIDs,
+		LearnedItems:         detail.LearnedItems,
 	}
 	if split := detail.SplitFrom; split != nil {
 		resp.SplitFrom = &dto.SplitOrderResponse{RFQID: split.RFQID, QuoteNumber: split.QuoteNumber,

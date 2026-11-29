@@ -215,6 +215,7 @@ func run() error {
 		WithPrices(productPriceRepo).
 		WithPriceSelection(services.NewRFQPriceSelectionService(db, productRepo, productPriceRepo, cfg.Catalog)).
 		WithProductAlternatives(productAlternativeRepo).
+		WithLearnedSynonyms(productSynonymRepo).
 		WithCombos(comboRepo).
 		WithClientActions(clientActionRepo).
 		WithInboundMessages(inboundChannelMessageRepo).
@@ -366,10 +367,12 @@ func run() error {
 				RequireVerifiedEmail: cfg.Auth.RequireVerifiedEmail,
 				MailDelivers:         cfg.Mail.Delivers(),
 			}, deliveryhttp.MailAllowance(cfg, rateLimit)),
-			Branch:         handler.NewBranchHandler(branchService),
-			Rfq:            handler.NewRfqHandler(rfqService, highConfidence),
-			Channel:        handler.NewChannelHandler(channelService).WithWhatsAppSignup(signup, signupEnabled, cfg.WhatsApp.SignupAppID, cfg.WhatsApp.SignupConfigID, cfg.WhatsApp.GraphAPIVersion),
-			Product:        handler.NewProductHandler(productService, cfg.Storage.MaxFileSize),
+			Branch:  handler.NewBranchHandler(branchService),
+			Rfq:     handler.NewRfqHandler(rfqService, highConfidence),
+			Channel: handler.NewChannelHandler(channelService).WithWhatsAppSignup(signup, signupEnabled, cfg.WhatsApp.SignupAppID, cfg.WhatsApp.SignupConfigID, cfg.WhatsApp.GraphAPIVersion),
+			Product: handler.NewProductHandler(productService, cfg.Storage.MaxFileSize),
+			LearnedSynonym: handler.NewLearnedSynonymHandler(services.NewLearnedSynonymService(db,
+				quoteCorrectionRepo, productSynonymRepo, cfg.QuoteCorrection, cfg.Catalog.MaxPageSize)),
 			BranchCatalog:  handler.NewBranchCatalogHandler(branchCatalogService),
 			RFQ:            handler.NewRFQHandler(rfqService, cfg.Storage.MaxFileSize, highConfidence),
 			RFQAttachment:  handler.NewRFQAttachmentHandler(rfqAttachmentService, cfg.Storage.MaxFileSize),

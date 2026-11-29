@@ -102,6 +102,8 @@ type SynonymResponse struct {
 	Term      string    `json:"term"`
 	Source    string    `json:"source"`
 	CreatedAt time.Time `json:"created_at"`
+	// LearnedSupport is how many seller corrections backed a LEARNED synonym; null otherwise.
+	LearnedSupport *int `json:"learned_support"`
 }
 
 // SynonymListResponse is returned by GET /v1/products/:productId/synonyms.

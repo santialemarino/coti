@@ -383,7 +383,11 @@ CREATE TABLE product_synonym (
   source     product_synonym_source NOT NULL DEFAULT 'MANUAL',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   search_document TSVECTOR
-    GENERATED ALWAYS AS (to_tsvector('spanish_unaccent'::regconfig, term)) STORED
+    GENERATED ALWAYS AS (to_tsvector('spanish_unaccent'::regconfig, term)) STORED,
+  -- How many seller corrections backed a learned synonym when it was approved.
+  learned_support INTEGER,
+  CONSTRAINT ck_product_synonym_learned_support
+    CHECK (learned_support IS NULL OR (source = 'LEARNED' AND learned_support > 0))
 );
 
 -- Validity-versioned history: never updated in place.
@@ -914,6 +918,8 @@ CREATE TABLE quote_correction_memory (
   last_used_at      TIMESTAMPTZ,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_error        TEXT,
+  -- An administrator's «Descartar» on the «Coti aprendió» suggestion this correction makes.
+  synonym_dismissed_at TIMESTAMPTZ,
   CONSTRAINT ck_quote_correction_memory_payload CHECK (
     (kind = 'INTERPRETATION' AND corrected_items IS NOT NULL
       AND jsonb_typeof(corrected_items) = 'array' AND product_id IS NULL)
