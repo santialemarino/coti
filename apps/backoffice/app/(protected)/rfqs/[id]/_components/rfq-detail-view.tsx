@@ -99,6 +99,7 @@ export function RfqDetailView({
   const quoteId = detail.quote?.id ?? null;
   // The order's own branch, which is what every write on this screen is scoped to.
   const branchId = detail.rfq.branch_id;
+  const missingQuantityCount = items.filter((item) => Number(item.quantity) <= 0).length;
   const quoteStatus = detail.quote?.current_status ?? null;
   // Business status the seller sees: DRAFT (an internal quote_state) reads as GENERATED here.
   // A requested revision remains a mutable draft until the seller accepts its materials.
@@ -522,6 +523,7 @@ export function RfqDetailView({
         onRefresh={refreshDetail}
         readOnly={archived || detail.version?.is_immutable === true}
         boughtProductIds={detail.bought_product_ids}
+        learnedItems={detail.learned_items}
       />
 
       {quoteId && quoteStatus === 'QUOTED' && !archived ? (
@@ -561,7 +563,7 @@ export function RfqDetailView({
       ) : null}
 
       {isDraft && quoteId && (
-        <div className="flex justify-end">
+        <div className="flex flex-col items-end gap-y-2">
           <PendingButton
             type="button"
             onClick={handleGenerate}
@@ -570,6 +572,11 @@ export function RfqDetailView({
           >
             {t('detail.items.generate')}
           </PendingButton>
+          {missingQuantityCount > 0 ? (
+            <p className="text-right text-paragraph-sm text-warning-foreground">
+              {t('detail.items.quantityMissingHint', { count: missingQuantityCount })}
+            </p>
+          ) : null}
         </div>
       )}
     </div>

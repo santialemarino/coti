@@ -202,7 +202,7 @@ func TestRFQService_CreateTextDraft_SeparatesPriceDirectionsAndDoesNotConvertSan
 			if *items[1].ProductID != premium.Product.ID || items[1].MatchStatus != domain.ItemMatchStatusMatched {
 				t.Fatalf("cement = %+v, want the highest current price", items[1])
 			}
-			if unit == "mt" && (items[0].MatchStatus != domain.ItemMatchStatusAmbiguous || *items[0].Unit != "mt") {
+			if unit == "mt" && (items[0].MatchStatus != domain.ItemMatchStatusAmbiguous || *items[0].Unit != "m") {
 				t.Fatalf("sand = %+v, want review without converting metres to volume", items[0])
 			}
 			if unit == "m3" && (*items[0].ProductID != economy.Product.ID || items[0].MatchStatus != domain.ItemMatchStatusMatched) {

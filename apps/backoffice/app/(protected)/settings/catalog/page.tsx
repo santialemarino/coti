@@ -5,6 +5,7 @@ import { Callout, Card, CardContent, CardHeader } from '@repo/ui/components';
 import { PageHeader } from '@/app/(protected)/_components/page-header';
 import { ProductManager } from '@/app/(protected)/settings/catalog/_components/product-manager';
 import { CatalogImport } from '@/components/catalog-import';
+import { ROUTES } from '@/config/routes';
 import { getAccount } from '@/lib/api/account';
 import { getBranches } from '@/lib/api/branches';
 import { getProducts, getProductTaxonomy } from '@/lib/api/products';
@@ -58,6 +59,9 @@ export default async function CatalogSettingsPage({
         branches={branches}
         activeBranchId={activeBranchId ?? undefined}
         bulkEditTargetId={branch ? BULK_EDIT_ID : undefined}
+        suggestionsHref={
+          branch ? `${ROUTES.catalogAlternatives}?branch_id=${branch.id}` : undefined
+        }
       />
       {branch ? (
         <Card id={BULK_EDIT_ID} className="scroll-mt-20">

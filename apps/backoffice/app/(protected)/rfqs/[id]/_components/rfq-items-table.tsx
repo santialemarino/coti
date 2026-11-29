@@ -112,11 +112,17 @@ interface RfqItemsTableProps {
   readOnly?: boolean;
   // Products offered on doubtful lines that the client bought before: marked and listed first.
   boughtProductIds?: string[];
+  // Per line worded as an approved learned synonym, the seller corrections that taught it.
+  learnedItems?: Record<string, number>;
 }
 
-function toQuantity(value: string): string {
+function isQuantityMissing(item: QuoteItemResponse): boolean {
+  return Number(item.quantity) <= 0;
+}
+
+function toQuantity(value: string): string | null {
   const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) return '1';
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return String(parsed);
 }
 
@@ -204,6 +210,7 @@ export function RfqItemsTable({
   onRefresh,
   readOnly = false,
   boughtProductIds = [],
+  learnedItems = {},
 }: RfqItemsTableProps) {
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
@@ -419,7 +426,7 @@ export function RfqItemsTable({
     const raw = editingQuantity[itemId];
     if (raw === undefined) return;
     const normalized = toQuantity(raw);
-    if (normalized === currentQuantity) {
+    if (normalized === null || normalized === currentQuantity) {
       setEditingQuantity((prev) => {
         const next = { ...prev };
         delete next[itemId];
@@ -808,6 +815,23 @@ export function RfqItemsTable({
                     <ClampedText className="text-paragraph-sm-medium text-foreground">
                       {item.requested_description}
                     </ClampedText>
+                    {isQuantityMissing(item) ? (
+                      <div className="flex flex-col items-start mt-1 gap-y-0.5">
+                        <Badge
+                          tone="warning"
+                          size="sm"
+                          dot
+                          title={item.quantity_rationale ?? undefined}
+                        >
+                          {t('detail.items.quantityMissing')}
+                        </Badge>
+                        {item.quantity_rationale ? (
+                          <p className="max-w-full truncate text-paragraph-xs text-foreground-muted">
+                            {item.quantity_rationale}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     {item.product_name ? (
@@ -844,6 +868,11 @@ export function RfqItemsTable({
                             {t('detail.items.taughtBySeller')}
                           </span>
                         )}
+                        {learnedItems[item.id] ? (
+                          <span className="text-paragraph-xs text-foreground-muted">
+                            {t('detail.items.learned', { count: learnedItems[item.id] ?? 0 })}
+                          </span>
+                        ) : null}
                         {canResolve && item.match_status === 'AMBIGUOUS' && (
                           <Button
                             type="button"
@@ -922,6 +951,7 @@ export function RfqItemsTable({
                       {canEditProducts ? (
                         <AmountInput
                           aria-label={t('detail.items.columns.quantity')}
+                          aria-invalid={isQuantityMissing(item)}
                           maxDecimals={QUANTITY_DECIMALS}
                           value={quantityValue}
                           onChange={(next) =>

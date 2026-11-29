@@ -135,6 +135,11 @@ type rfqChannelReader interface {
 	GetActiveByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
 }
 
+// anyStateChannelReader reads a branch's channel whether or not it is active.
+type anyStateChannelReader interface {
+	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID) (*domain.Channel, error)
+}
+
 // catalogMatcher is the matching surface the change handlers need.
 type catalogMatcher interface {
 	Match(ctx context.Context, tenant domain.Tenant, descriptions []string) ([]domain.LineMatch, error)
@@ -210,6 +215,7 @@ type RFQService struct {
 	matcher             rfqLineMatcher
 	priceSelector       rfqPriceSelector
 	productAlternatives productAlternativeReader
+	learnedSynonyms     learnedSynonymLister
 	combos              comboSuggestionReader
 	memories            interpretationMemoryFinder
 	// clientActions trails the customer responses the quote's versions received; the detail
@@ -290,6 +296,12 @@ func (s *RFQService) WithPriceSelection(selector rfqPriceSelector) *RFQService {
 // WithProductAlternatives adds configured ECONOMY and PREMIUM offers to eligible draft lines.
 func (s *RFQService) WithProductAlternatives(alternatives productAlternativeReader) *RFQService {
 	s.productAlternatives = alternatives
+	return s
+}
+
+// WithLearnedSynonyms wires the approved learned synonyms the workspace credits a line to.
+func (s *RFQService) WithLearnedSynonyms(synonyms learnedSynonymLister) *RFQService {
+	s.learnedSynonyms = synonyms
 	return s
 }
 
@@ -533,6 +545,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 					return boughtErr
 				}
 				detail.BoughtProductIDs = bought
+				learned, learnedErr := s.learnedItems(ctx, q, tenant.AccountID, items)
+				if learnedErr != nil {
+					return learnedErr
+				}
+				detail.LearnedItems = learned
 
 				detail.Discounts = []domain.QuoteDiscount{}
 				if s.discounts != nil {
@@ -1332,6 +1349,32 @@ func (s *RFQService) CreateInboundTextDraftForMessage(
 	return s.createInboundTextDraft(ctx, route, in, &rfqID)
 }
 
+// CreateConversationOrder turns a conversation the customer meant as a separate order into one on
+// the channel it arrived through, resuming the RFQ with rfqID.
+func (s *RFQService) CreateConversationOrder(ctx context.Context, tenant domain.Tenant,
+	channelID uuid.UUID, in domain.InboundTextRFQDraftInput, rfqID uuid.UUID,
+) (*domain.TextRFQDraft, error) {
+	if s.channels == nil {
+		return nil, fmt.Errorf("%w: conversation orders need the channel reader", domain.ErrNotConfigured)
+	}
+	var channel *domain.Channel
+	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		var err error
+		// A channel switched off since the conversation began still names the order's type.
+		if reader, ok := s.channels.(anyStateChannelReader); ok {
+			channel, err = reader.GetByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		} else {
+			channel, err = s.channels.GetActiveByID(ctx, q, tenant.AccountID, tenant.BranchID, channelID)
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	route := domain.InboundChannelRoute{AccountID: tenant.AccountID, BranchID: tenant.BranchID,
+		ChannelID: channel.ID, ChannelType: channel.Type}
+	return s.CreateInboundTextDraftForMessage(ctx, route, in, rfqID)
+}
+
 func (s *RFQService) createInboundTextDraft(
 	ctx context.Context, route domain.InboundChannelRoute, in domain.InboundTextRFQDraftInput,
 	rfqID *uuid.UUID,
@@ -1682,6 +1725,9 @@ func (s *RFQService) applyMatches(
 	ctx context.Context, tenant domain.Tenant, items []domain.NewQuoteItem,
 	lines []domain.ExtractedRFQLine, demoted []bool,
 ) []domain.NewQuoteItemAlternative {
+	for i := range items {
+		normalizeMatchedUnit(&items[i], domain.LineMatch{})
+	}
 	if s.matcher == nil {
 		return nil
 	}
@@ -1717,8 +1763,12 @@ func (s *RFQService) applyMatches(
 		}
 	}
 	for i, match := range matches {
+		if demoted[i] && match.MatchStatus == domain.ItemMatchStatusMatched {
+			match.MatchStatus = domain.ItemMatchStatusAmbiguous
+		}
+		unitNeedsReview := normalizeMatchedUnit(&items[i], match)
 		if match.MatchStatus == domain.ItemMatchStatusMatched &&
-			(demoted[i] || domain.UnitsConflict(items[i].Unit, leaderUnit(match))) {
+			(demoted[i] || unitNeedsReview || domain.UnitsConflict(items[i].Unit, leaderUnit(match))) {
 			match.MatchStatus = domain.ItemMatchStatusAmbiguous
 		}
 		items[i].ProductID = match.ProductID

@@ -101,6 +101,7 @@ func renderEmail(account domain.Account, out OutboundMail) (domain.EmailMessage,
 		ReplyToName: out.ReplyToName,
 		FromName:    out.FromName,
 		Attachments: out.Attachments,
+		InReplyTo:   out.InReplyTo,
 	}, nil
 }
 

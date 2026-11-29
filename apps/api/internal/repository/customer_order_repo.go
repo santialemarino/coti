@@ -66,7 +66,7 @@ func customerOrderFrom(envParam string) string {
    ))
  )) AS full_history) visibility ON TRUE
  LEFT JOIN LATERAL (
-   SELECT s.public_token FROM quote_send s
+   SELECT s.public_token, s.expires_at, v.total, v.currency FROM quote_send s
    JOIN quote_version v ON v.account_id=s.account_id AND v.id=s.version_id AND v.is_immutable
    JOIN channel ch ON ch.account_id=s.account_id AND ch.branch_id=r.branch_id AND ch.id=s.channel_id
    WHERE s.account_id=r.account_id AND v.quote_id=q.id AND s.tracking_status IN ('SENT','DELIVERED','VIEWED')
@@ -81,7 +81,12 @@ const customerOrderColumns = `r.id,r.branch_id,b.name,r.received_at,
  CASE WHEN published.public_token IS NULL THEN 'RECEIVED' WHEN q.current_status IN ('DRAFT','QUOTED') THEN 'SENT'
   WHEN q.current_status = 'ACCEPTED' AND q.acceptance_unconfirmed_at IS NOT NULL THEN 'IN_REVIEW' ELSE q.current_status::text END,
  COALESCE(r.raw_text,''),published.public_token,
- q.paid_at,q.invoice_waived_at,COALESCE(closure.invoiced,FALSE),COALESCE(closure.pending,FALSE),a.invoicing_enabled`
+ q.paid_at,q.invoice_waived_at,COALESCE(closure.invoiced,FALSE),COALESCE(closure.pending,FALSE),a.invoicing_enabled,
+ CASE WHEN published.public_token IS NOT NULL THEN q.number END,published.expires_at,published.total,published.currency,
+ (SELECT c.identifier FROM channel c WHERE c.account_id=r.account_id AND c.branch_id=r.branch_id AND c.type='WHATSAPP'
+   AND c.is_active AND c.identifier IS NOT NULL ORDER BY c.created_at,c.id LIMIT 1),
+ (SELECT c.identifier FROM channel c WHERE c.account_id=r.account_id AND c.branch_id=r.branch_id AND c.type='EMAIL'
+   AND c.is_active AND c.identifier IS NOT NULL ORDER BY c.created_at,c.id LIMIT 1)`
 
 // CustomerOrderRepository reads ownership-authorized requests within one supplier.
 type CustomerOrderRepository struct{}
@@ -89,9 +94,13 @@ type CustomerOrderRepository struct{}
 // NewCustomerOrderRepository builds the customer history repository.
 func NewCustomerOrderRepository() *CustomerOrderRepository { return &CustomerOrderRepository{} }
 
-// List returns a bounded page without loading internal quote drafts.
+// awaitingAnswer is an order whose published quote the customer can still answer.
+const awaitingAnswer = `COALESCE(published.public_token IS NOT NULL AND q.current_status IN ('DRAFT','QUOTED','SENT') AND published.expires_at > now(),FALSE)`
+
+// List returns a bounded page without loading internal quote drafts: the quotes the customer can
+// still answer first, so none of them sits on a later page, then newest first.
 func (r *CustomerOrderRepository) List(ctx context.Context, q Querier, accountID, customerID uuid.UUID, limit, offset int, env domain.ARCAEnvironment) ([]domain.CustomerOrder, error) {
-	rows, err := q.Query(ctx, `SELECT `+customerOrderColumns+customerOrderFrom("$5")+` ORDER BY r.received_at DESC,r.id DESC LIMIT $3 OFFSET $4`, accountID, customerID, limit, offset, env)
+	rows, err := q.Query(ctx, `SELECT `+customerOrderColumns+customerOrderFrom("$5")+` ORDER BY `+awaitingAnswer+` DESC,r.received_at DESC,r.id DESC LIMIT $3 OFFSET $4`, accountID, customerID, limit, offset, env)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +133,8 @@ func (r *CustomerOrderRepository) GetByToken(ctx context.Context, q Querier, acc
 func scanCustomerOrder(row pgx.Row) (*domain.CustomerOrder, error) {
 	var item domain.CustomerOrder
 	err := row.Scan(&item.ID, &item.BranchID, &item.BranchName, &item.ReceivedAt, &item.Status, &item.OriginalText, &item.DeliveryToken,
-		&item.Closure.PaidAt, &item.Closure.InvoiceWaivedAt, &item.Closure.Invoiced, &item.Closure.InvoicePending, &item.Closure.InvoicingEnabled)
+		&item.Closure.PaidAt, &item.Closure.InvoiceWaivedAt, &item.Closure.Invoiced, &item.Closure.InvoicePending, &item.Closure.InvoicingEnabled,
+		&item.Reference, &item.ExpiresAt, &item.Total, &item.Currency, &item.BranchWhatsApp, &item.BranchEmail)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}

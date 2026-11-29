@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -20,6 +21,12 @@ type boughtProductLister interface {
 type suggestedLineConfirmer interface {
 	ConfirmSuggested(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID,
 		itemIDs []uuid.UUID) ([]uuid.UUID, error)
+}
+
+// learnedSynonymLister reads the approved learned synonyms of products.
+type learnedSynonymLister interface {
+	ListLearnedByProductIDs(ctx context.Context, q repository.Querier, accountID uuid.UUID,
+		productIDs []uuid.UUID) (map[uuid.UUID][]domain.ProductSynonym, error)
 }
 
 // quoteActivityToucher records seller activity on a quote that happened outside Coti.
@@ -57,6 +64,45 @@ func (s *RFQService) boughtProducts(ctx context.Context, q repository.Querier, t
 		}
 	}
 	return lister.ListBoughtProductIDs(ctx, q, tenant, *quote.ClientID, quote.ID, productIDs)
+}
+
+// learnedItems credits each line whose wording is an approved learned synonym of its product with
+// the corrections that taught it, the way the correction memory spells a phrase.
+func (s *RFQService) learnedItems(ctx context.Context, q repository.Querier, accountID uuid.UUID,
+	items []domain.QuoteItem,
+) (map[uuid.UUID]int, error) {
+	if s.learnedSynonyms == nil {
+		return nil, nil
+	}
+	productIDs := make([]uuid.UUID, 0, len(items))
+	for _, item := range items {
+		if item.ProductID != nil {
+			productIDs = append(productIDs, *item.ProductID)
+		}
+	}
+	synonyms, err := s.learnedSynonyms.ListLearnedByProductIDs(ctx, q, accountID, productIDs)
+	if err != nil {
+		return nil, err
+	}
+	learned := map[uuid.UUID]int{}
+	for _, item := range items {
+		if item.ProductID == nil {
+			continue
+		}
+		wording := normalizePhrase(item.RequestedDescription)
+		for _, synonym := range synonyms[*item.ProductID] {
+			if synonym.LearnedSupport != nil && normalizePhrase(synonym.Term) == wording {
+				learned[item.ID] = *synonym.LearnedSupport
+				break
+			}
+		}
+	}
+	return learned, nil
+}
+
+// normalizePhrase lower-cases a phrase and collapses its whitespace, as correction memory does.
+func normalizePhrase(value string) string {
+	return strings.ToLower(strings.Join(strings.Fields(value), " "))
 }
 
 // ConfirmSuggested settles the chosen ambiguous lines with the product each was proposed, in one

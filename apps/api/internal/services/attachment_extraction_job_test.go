@@ -21,6 +21,7 @@ type closedOut struct {
 }
 
 type fakeClaimRepo struct {
+	released   []domain.ClaimedAttachment
 	claim      []domain.ClaimedAttachment
 	claimErr   error
 	claimLimit int
@@ -28,6 +29,13 @@ type fakeClaimRepo struct {
 	listErr    error
 	closed     map[uuid.UUID]closedOut
 	markErr    error
+}
+
+func (f *fakeClaimRepo) ReleaseClaims(_ context.Context, _ repository.Querier,
+	attachments []domain.ClaimedAttachment, _ time.Time,
+) error {
+	f.released = append(f.released, attachments...)
+	return nil
 }
 
 func (f *fakeClaimRepo) ClaimPendingByRFQ(_ context.Context, _ repository.Querier, rfqLimit int,

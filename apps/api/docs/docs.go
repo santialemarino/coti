@@ -5442,6 +5442,146 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/products/alternative-suggestions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reviews the next batch of products, by name after the given one, that have an empty ECONOMY or PREMIUM slot. Candidates share the product's family, subgroup and unit, cost strictly less (economy) or more (premium) at the selected branch, and are the nearest by meaning; the language model keeps only those of the same kind of product. Nothing is stored. 503 NOT_CONFIGURED when suggestions are off.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Suggest catalog alternatives",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last product of the previous page",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AlternativeSuggestionPageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "No active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Suggestions are off or the language model is unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/alternative-suggestions/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stores each approved suggestion in one transaction. One whose slot was filled meanwhile, whose products are already linked, or that no longer meets the alternative rule at the selected branch's prices is skipped and listed, never forced.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Approve catalog alternative suggestions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Approved suggestions",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApproveAlternativeSuggestionsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ApproveAlternativeSuggestionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "No active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/products/export": {
             "get": {
                 "security": [
@@ -5637,6 +5777,146 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/learned-synonyms": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the account's catalog corrections that sellers made at least QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT times, to an active product, that are neither its name nor already its synonym and that nobody dismissed, the most repeated first. Nothing becomes a synonym until approved.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "List «Coti aprendió» suggestions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LearnedSynonymSuggestionListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/learned-synonyms/{suggestionId}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds the corrected phrase as a LEARNED synonym of its product, recording how many corrections backed it. 404 when it is no longer a suggestion.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Approve a «Coti aprendió» suggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Suggestion ID",
+                        "name": "suggestionId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SynonymResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The product already carries the term",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/learned-synonyms/{suggestionId}/dismiss": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "products"
+                ],
+                "summary": "Dismiss a «Coti aprendió» suggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Suggestion ID",
+                        "name": "suggestionId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -7614,7 +7894,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "No active branch, or a total NUMERIC(14,2) cannot hold",
+                        "description": "No active branch, QUOTE_ITEM_QUANTITY_MISSING for non-positive quantities, or a total NUMERIC(14,2) cannot hold",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -12304,6 +12584,91 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AlternativeSuggestionApprovalRequest": {
+            "type": "object",
+            "required": [
+                "alternative_id",
+                "product_id",
+                "type"
+            ],
+            "properties": {
+                "alternative_id": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "ECONOMY",
+                        "PREMIUM"
+                    ]
+                }
+            }
+        },
+        "dto.AlternativeSuggestionPageResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionResponse"
+                    }
+                },
+                "next_after": {
+                    "description": "NextAfter is passed back as after to review the next products; null when none are left.",
+                    "type": "string"
+                },
+                "reviewed": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.AlternativeSuggestionResponse": {
+            "type": "object",
+            "properties": {
+                "economy": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                },
+                "premium": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                },
+                "product": {
+                    "$ref": "#/definitions/dto.SuggestedProductResponse"
+                }
+            }
+        },
+        "dto.ApproveAlternativeSuggestionsRequest": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionApprovalRequest"
+                    }
+                }
+            }
+        },
+        "dto.ApproveAlternativeSuggestionsResponse": {
+            "type": "object",
+            "properties": {
+                "approved": {
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AlternativeSuggestionApprovalRequest"
+                    }
+                }
+            }
+        },
         "dto.ArchiveFailedRFQRequest": {
             "type": "object",
             "required": [
@@ -14293,10 +14658,23 @@ const docTemplate = `{
         "dto.CustomerOrderResponse": {
             "type": "object",
             "properties": {
+                "branch_email": {
+                    "type": "string"
+                },
                 "branch_name": {
                     "type": "string"
                 },
+                "branch_whatsapp": {
+                    "description": "BranchWhatsApp and BranchEmail are where the customer writes to the branch; null when it has none.",
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
                 "delivery_token": {
+                    "type": "string"
+                },
+                "expires_at": {
                     "type": "string"
                 },
                 "id": {
@@ -14308,7 +14686,14 @@ const docTemplate = `{
                 "received_at": {
                     "type": "string"
                 },
+                "reference": {
+                    "description": "Reference, Total, Currency and ExpiresAt describe the quote sent, null until there is one.",
+                    "type": "string"
+                },
                 "status": {
+                    "type": "string"
+                },
+                "total": {
                     "type": "string"
                 }
             }
@@ -15089,6 +15474,43 @@ const docTemplate = `{
                     ]
                 },
                 "version_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.LearnedSynonymSuggestionListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.LearnedSynonymSuggestionResponse"
+                    }
+                }
+            }
+        },
+        "dto.LearnedSynonymSuggestionResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "product_code": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "support": {
+                    "type": "integer"
+                },
+                "term": {
                     "type": "string"
                 }
             }
@@ -17022,6 +17444,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/dto.QuoteItemResponse"
                     }
                 },
+                "learned_items": {
+                    "description": "LearnedItems maps a line id to the seller corrections that taught the learned synonym it is\nworded as.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "original_text": {
                     "type": "string"
                 },
@@ -17904,6 +18333,29 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.SuggestedProductResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.SynonymListResponse": {
             "type": "object",
             "properties": {
@@ -17923,6 +18375,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "learned_support": {
+                    "description": "LearnedSupport is how many seller corrections backed a LEARNED synonym; null otherwise.",
+                    "type": "integer"
                 },
                 "product_id": {
                     "type": "string"

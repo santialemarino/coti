@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   FileSpreadsheetIcon,
+  GraduationCapIcon,
   ImageIcon,
   LayersIcon,
   PackageOpenIcon,
@@ -12,6 +14,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
   SearchXIcon,
+  SparklesIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { animate, useReducedMotion } from 'motion/react';
@@ -49,6 +52,7 @@ import {
   uploadProductImage,
 } from '@/app/(protected)/settings/catalog/actions';
 import type { ProductValues } from '@/app/(protected)/settings/catalog/form-schema';
+import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
 import type { Product, ProductFamily, ProductPage } from '@/lib/api/products';
@@ -64,6 +68,8 @@ interface ProductManagerProps {
   invoicingEnabled: boolean;
   // The bulk-edit section's id, present only while there is a branch to import into.
   bulkEditTargetId?: string;
+  // Where the alternative suggestions open, present only while there is a branch to price them at.
+  suggestionsHref?: string;
   branches?: Branch[];
   activeBranchId?: string;
 }
@@ -74,6 +80,7 @@ export function ProductManager({
   query,
   invoicingEnabled,
   bulkEditTargetId,
+  suggestionsHref,
   branches,
   activeBranchId,
 }: ProductManagerProps) {
@@ -213,6 +220,20 @@ export function ProductManager({
           <Badge tone="neutral">{t('total', { total: page.total })}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" asChild>
+            <Link href={ROUTES.catalogLearned}>
+              <GraduationCapIcon aria-hidden="true" />
+              {t('learnedSynonyms')}
+            </Link>
+          </Button>
+          {suggestionsHref ? (
+            <Button variant="outline" asChild>
+              <Link href={suggestionsHref}>
+                <SparklesIcon aria-hidden="true" />
+                {t('suggestAlternatives')}
+              </Link>
+            </Button>
+          ) : null}
           {bulkEditTargetId ? (
             <Button variant="outline" onClick={() => jumpTo(bulkEditTargetId)}>
               <FileSpreadsheetIcon aria-hidden="true" />

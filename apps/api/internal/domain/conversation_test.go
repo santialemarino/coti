@@ -25,8 +25,12 @@ func TestInboundSenderDestinations(t *testing.T) {
 			sender: " +59899123456 ", want: []string{"+59899123456"}},
 		{name: "letters", channelType: ChannelTypeWhatsApp, sender: "54911abc", wantRefused: true},
 		{name: "empty", channelType: ChannelTypeWhatsApp, sender: " ", wantRefused: true},
-		{name: "email is not routed yet", channelType: ChannelTypeEmail,
-			sender: "obra@cliente.test", wantRefused: true},
+		{name: "email, lowercased as sends store it", channelType: ChannelTypeEmail,
+			sender: " Obra@Cliente.test ", want: []string{"obra@cliente.test"}},
+		{name: "email with a display name", channelType: ChannelTypeEmail,
+			sender: "Obra <obra@cliente.test>", wantRefused: true},
+		{name: "not an email", channelType: ChannelTypeEmail, sender: "obra", wantRefused: true},
+		{name: "portal", channelType: ChannelTypeWebApp, sender: "portal", wantRefused: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

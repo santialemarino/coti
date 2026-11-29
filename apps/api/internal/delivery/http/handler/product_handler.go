@@ -677,6 +677,8 @@ func toSynonymResponse(s domain.ProductSynonym) dto.SynonymResponse {
 		Term:      s.Term,
 		Source:    string(s.Source),
 		CreatedAt: s.CreatedAt,
+
+		LearnedSupport: s.LearnedSupport,
 	}
 }
 

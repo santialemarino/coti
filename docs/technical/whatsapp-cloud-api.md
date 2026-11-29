@@ -148,6 +148,12 @@ window is still open and is woken just after it closes; it then reads the whole 
 Messages from one sender are serialized by an advisory lock, so two delivered together never open
 two windows.
 
+If another message extends a window after the sweep claimed its earlier messages, the sweep
+returns those claims to `PENDING` immediately. Claim release is scoped by account, attachment ID
+and the run's claim timestamp. An order with an unexpired processing claim cannot have only its
+newest pending message claimed by another run. Once the window closes, all waiting messages are
+read together; provider failures retain the existing reclaim delay.
+
 What the window gathered decides what follows:
 
 - **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
@@ -206,7 +212,8 @@ send's destination is the address the quote actually reached.
 
 - **The sender's forms.** Meta's `wa_id` is digits only, and an Argentine mobile is written both
   with and without the 9 after `54`; `domain.InboundSenderDestinations` returns `+<wa_id>` plus the
-  other Argentine form, and either matches a destination.
+  other Argentine form, and either matches a destination. An email sender is its bare address,
+  lowercased as sends store it.
 - **A named quote wins.** A message naming one of the sender's live quotes by number (`COT-000027`,
   `#27`, «cotización 27», «la 27»; `domain.QuoteReferences`) joins that quote. A number that is not
   one of them, or one followed by «de» («la 9 de julio»), is ignored. The other live quotes stay
@@ -225,8 +232,9 @@ send's destination is the address the quote actually reached.
 
 A joined message is written in one tenant transaction with its reservation: the `CLIENT`
 `quote_message`, its window, and the `inbound_channel_message` pointing at it. The router takes a
-resolved route and a sender, not a WhatsApp payload, so an email inbox can reuse it once
-`InboundSenderDestinations` learns that channel.
+resolved route and a sender, not a WhatsApp payload, and the Gmail inbox uses it too (see
+[Gmail intake](gmail-intake.md)). A `NEW_ORDER` batch becomes an order on the channel its messages
+arrived through.
 
 ### Message windows
 

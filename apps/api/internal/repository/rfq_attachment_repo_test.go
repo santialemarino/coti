@@ -315,7 +315,8 @@ func TestRFQAttachmentRepository_ClaimPendingByRFQ_ReclaimsAStaleClaimAndLeavesA
 	stale := now.Add(-30 * time.Minute)
 	fresh := now.Add(-1 * time.Minute)
 	staleID := insertAttachment(t, db, accountID, rfqID, "PROCESSING", &stale)
-	freshID := insertAttachment(t, db, accountID, rfqID, "PROCESSING", &fresh)
+	freshRFQ := seedRFQFor(t, db, accountID, branchID)
+	freshID := insertAttachment(t, db, accountID, freshRFQ, "PROCESSING", &fresh)
 
 	claimed, err := NewRFQAttachmentRepository().ClaimPendingByRFQ(ctx, db.CrossAccount(), everyPendingOrder,
 		15*time.Minute, now)
@@ -332,6 +333,64 @@ func TestRFQAttachmentRepository_ClaimPendingByRFQ_ReclaimsAStaleClaimAndLeavesA
 	}
 	if took[freshID] {
 		t.Errorf("ClaimPendingByRFQ() took a claim inside the window, want it left to its worker")
+	}
+}
+
+func TestRFQAttachmentRepository_ClaimPendingByRFQ_DoesNotReadOnlyTheLatestMessage(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	account := seedAccount(t, db, "Whole message batch")
+	rfq := seedRFQFor(t, db, account, branchOf(t, db, account))
+	now := time.Now()
+	first := insertAttachment(t, db, account, rfq, "PROCESSING", &now)
+	second := insertAttachment(t, db, account, rfq, "PROCESSING", &now)
+	last := insertAttachment(t, db, account, rfq, "PENDING", nil)
+	claimed, err := NewRFQAttachmentRepository().ClaimPendingByRFQ(ctx, db.CrossAccount(), everyPendingOrder, 15*time.Minute, now.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range claimed {
+		if item.ID == last {
+			t.Fatal("claimed the last message while earlier messages are still held by another run")
+		}
+	}
+	claims := []domain.ClaimedAttachment{{ID: first, AccountID: account}, {ID: second, AccountID: account}}
+	repo := NewRFQAttachmentRepository()
+	if err := repo.ReleaseClaims(ctx, db.CrossAccount(), claims, now.Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var active int
+	if err := db.CrossAccount().QueryRow(ctx, `SELECT count(*) FROM rfq_attachment WHERE account_id=$1 AND rfq_id=$2 AND processing_status='PROCESSING'`, account, rfq).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 2 {
+		t.Fatal("a stale worker released another run's claims")
+	}
+	if err := repo.ReleaseClaims(ctx, db.CrossAccount(), []domain.ClaimedAttachment{{ID: first, AccountID: uuid.New()}}, now); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := db.CrossAccount().QueryRow(ctx, `SELECT processing_status FROM rfq_attachment WHERE account_id=$1 AND id=$2`, account, first).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "PROCESSING" {
+		t.Fatal("a foreign account released the attachment claim")
+	}
+	if err := repo.ReleaseClaims(ctx, db.CrossAccount(), claims, now); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err = repo.ClaimPendingByRFQ(ctx, db.CrossAccount(), everyPendingOrder, 15*time.Minute, now.Add(2*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own int
+	for _, item := range claimed {
+		if item.RFQID == rfq {
+			own++
+		}
+	}
+	if own != 3 {
+		t.Fatalf("claimed %d messages, want all three together", own)
 	}
 }
 

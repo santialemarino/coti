@@ -54,6 +54,8 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", "CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT",
 		"CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", "CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT",
 		"CATALOG_MATCH_REVIEW_FLOOR_PERCENT", "CATALOG_MATCH_REVIEW_MAX_LINES",
+		"QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT",
+		"CATALOG_ALTERNATIVE_SUGGESTION_BATCH", "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES",
 		"CATALOG_IMPORT_MAX_BYTES",
 		"PRICE_IMPORT_MAX_BYTES",
 		"JOB_TIMEOUT_MINUTES",
@@ -79,6 +81,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"GMAIL_OAUTH_CLIENT_ID", "GMAIL_OAUTH_CLIENT_SECRET", "GMAIL_OAUTH_REDIRECT_URL",
 		"GMAIL_REQUEST_TIMEOUT_SECONDS", "GMAIL_POLL_INTERVAL_SECONDS", "GMAIL_OAUTH_STATE_TTL_MINUTES",
 		"GMAIL_MAX_RAW_BYTES", "GMAIL_MAX_JSON_BYTES", "GMAIL_MAX_MIME_PARTS",
+		"GMAIL_SIGNATURE_IMAGE_MAX_BYTES",
 	}
 	for _, k := range known {
 		t.Setenv(k, "")
@@ -304,6 +307,7 @@ func TestLoad_GmailSettingsAreDistinct(t *testing.T) {
 	env["GMAIL_MAX_RAW_BYTES"] = "2000"
 	env["GMAIL_MAX_JSON_BYTES"] = "4000"
 	env["GMAIL_MAX_MIME_PARTS"] = "30"
+	env["GMAIL_SIGNATURE_IMAGE_MAX_BYTES"] = "9000"
 	setEnv(t, env)
 	cfg, err := Load()
 	if err != nil {
@@ -311,7 +315,8 @@ func TestLoad_GmailSettingsAreDistinct(t *testing.T) {
 	}
 	if !cfg.Gmail.Enabled() || cfg.Gmail.RequestTimeout != 15*time.Second ||
 		cfg.Gmail.PollInterval != 35*time.Second || cfg.Gmail.StateTTL != 7*time.Minute ||
-		cfg.Gmail.MaxRawBytes != 2000 || cfg.Gmail.MaxJSONBytes != 4000 || cfg.Gmail.MaxParts != 30 {
+		cfg.Gmail.MaxRawBytes != 2000 || cfg.Gmail.MaxJSONBytes != 4000 || cfg.Gmail.MaxParts != 30 ||
+		cfg.Gmail.SignatureImageMaxBytes != 9000 {
 		t.Fatalf("Gmail configuration = %+v", cfg.Gmail)
 	}
 }
@@ -1057,6 +1062,26 @@ func TestLoad_Invalid(t *testing.T) {
 			},
 			wantSub: "CATALOG_MATCH_REVIEW_FLOOR_PERCENT (60) must not exceed " +
 				"CATALOG_MATCH_MIN_CONFIDENCE_PERCENT (55)",
+		},
+		{
+			name:    "a learned synonym from a single correction",
+			mutate:  func(e map[string]string) { e["QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT"] = "1" },
+			wantSub: "QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT must be at least 2",
+		},
+		{
+			name:    "a negative suggestion batch",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "-1" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got -1",
+		},
+		{
+			name:    "a suggestion run longer than one response can wait for",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "101" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got 101",
+		},
+		{
+			name:    "suggestions with no candidates to review",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES"] = "0" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES must be greater than zero",
 		},
 		{
 			name:    "a negative review cap",

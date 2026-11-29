@@ -90,6 +90,89 @@ func (r *QuoteCorrectionRepository) Enqueue(ctx context.Context, q Querier, acco
 	return pending, err
 }
 
+// normalizedPhrase spells a column the way normalizeCorrectionSource does: lower case, every run of
+// whitespace, non-breaking spaces included, one space, none at the ends.
+func normalizedPhrase(column string) string {
+	return `lower(btrim(regexp_replace(` + column + `, '[\s\u00a0]+', ' ', 'g')))`
+}
+
+// synonymSuggestionFilter keeps the catalog corrections sellers repeated at least $2 times, to an
+// active product, that nobody dismissed, that fit a synonym's 255 characters and that are neither
+// its name nor already its synonym.
+var synonymSuggestionFilter = `m.account_id = $1 AND m.kind = 'CATALOG' AND m.support_count >= $2
+	AND m.synonym_dismissed_at IS NULL AND p.is_active
+	AND char_length(m.normalized_source) <= 255
+	AND ` + normalizedPhrase("p.canonical_name") + ` <> m.normalized_source
+	AND NOT EXISTS (SELECT 1 FROM product_synonym s WHERE s.account_id = $1 AND s.product_id = p.id
+	                AND ` + normalizedPhrase("s.term") + ` = m.normalized_source)`
+
+const synonymSuggestionColumns = `m.id, m.source_text, m.support_count, p.id, p.code,
+	p.canonical_name, m.last_seen_at`
+
+// ListSynonymSuggestions returns up to limit «Coti aprendió» suggestions, the most repeated first.
+func (r *QuoteCorrectionRepository) ListSynonymSuggestions(ctx context.Context, q Querier,
+	accountID uuid.UUID, minSupport, limit int,
+) ([]domain.LearnedSynonymSuggestion, error) {
+	rows, err := q.Query(ctx, `SELECT `+synonymSuggestionColumns+`
+	 FROM quote_correction_memory m
+	 JOIN product p ON p.id = m.product_id AND p.account_id = m.account_id
+	 WHERE `+synonymSuggestionFilter+`
+	 ORDER BY m.support_count DESC, m.last_seen_at DESC, m.id
+	 LIMIT $3`, accountID, minSupport, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var suggestions []domain.LearnedSynonymSuggestion
+	for rows.Next() {
+		var s domain.LearnedSynonymSuggestion
+		if err := rows.Scan(&s.MemoryID, &s.Term, &s.Support, &s.ProductID, &s.ProductCode,
+			&s.ProductName, &s.LastSeenAt); err != nil {
+			return nil, err
+		}
+		suggestions = append(suggestions, s)
+	}
+	return suggestions, rows.Err()
+}
+
+// GetSynonymSuggestionForUpdate locks one correction while it is still a suggestion; domain.ErrNotFound
+// when it no longer is one.
+func (r *QuoteCorrectionRepository) GetSynonymSuggestionForUpdate(ctx context.Context, q Querier,
+	accountID, memoryID uuid.UUID, minSupport int,
+) (*domain.LearnedSynonymSuggestion, error) {
+	var s domain.LearnedSynonymSuggestion
+	err := q.QueryRow(ctx, `SELECT `+synonymSuggestionColumns+`
+	 FROM quote_correction_memory m
+	 JOIN product p ON p.id = m.product_id AND p.account_id = m.account_id
+	 WHERE `+synonymSuggestionFilter+` AND m.id = $3
+	 FOR UPDATE OF m`, accountID, minSupport, memoryID).Scan(&s.MemoryID, &s.Term, &s.Support,
+		&s.ProductID, &s.ProductCode, &s.ProductName, &s.LastSeenAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+// DismissSynonymSuggestion records that the administrator does not want the correction proposed
+// as a synonym again; domain.ErrNotFound when it is not an undismissed catalog correction.
+func (r *QuoteCorrectionRepository) DismissSynonymSuggestion(ctx context.Context, q Querier,
+	accountID, memoryID uuid.UUID,
+) error {
+	tag, err := q.Exec(ctx, `UPDATE quote_correction_memory SET synonym_dismissed_at = now()
+	 WHERE account_id = $1 AND id = $2 AND kind = 'CATALOG' AND synonym_dismissed_at IS NULL`,
+		accountID, memoryID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 // ListPending returns unvectorized memories across accounts for the owner-run retry job.
 func (r *QuoteCorrectionRepository) ListPending(ctx context.Context, q Querier,
 	limit int) ([]domain.QuoteCorrectionMemory, error) {

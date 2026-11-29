@@ -44,6 +44,8 @@ type Handlers struct {
 	Rfq                   *handler.RfqHandler
 	Channel               *handler.ChannelHandler
 	Product               *handler.ProductHandler
+	LearnedSynonym        *handler.LearnedSynonymHandler
+	AlternativeSuggestion *handler.AlternativeSuggestionHandler
 	BranchCatalog         *handler.BranchCatalogHandler
 	RFQ                   *handler.RFQHandler
 	RFQAttachment         *handler.RFQAttachmentHandler
@@ -435,6 +437,11 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 	productAdmin.PUT("/:productId", h.Product.Update)
 	productAdmin.DELETE("/:productId", h.Product.Delete)
 	productAdmin.POST("/:productId/image", h.Product.UploadImage)
+	productAdmin.GET("/learned-synonyms", h.LearnedSynonym.List)
+	productAdmin.POST("/learned-synonyms/:suggestionId/approve", h.LearnedSynonym.Approve)
+	productAdmin.POST("/learned-synonyms/:suggestionId/dismiss", h.LearnedSynonym.Dismiss)
+	productAdmin.GET("/alternative-suggestions", h.AlternativeSuggestion.List)
+	productAdmin.POST("/alternative-suggestions/approve", h.AlternativeSuggestion.Approve)
 	products.GET("/:productId/synonyms", h.Product.ListSynonyms)
 	products.POST("/:productId/synonyms", h.Product.AddSynonym)
 	products.DELETE("/:productId/synonyms/:synonymId", h.Product.RemoveSynonym)

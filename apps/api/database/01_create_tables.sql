@@ -110,7 +110,8 @@ CREATE TYPE ai_operation AS ENUM (
   'CATALOG_EMBEDDING',
   'CORRECTION_LEARNING',
   'CHANGE_REQUEST_HANDLING',
-  'FOLLOWUP_DRAFT'
+  'FOLLOWUP_DRAFT',
+  'CATALOG_ALTERNATIVE_REVIEW'
 );
 
 -- =============================================================================
@@ -382,7 +383,11 @@ CREATE TABLE product_synonym (
   source     product_synonym_source NOT NULL DEFAULT 'MANUAL',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   search_document TSVECTOR
-    GENERATED ALWAYS AS (to_tsvector('spanish_unaccent'::regconfig, term)) STORED
+    GENERATED ALWAYS AS (to_tsvector('spanish_unaccent'::regconfig, term)) STORED,
+  -- How many seller corrections backed a learned synonym when it was approved.
+  learned_support INTEGER,
+  CONSTRAINT ck_product_synonym_learned_support
+    CHECK (learned_support IS NULL OR (source = 'LEARNED' AND learned_support > 0))
 );
 
 -- Validity-versioned history: never updated in place.
@@ -566,6 +571,9 @@ CREATE TABLE inbound_channel_message (
   kind                 inbound_message_kind,
   -- Set when the seller puts a message that is not an order away.
   dismissed_at         TIMESTAMPTZ,
+  -- An email's own Message-ID and its Gmail thread, so a reply can find the order its thread is about.
+  email_message_id     VARCHAR(255),
+  email_thread_id      VARCHAR(255),
   CONSTRAINT uq_inbound_channel_message_external UNIQUE (channel_id, external_message_id),
   CONSTRAINT ck_inbound_channel_message_target CHECK (
     (rfq_id IS NOT NULL AND quote_message_id IS NULL AND kind IS NULL)
@@ -574,6 +582,13 @@ CREATE TABLE inbound_channel_message (
   CONSTRAINT ck_inbound_channel_message_dismissed
     CHECK (dismissed_at IS NULL OR kind IS NOT NULL)
 );
+
+CREATE INDEX idx_inbound_channel_message_email_message
+  ON inbound_channel_message (account_id, channel_id, email_message_id)
+  WHERE email_message_id IS NOT NULL;
+CREATE INDEX idx_inbound_channel_message_email_thread
+  ON inbound_channel_message (account_id, channel_id, email_thread_id)
+  WHERE email_thread_id IS NOT NULL;
 
 CREATE TABLE gmail_mailbox (
   channel_id               UUID PRIMARY KEY REFERENCES channel(id),
@@ -913,6 +928,8 @@ CREATE TABLE quote_correction_memory (
   last_used_at      TIMESTAMPTZ,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_error        TEXT,
+  -- An administrator's «Descartar» on the «Coti aprendió» suggestion this correction makes.
+  synonym_dismissed_at TIMESTAMPTZ,
   CONSTRAINT ck_quote_correction_memory_payload CHECK (
     (kind = 'INTERPRETATION' AND corrected_items IS NOT NULL
       AND jsonb_typeof(corrected_items) = 'array' AND product_id IS NULL)

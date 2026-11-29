@@ -36,6 +36,10 @@ const defaultPriceImportMaxBytes = 5 * 1024 * 1024
 const maxBranchExpiryDays = 365
 const maxReportRangeDays = 3660
 
+// maxAlternativeSuggestionBatch keeps one suggestion run, ten products per model call side by side,
+// inside a single response.
+const maxAlternativeSuggestionBatch = 100
+
 // Environment is the deployment environment the process runs in.
 type Environment string
 
@@ -120,6 +124,9 @@ type GmailConfig struct {
 	MaxRawBytes    int64
 	MaxJSONBytes   int64
 	MaxParts       int
+	// SignatureImageMaxBytes bounds the inline images, together, a mail may carry and still continue a
+	// quote's conversation, which keeps no files: a logo passes, a photographed list opens an order.
+	SignatureImageMaxBytes int64
 }
 
 // Enabled reports whether an OAuth client has been configured.
@@ -165,6 +172,9 @@ func (g GmailConfig) problems() []string {
 	}
 	if g.MaxParts <= 0 {
 		problems = append(problems, "GMAIL_MAX_MIME_PARTS must be greater than zero")
+	}
+	if g.SignatureImageMaxBytes < 0 {
+		problems = append(problems, "GMAIL_SIGNATURE_IMAGE_MAX_BYTES must not be negative")
 	}
 	return problems
 }
@@ -658,6 +668,9 @@ type QuoteCorrectionConfig struct {
 	MaxPatternsPerAccount     int
 	MaxInterpretationExamples int
 	ProcessingBatchSize       int
+	// SynonymMinSupport is how many times sellers must make the same catalog correction before
+	// «Coti aprendió» proposes it as a synonym.
+	SynonymMinSupport int
 }
 
 // QuoteQualityConfig bounds the durable post-send evaluation retry.
@@ -763,6 +776,11 @@ type CatalogConfig struct {
 	MatchReviewFloorPercent int
 	// MatchReviewMaxLines caps the flagged lines one order sends to review. Zero turns it off.
 	MatchReviewMaxLines int
+	// AlternativeSuggestionBatch is how many products one suggestion review covers. Zero turns
+	// the suggestions off.
+	AlternativeSuggestionBatch int
+	// AlternativeSuggestionCandidates is how many of the nearest candidates per slot the review sees.
+	AlternativeSuggestionCandidates int
 	// CorrectionSimilarityPercent is the fixed semantic floor for seller-taught product choices.
 	CorrectionSimilarityPercent int
 }
@@ -986,23 +1004,25 @@ func Load() (*Config, error) {
 			WebAppURL:     getString("WEB_WEBAPP_URL", "http://localhost:3001"),
 		},
 		Catalog: CatalogConfig{
-			DefaultPageSize:               getInt("CATALOG_DEFAULT_PAGE_SIZE", 50, &problems),
-			MaxPageSize:                   getInt("CATALOG_MAX_PAGE_SIZE", 200, &problems),
-			SearchTopK:                    getInt("CATALOG_SEARCH_TOP_K", 10, &problems),
-			SearchOverFetchFactor:         getInt("CATALOG_SEARCH_OVER_FETCH_FACTOR", 4, &problems),
-			SearchMaxFetch:                getInt("CATALOG_SEARCH_MAX_FETCH", 2000, &problems),
-			SearchProbes:                  getInt("CATALOG_SEARCH_IVFFLAT_PROBES", 10, &problems),
-			SearchRRFK:                    getInt("CATALOG_SEARCH_RRF_K", 60, &problems),
-			EmbeddingBatchSize:            getInt("CATALOG_EMBEDDING_BATCH_SIZE", 200, &problems),
-			MatchMinConfidencePercent:     getInt("CATALOG_MATCH_MIN_CONFIDENCE_PERCENT", 55, &problems),
-			MatchAmbiguityMarginPercent:   getInt("CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT", 5, &problems),
-			MatchCoverageWeightPercent:    getInt("CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", 75, &problems),
-			MatchSimilarityFloorPercent:   getInt("CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT", 25, &problems),
-			MatchSimilarityCeilingPercent: getInt("CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", 90, &problems),
-			MatchHighConfidencePercent:    getInt("CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT", 80, &problems),
-			MatchReviewFloorPercent:       getInt("CATALOG_MATCH_REVIEW_FLOOR_PERCENT", 40, &problems),
-			MatchReviewMaxLines:           getInt("CATALOG_MATCH_REVIEW_MAX_LINES", 0, &problems),
-			CorrectionSimilarityPercent:   getInt("QUOTE_CORRECTION_SIMILARITY_PERCENT", 80, &problems),
+			DefaultPageSize:                 getInt("CATALOG_DEFAULT_PAGE_SIZE", 50, &problems),
+			MaxPageSize:                     getInt("CATALOG_MAX_PAGE_SIZE", 200, &problems),
+			SearchTopK:                      getInt("CATALOG_SEARCH_TOP_K", 10, &problems),
+			SearchOverFetchFactor:           getInt("CATALOG_SEARCH_OVER_FETCH_FACTOR", 4, &problems),
+			SearchMaxFetch:                  getInt("CATALOG_SEARCH_MAX_FETCH", 2000, &problems),
+			SearchProbes:                    getInt("CATALOG_SEARCH_IVFFLAT_PROBES", 10, &problems),
+			SearchRRFK:                      getInt("CATALOG_SEARCH_RRF_K", 60, &problems),
+			EmbeddingBatchSize:              getInt("CATALOG_EMBEDDING_BATCH_SIZE", 200, &problems),
+			MatchMinConfidencePercent:       getInt("CATALOG_MATCH_MIN_CONFIDENCE_PERCENT", 55, &problems),
+			MatchAmbiguityMarginPercent:     getInt("CATALOG_MATCH_AMBIGUITY_MARGIN_PERCENT", 5, &problems),
+			MatchCoverageWeightPercent:      getInt("CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", 75, &problems),
+			MatchSimilarityFloorPercent:     getInt("CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT", 25, &problems),
+			MatchSimilarityCeilingPercent:   getInt("CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", 90, &problems),
+			MatchHighConfidencePercent:      getInt("CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT", 80, &problems),
+			MatchReviewFloorPercent:         getInt("CATALOG_MATCH_REVIEW_FLOOR_PERCENT", 40, &problems),
+			MatchReviewMaxLines:             getInt("CATALOG_MATCH_REVIEW_MAX_LINES", 0, &problems),
+			AlternativeSuggestionBatch:      getInt("CATALOG_ALTERNATIVE_SUGGESTION_BATCH", 0, &problems),
+			AlternativeSuggestionCandidates: getInt("CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES", 3, &problems),
+			CorrectionSimilarityPercent:     getInt("QUOTE_CORRECTION_SIMILARITY_PERCENT", 80, &problems),
 		},
 		Reports: ReportsConfig{
 			MaxRangeDays: getInt("REPORTS_MAX_RANGE_DAYS", 366, &problems),
@@ -1051,6 +1071,7 @@ func Load() (*Config, error) {
 			MaxPatternsPerAccount:     getInt("QUOTE_CORRECTION_MAX_PATTERNS_PER_ACCOUNT", 1000, &problems),
 			MaxInterpretationExamples: getInt("QUOTE_CORRECTION_MAX_INTERPRETATION_EXAMPLES", 3, &problems),
 			ProcessingBatchSize:       getInt("QUOTE_CORRECTION_PROCESSING_BATCH_SIZE", 100, &problems),
+			SynonymMinSupport:         getInt("QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT", 3, &problems),
 		},
 		QuoteLogo: QuoteLogoConfig{
 			FetchTimeout: getDuration("QUOTE_LOGO_FETCH_TIMEOUT_SECONDS", 3*time.Second, &problems),
@@ -1133,6 +1154,8 @@ func Load() (*Config, error) {
 			MaxRawBytes:    int64(getInt("GMAIL_MAX_RAW_BYTES", 50*1024*1024, &problems)),
 			MaxJSONBytes:   int64(getInt("GMAIL_MAX_JSON_BYTES", 72*1024*1024, &problems)),
 			MaxParts:       getInt("GMAIL_MAX_MIME_PARTS", 200, &problems),
+			SignatureImageMaxBytes: int64(getInt("GMAIL_SIGNATURE_IMAGE_MAX_BYTES", 64*1024,
+				&problems)),
 		},
 		ARCA: ARCASetupConfig{
 			EncryptionKey:  getBase64Key("ARCA_SETUP_ENCRYPTION_KEY", channelKeyLength, &problems),
@@ -1355,6 +1378,9 @@ func Load() (*Config, error) {
 	if cfg.QuoteCorrection.ProcessingBatchSize < 1 {
 		problems = append(problems, "QUOTE_CORRECTION_PROCESSING_BATCH_SIZE must be greater than zero")
 	}
+	if cfg.QuoteCorrection.SynonymMinSupport < 2 {
+		problems = append(problems, "QUOTE_CORRECTION_SYNONYM_MIN_SUPPORT must be at least 2: one correction is not a repetition")
+	}
 	if cfg.QuoteQuality.ProcessingBatchSize < 1 {
 		problems = append(problems, "QUOTE_QUALITY_PROCESSING_BATCH_SIZE must be greater than zero")
 	}
@@ -1491,6 +1517,13 @@ func Load() (*Config, error) {
 	if cfg.Catalog.MatchReviewMaxLines < 0 {
 		problems = append(problems, fmt.Sprintf(
 			"CATALOG_MATCH_REVIEW_MAX_LINES must be zero or more, got %d", cfg.Catalog.MatchReviewMaxLines))
+	}
+	if cfg.Catalog.AlternativeSuggestionBatch < 0 || cfg.Catalog.AlternativeSuggestionBatch > maxAlternativeSuggestionBatch {
+		problems = append(problems, fmt.Sprintf("CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and %d, got %d",
+			maxAlternativeSuggestionBatch, cfg.Catalog.AlternativeSuggestionBatch))
+	}
+	if cfg.Catalog.AlternativeSuggestionCandidates <= 0 {
+		problems = append(problems, "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES must be greater than zero")
 	}
 	if cfg.QuoteCorrection.SimilarityPercent == 0 {
 		problems = append(problems, "QUOTE_CORRECTION_SIMILARITY_PERCENT must be greater than zero")

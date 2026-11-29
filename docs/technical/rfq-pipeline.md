@@ -12,6 +12,30 @@ transaction. Mixed currencies and unresolved lines keep the normal `DRAFT` flow.
 the same deterministic pricing and discount sweep as manual material acceptance. The version
 remains editable and the seller reviews and sends it explicitly; valuation never publishes it.
 
+Manual material approval requires every line to have a positive quantity. Missing quantities
+remain zero with the extractor's rationale; package sizes and dimensions are not quantities.
+`accept-materials` returns HTTP 422 with `QUOTE_ITEM_QUANTITY_MISSING` before applying prices
+if any line is non-positive. The workspace marks these rows, explains the missing quantity and
+counts them beside the approval button. Saving positive quantities clears the warnings and
+allows approval; the backend remains authoritative when the seller clicks the button.
+Empty or non-positive quantity edits retain the stored quantity instead of defaulting to one.
+
+Commercial units are normalized in the backend before quote items are persisted. Known aliases,
+case and Spanish phonetic equivalents of count units share a canonical singular form: `volsas`
+and `bolzas` become `bolsa`, `valdes` becomes `balde`, and `varras` becomes `barra`. The original
+RFQ message, requested description and extraction rationale remain available for traceability.
+Unknown units and incompatible containers require review even when the catalog match is confident.
+An item counted using its catalog name (`ladrillos`) becomes `unidad` only when that noun matches
+the catalog name and the product is explicitly sold by `unidad`.
+
+Weight requests can become bags or buckets only when the matched catalog name or commercial unit
+explicitly contains one consistent positive package weight and decimal division yields a whole number of
+packages. For example, `100 kgs` matched to cement sold by `bolsa` with `50 kg` in its name becomes
+`2 bolsa`. Missing or conflicting package weights, multipacks and fractional packages require
+seller review; no package size, density or rounding is inferred. Missing quantities stay zero.
+The normalized quantity and unit feed pricing and the shared PDF/portal representation. Automatic
+valuation additionally requires a recognized unit equivalent to the product's commercial unit.
+
 The AI provider layer is in [ai-providers.md](ai-providers.md), the search and matching behind the
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see
@@ -332,6 +356,14 @@ client's history (their branches; for a seller, their own and unassigned quotes)
 and lists them first; it never picks the match. A conversation message carries
 `other_live_quotes`, how many other open quotes its sender had when it arrived, which the
 conversation shows as «Este cliente tiene otra cotización abierta».
+
+### Removing a flagged line
+
+Removing a line from an editable quote removes its candidate and recommendation rows before the
+line itself, along with its discount links, in the service transaction. This applies to both
+single-line and batch removal, including unmatched lines later assigned by a seller. Remaining
+items retain their values and the version total is recalculated. Original AI generation snapshots
+remain available for traceability; immutable versions cannot lose items or their alternatives.
 
 ## The original AI proposal is preserved separately
 

@@ -13,4 +13,12 @@ type CustomerOrderResponse struct {
 	Status        string    `json:"status"`
 	OriginalText  string    `json:"original_text"`
 	DeliveryToken *string   `json:"delivery_token"`
+	// Reference, Total, Currency and ExpiresAt describe the quote sent, null until there is one.
+	Reference *string    `json:"reference"`
+	Total     *string    `json:"total"`
+	Currency  *string    `json:"currency"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	// BranchWhatsApp and BranchEmail are where the customer writes to the branch; null when it has none.
+	BranchWhatsApp *string `json:"branch_whatsapp"`
+	BranchEmail    *string `json:"branch_email"`
 }

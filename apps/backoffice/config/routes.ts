@@ -48,6 +48,8 @@ export const ROUTES = {
   // A section of the invoicing page, linked from where a missing piece of it is reported.
   invoicingSection: (section: 'points-of-sale') => `${SETTINGS_ROOT}/invoicing#${section}`,
   catalogSettings: `${SETTINGS_ROOT}/catalog`,
+  catalogAlternatives: `${SETTINGS_ROOT}/catalog/alternatives`,
+  catalogLearned: `${SETTINGS_ROOT}/catalog/learned`,
   branchCatalogSettings: (id: string) =>
     `${SETTINGS_ROOT}/catalog?branch_id=${encodeURIComponent(id)}`,
   branchSettings: `${SETTINGS_ROOT}/branches`,

@@ -382,7 +382,10 @@ func TestAttachmentExtractionJob_Run_SkipsAnOrderTheHoldNames(t *testing.T) {
 		t.Fatalf("folds = %+v, want only the order not held", folder.calls)
 	}
 	if _, closed := repo.closed[waiting.ID]; closed {
-		t.Error("held order was closed out, want it left claimed")
+		t.Error("held order was closed out before its window finished gathering")
+	}
+	if len(repo.released) != 1 || repo.released[0].ID != waiting.ID {
+		t.Fatalf("released=%+v, want the held message available with the next message", repo.released)
 	}
 }
 

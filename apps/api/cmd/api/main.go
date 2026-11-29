@@ -200,6 +200,12 @@ func run() error {
 		arca.NewSetupConnector(), arcaEnvironment)
 	catalogSearchService := services.NewCatalogSearchService(db, productRepo, providers.Embedder,
 		cfg.Catalog)
+	var alternativeReviewer domain.AlternativeReviewer
+	if providers.LanguageModelBound() {
+		alternativeReviewer = ai.NewCatalogAlternativeReviewer(providers.Generator)
+	}
+	alternativeSuggestionService := services.NewCatalogAlternativeSuggestionService(db,
+		productAlternativeRepo, productRepo, productPriceRepo, alternativeReviewer, cfg.Catalog)
 	catalogMatchService := services.NewCatalogMatchService(catalogSearchService, cfg.Catalog).
 		WithReviewer(ai.NewCatalogMatchReviewer(providers.Generator), log)
 	quoteCorrectionService := services.NewQuoteCorrectionService(db, quoteCorrectionRepo,
@@ -215,6 +221,7 @@ func run() error {
 		WithPrices(productPriceRepo).
 		WithPriceSelection(services.NewRFQPriceSelectionService(db, productRepo, productPriceRepo, cfg.Catalog)).
 		WithProductAlternatives(productAlternativeRepo).
+		WithLearnedSynonyms(productSynonymRepo).
 		WithCombos(comboRepo).
 		WithClientActions(clientActionRepo).
 		WithInboundMessages(inboundChannelMessageRepo).
@@ -299,6 +306,8 @@ func run() error {
 		intake := services.NewEmailInboundService(db, inboundChannelMessageRepo, rfqRepo,
 			rfqAttachmentRepo, channelRepo, objectStorage.Storage, cfg.Storage.MaxFileSize).
 			WithContacts(contactService).
+			WithThreads(inboundChannelMessageRepo, intakeWindowRepo, rfqRepo).
+			WithConversations(conversationService, cfg.Gmail.SignatureImageMaxBytes).
 			WithRecordedCallback(wakeAttachments)
 		gmailWorker = services.NewGmailSyncWorker(db, mailboxes, channelSealer,
 			gmail.NewFactory(cfg.Gmail), services.NewEmailSyncService(intake), cfg.Gmail.PollInterval, log)
@@ -336,6 +345,7 @@ func run() error {
 		quoteQualityService, cfg.Web.WebAppURL, nil, log).
 		WithRepresentationService(quoteRepresentationService).
 		WithSelectionSnapshots(quoteRepresentationRepo).
+		WithEmailThreads(inboundChannelMessageRepo).
 		WithClientActions(clientActionRepo, userRepo).
 		WithMessages(quoteMessageRepo, messageBatchRepo).
 		WithDraftDiscounts(quoteDiscountRepo, promotionRepo, quoteRepo).
@@ -366,15 +376,18 @@ func run() error {
 				RequireVerifiedEmail: cfg.Auth.RequireVerifiedEmail,
 				MailDelivers:         cfg.Mail.Delivers(),
 			}, deliveryhttp.MailAllowance(cfg, rateLimit)),
-			Branch:         handler.NewBranchHandler(branchService),
-			Rfq:            handler.NewRfqHandler(rfqService, highConfidence),
-			Channel:        handler.NewChannelHandler(channelService).WithWhatsAppSignup(signup, signupEnabled, cfg.WhatsApp.SignupAppID, cfg.WhatsApp.SignupConfigID, cfg.WhatsApp.GraphAPIVersion),
-			Product:        handler.NewProductHandler(productService, cfg.Storage.MaxFileSize),
-			BranchCatalog:  handler.NewBranchCatalogHandler(branchCatalogService),
-			RFQ:            handler.NewRFQHandler(rfqService, cfg.Storage.MaxFileSize, highConfidence),
-			RFQAttachment:  handler.NewRFQAttachmentHandler(rfqAttachmentService, cfg.Storage.MaxFileSize),
-			InboundMessage: handler.NewInboundMessageHandler(rfqService, highConfidence),
-			PublicRFQ:      handler.NewPublicRFQHandler(publicRFQService, cfg.Storage.MaxFileSize),
+			Branch:  handler.NewBranchHandler(branchService),
+			Rfq:     handler.NewRfqHandler(rfqService, highConfidence),
+			Channel: handler.NewChannelHandler(channelService).WithWhatsAppSignup(signup, signupEnabled, cfg.WhatsApp.SignupAppID, cfg.WhatsApp.SignupConfigID, cfg.WhatsApp.GraphAPIVersion),
+			Product: handler.NewProductHandler(productService, cfg.Storage.MaxFileSize),
+			LearnedSynonym: handler.NewLearnedSynonymHandler(services.NewLearnedSynonymService(db,
+				quoteCorrectionRepo, productSynonymRepo, cfg.QuoteCorrection, cfg.Catalog.MaxPageSize)),
+			BranchCatalog:         handler.NewBranchCatalogHandler(branchCatalogService),
+			RFQ:                   handler.NewRFQHandler(rfqService, cfg.Storage.MaxFileSize, highConfidence),
+			RFQAttachment:         handler.NewRFQAttachmentHandler(rfqAttachmentService, cfg.Storage.MaxFileSize),
+			InboundMessage:        handler.NewInboundMessageHandler(rfqService, highConfidence),
+			PublicRFQ:             handler.NewPublicRFQHandler(publicRFQService, cfg.Storage.MaxFileSize),
+			AlternativeSuggestion: handler.NewAlternativeSuggestionHandler(alternativeSuggestionService),
 			Quote: handler.NewQuoteHandler(quoteService, quoteDeliveryService,
 				quoteRepresentationService, highConfidence),
 			RecommendationRequest: handler.NewRecommendationRequestHandler(recommendationRequestService),

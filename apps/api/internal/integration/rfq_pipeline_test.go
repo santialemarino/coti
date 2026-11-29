@@ -790,7 +790,7 @@ func TestWhatsAppMockRoute_CreatesAReviewableDraftThroughTheRealRouter(t *testin
 	item := body.Items[0]
 	if item.VersionID != body.Version.ID || item.ProductID == nil || *item.ProductID != cement ||
 		item.RequestedDescription != message || item.Quantity != "10.00" || item.Unit == nil ||
-		*item.Unit != unit || item.MatchStatus != string(domain.ItemMatchStatusMatched) ||
+		*item.Unit != "bolsa" || item.MatchStatus != string(domain.ItemMatchStatusMatched) ||
 		item.QuantityRationale == nil || *item.QuantityRationale != rationale {
 		t.Errorf("item = %+v, want the matched cement line with its extraction evidence", item)
 	}

@@ -408,6 +408,7 @@
     "RECOMMENDATION_PRICE_UNAVAILABLE": "Ese producto no está disponible o no tiene precio vigente en esta sucursal. Revisá su precio en Catálogo.",
     "QUOTE_NOT_SENDABLE": "La cotización cambió y esta versión ya no es la aprobada.",
     "QUOTE_ITEMS_UNRESOLVED": "Hay ítems sin producto confirmado o sin precio. Confirmalos o elegí el producto antes de enviar.",
+    "QUOTE_ITEM_QUANTITY_MISSING": "Hay ítems sin cantidad. Completalas antes de aprobar los productos.",
     "DELIVERY_CHANNEL": "Esta sucursal no tiene los canales de envío necesarios configurados.",
     "CHANNEL_ALREADY_USED": "Esta versión de la cotización ya se envió por ese medio.",
     "CHANNEL_IDENTIFIER": "Revisá la dirección: no es un correo válido.",
@@ -548,6 +549,14 @@
     "catalogSettings": {
       "title": "Catálogo",
       "description": "Carga inicial y actualización del catálogo de productos."
+    },
+    "catalogAlternatives": {
+      "title": "Alternativas sugeridas",
+      "description": "Alternativas económicas y premium que Coti sugiere para el catálogo."
+    },
+    "catalogLearned": {
+      "title": "Coti aprendió",
+      "description": "Sinónimos que Coti aprendió de las correcciones de los vendedores."
     },
     "promotionSettings": {
       "title": "Promociones",
@@ -1791,10 +1800,13 @@
         "confirmMatch": "Confirmar producto",
         "unitMismatch": "Pedido en {requested} · se vende por {sold}",
         "taughtBySeller": "Elegido por una corrección de un vendedor",
+        "learned": "Aprendido de {count, plural, one {# corrección} other {# correcciones}}",
         "select": "Seleccionar",
         "suggested": "Sugerido",
         "boughtBefore": "Lo compró antes",
         "quantityRationale": "Por qué esta cantidad: {reason}",
+        "quantityMissing": "Falta cantidad",
+        "quantityMissingHint": "Completá la cantidad de {count, plural, one {# ítem} other {# ítems}} para aprobar.",
         "confirmSuggested": {
           "button": "Confirmar sugeridos ({count})",
           "title": "Confirmar los productos sugeridos",
@@ -2739,7 +2751,8 @@
     "backToInvoicing": "Volver a Facturación",
     "backToPromotions": "Volver a Promociones",
     "backToCombos": "Volver a Combos",
-    "backToBranches": "Volver a sucursales"
+    "backToBranches": "Volver a sucursales",
+    "backToCatalog": "Volver al catálogo"
   },
   "branches": {
     "detail": {
@@ -3280,6 +3293,8 @@
         "pending": "Quitando…"
       }
     },
+    "suggestAlternatives": "Sugerir alternativas",
+    "learnedSynonyms": "Coti aprendió",
     "name": {
       "label": "Nombre",
       "placeholder": "Ej. Cemento Portland 50 kg",
@@ -3457,6 +3472,57 @@
       "premium_alternative_inactive": "La alternativa premium está desactivada.",
       "premium_alternative_incompatible": "La alternativa premium tiene que ser de la misma familia, subgrupo y unidad, y el producto necesita subgrupo.",
       "premium_alternative_ambiguous": "La alternativa premium dice una palabra que la quita, pero también es el código de un producto. Para quitarla usá otra (NINGUNA, NINGUNO o -); para elegir ese producto, cargalo desde su ficha."
+    }
+  },
+  "alternativeSuggestions": {
+    "title": "Alternativas sugeridas",
+    "description": "Para cada producto sin alternativa económica o premium, Coti busca el producto compatible más parecido que cuesta menos o más en {branch} y confirma que sea el mismo tipo de producto. Revisá las sugerencias y aprobá las que quieras.",
+    "search": "Buscar sugerencias",
+    "searching": "Revisando el catálogo…",
+    "searchHint": "La revisión usa inteligencia artificial y puede tardar unos segundos.",
+    "more": "Revisar más productos",
+    "reviewed": "Revisamos {count, plural, one {# producto} other {# productos}}.",
+    "empty": "No encontramos alternativas para estos productos.",
+    "allDecided": "Decidiste todas las sugerencias de estos productos.",
+    "done": "Ya revisamos todo el catálogo.",
+    "type": {
+      "ECONOMY": "Económica",
+      "PREMIUM": "Premium"
+    },
+    "typeName": {
+      "ECONOMY": "económica",
+      "PREMIUM": "premium"
+    },
+    "none": "Sin sugerencia",
+    "select": "Aprobar «{name}» como alternativa {type} de «{product}»",
+    "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
+    "approve": "Aprobar seleccionadas",
+    "approving": "Guardando…",
+    "approved": "Guardamos {count, plural, one {# alternativa} other {# alternativas}} en el catálogo.",
+    "skipped": "{count, plural, one {# sugerencia ya no aplicaba porque su lugar se ocupó o cambió el precio, y no la guardamos} other {# sugerencias ya no aplicaban porque su lugar se ocupó o cambió el precio, y no las guardamos}}.",
+    "errors": {
+      "NOT_CONFIGURED": "Las sugerencias de alternativas no están habilitadas en este entorno de Coti. Contactá al equipo de Coti para activarlas.",
+      "AI_UNAVAILABLE": "No pudimos revisar el catálogo en este momento. Probá de nuevo en unos minutos."
+    }
+  },
+  "learnedSynonyms": {
+    "title": "Coti aprendió",
+    "description": "Cuando los vendedores corrigen varias veces la misma frase de un cliente hacia el mismo producto, Coti la propone como sinónimo. Aprobala para que los próximos pedidos la reconozcan solos.",
+    "emptyTitle": "Nada para aprobar por ahora",
+    "empty": "Todavía no hay correcciones repetidas para proponer. Coti aprende de los productos que eligen los vendedores al corregir las cotizaciones.",
+    "product": "para {name}",
+    "support": "Corregido {count, plural, one {# vez} other {# veces}}",
+    "approve": "Aprobar",
+    "approveLabel": "Aprobar «{term}» como sinónimo de «{name}»",
+    "approving": "Aprobando…",
+    "dismiss": "Descartar",
+    "dismissLabel": "Descartar «{term}»",
+    "dismissing": "Descartando…",
+    "approved": "Agregamos «{term}» como sinónimo de «{name}».",
+    "dismissed": "Descartamos «{term}». No vamos a volver a proponerlo.",
+    "errors": {
+      "NOT_FOUND": "Esta sugerencia ya no está disponible. Actualizá la página.",
+      "CONFLICT": "El producto ya tiene ese sinónimo."
     }
   },
   "onboarding": {

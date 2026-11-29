@@ -108,9 +108,10 @@ type BatchChangeHandler struct {
 	newOrders newOrderIntake
 }
 
-// newOrderIntake turns a customer's text into an order, resuming the one with the same id.
+// newOrderIntake turns a customer's text into an order on its channel, resuming the one with the
+// same id.
 type newOrderIntake interface {
-	CreateInboundTextDraftForMessage(ctx context.Context, route domain.InboundChannelRoute,
+	CreateConversationOrder(ctx context.Context, tenant domain.Tenant, channelID uuid.UUID,
 		in domain.InboundTextRFQDraftInput, rfqID uuid.UUID) (*domain.TextRFQDraft, error)
 }
 
@@ -142,9 +143,7 @@ func (h *BatchChangeHandler) takeNewOrder(ctx context.Context, batch domain.Mess
 		return nil
 	}
 	rfqID := uuid.NewSHA1(newOrderNamespace, batch.ID[:])
-	route := domain.InboundChannelRoute{AccountID: prepared.tenant.AccountID,
-		BranchID: prepared.tenant.BranchID, ChannelID: *channelID, ChannelType: domain.ChannelTypeWhatsApp}
-	if _, err := h.newOrders.CreateInboundTextDraftForMessage(ctx, route,
+	if _, err := h.newOrders.CreateConversationOrder(ctx, prepared.tenant, *channelID,
 		domain.InboundTextRFQDraftInput{ClientID: prepared.clientID, RawText: clientInput(prepared.messages)},
 		rfqID); err != nil {
 		return err
