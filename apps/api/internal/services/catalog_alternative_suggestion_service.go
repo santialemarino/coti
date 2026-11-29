@@ -16,7 +16,7 @@ import (
 type suggestionStore interface {
 	ListSuggestionBases(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID, after *uuid.UUID, limit, perSlot int) ([]domain.AlternativeSuggestionBase, error)
 	ListLinksByBaseProductIDs(ctx context.Context, q repository.Querier, accountID uuid.UUID, baseProductIDs []uuid.UUID) ([]domain.ProductAlternative, error)
-	SetRecommendation(ctx context.Context, q repository.Querier, accountID, baseProductID, alternativeProductID uuid.UUID, alternativeType domain.ProductAlternativeType) (*domain.ProductAlternative, error)
+	AddRecommendationIfVacant(ctx context.Context, q repository.Querier, accountID, baseProductID, alternativeProductID uuid.UUID, alternativeType domain.ProductAlternativeType) (bool, error)
 }
 
 // suggestionPriceReader reads the prices in force at a branch.
@@ -169,9 +169,14 @@ func (s *CatalogAlternativeSuggestionService) Approve(
 				result.Skipped = append(result.Skipped, approval)
 				continue
 			}
-			if _, err := s.alternatives.SetRecommendation(ctx, q, tenant.AccountID, approval.ProductID,
-				approval.AlternativeID, approval.Type); err != nil {
+			added, err := s.alternatives.AddRecommendationIfVacant(ctx, q, tenant.AccountID,
+				approval.ProductID, approval.AlternativeID, approval.Type)
+			if err != nil {
 				return err
+			}
+			if !added {
+				result.Skipped = append(result.Skipped, approval)
+				continue
 			}
 			taken[slot], taken[pair] = true, true
 			result.Approved++

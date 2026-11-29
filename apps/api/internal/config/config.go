@@ -36,6 +36,10 @@ const defaultPriceImportMaxBytes = 5 * 1024 * 1024
 const maxBranchExpiryDays = 365
 const maxReportRangeDays = 3660
 
+// maxAlternativeSuggestionBatch keeps one suggestion run, ten products per model call side by side,
+// inside a single response.
+const maxAlternativeSuggestionBatch = 100
+
 // Environment is the deployment environment the process runs in.
 type Environment string
 
@@ -1499,9 +1503,9 @@ func Load() (*Config, error) {
 		problems = append(problems, fmt.Sprintf(
 			"CATALOG_MATCH_REVIEW_MAX_LINES must be zero or more, got %d", cfg.Catalog.MatchReviewMaxLines))
 	}
-	if cfg.Catalog.AlternativeSuggestionBatch < 0 {
-		problems = append(problems, fmt.Sprintf("CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be zero or more, got %d",
-			cfg.Catalog.AlternativeSuggestionBatch))
+	if cfg.Catalog.AlternativeSuggestionBatch < 0 || cfg.Catalog.AlternativeSuggestionBatch > maxAlternativeSuggestionBatch {
+		problems = append(problems, fmt.Sprintf("CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and %d, got %d",
+			maxAlternativeSuggestionBatch, cfg.Catalog.AlternativeSuggestionBatch))
 	}
 	if cfg.Catalog.AlternativeSuggestionCandidates <= 0 {
 		problems = append(problems, "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES must be greater than zero")

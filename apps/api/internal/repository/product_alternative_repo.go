@@ -260,6 +260,24 @@ func (r *ProductAlternativeRepository) Create(
 	return &a, nil
 }
 
+// AddRecommendationIfVacant stores an ECONOMY or PREMIUM relation only while the slot is empty and
+// the two products are unlinked, and reports whether it did. It never removes a link, so a
+// concurrent write to the same slot or pair wins and this one is skipped.
+func (r *ProductAlternativeRepository) AddRecommendationIfVacant(
+	ctx context.Context, q Querier, accountID, baseProductID, alternativeProductID uuid.UUID,
+	alternativeType domain.ProductAlternativeType,
+) (bool, error) {
+	tag, err := q.Exec(ctx,
+		`INSERT INTO product_alternative (account_id, base_product_id, alternative_product_id, type)
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT DO NOTHING`,
+		accountID, baseProductID, alternativeProductID, alternativeType)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // SetRecommendation replaces the base product's one ECONOMY or PREMIUM relation. Replacing a
 // relation is intentional: a recommendation slot must never accumulate competing products.
 func (r *ProductAlternativeRepository) SetRecommendation(
