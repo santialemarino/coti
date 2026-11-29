@@ -205,3 +205,54 @@ func TestProductAlternativeRepository_ListSuggestionBases_OffersOnlyEmptySlots(t
 		t.Errorf("links of «B completo» = %d, %v; want both", len(links), err)
 	}
 }
+
+// Storing a suggestion never displaces a link: a filled slot or an existing pair leaves it as it was.
+func TestProductAlternativeRepository_AddRecommendationIfVacant_NeverReplacesALink(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	f := newSuggestionFixture(t, db, "Alternative suggestions vacancy")
+	base := f.product("A base", "bolsa", 0, "100.00", "ARS", 1, 0, true)
+	kept := f.product("B guardada", "bolsa", 0, "80.00", "ARS", 2, 0, true)
+	other := f.product("C otra", "bolsa", 0, "70.00", "ARS", 3, 0, true)
+	equivalent := f.product("D equivalente", "bolsa", 0, "130.00", "ARS", 4, 0, true)
+	dearer := f.product("E cara", "bolsa", 0, "140.00", "ARS", 5, 0, true)
+	for _, link := range []struct {
+		alternative uuid.UUID
+		kind        string
+	}{{kept, "ECONOMY"}, {equivalent, "EQUIVALENT"}} {
+		if _, err := db.CrossAccount().Exec(ctx,
+			`INSERT INTO product_alternative (account_id, base_product_id, alternative_product_id, type)
+			 VALUES ($1, $2, $3, $4)`, f.accountID, base, link.alternative, link.kind); err != nil {
+			t.Fatalf("link: %v", err)
+		}
+	}
+	repo := NewProductAlternativeRepository()
+	add := func(alternative uuid.UUID, kind domain.ProductAlternativeType) bool {
+		t.Helper()
+		var added bool
+		if err := db.InTenantTx(ctx, domain.Tenant{AccountID: f.accountID}, func(q Querier) error {
+			var err error
+			added, err = repo.AddRecommendationIfVacant(ctx, q, f.accountID, base, alternative, kind)
+			return err
+		}); err != nil {
+			t.Fatalf("AddRecommendationIfVacant() = %v", err)
+		}
+		return added
+	}
+
+	if add(other, domain.ProductAlternativeEconomy) {
+		t.Error("a filled ECONOMY slot took another product")
+	}
+	if add(equivalent, domain.ProductAlternativePremium) {
+		t.Error("an EQUIVALENT pair was turned into a PREMIUM one")
+	}
+	if !add(dearer, domain.ProductAlternativePremium) {
+		t.Error("the empty PREMIUM slot was not filled")
+	}
+	var links int
+	if err := db.CrossAccount().QueryRow(ctx, `SELECT count(*) FROM product_alternative
+		WHERE base_product_id = $1 AND alternative_product_id = ANY($2)`,
+		base, []uuid.UUID{kept, equivalent, dearer}).Scan(&links); err != nil || links != 3 {
+		t.Errorf("links = %d (%v), want the two kept and the new premium", links, err)
+	}
+}

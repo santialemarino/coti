@@ -54,6 +54,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"CATALOG_MATCH_COVERAGE_WEIGHT_PERCENT", "CATALOG_MATCH_SIMILARITY_FLOOR_PERCENT",
 		"CATALOG_MATCH_SIMILARITY_CEILING_PERCENT", "CATALOG_MATCH_HIGH_CONFIDENCE_PERCENT",
 		"CATALOG_MATCH_REVIEW_FLOOR_PERCENT", "CATALOG_MATCH_REVIEW_MAX_LINES",
+		"CATALOG_ALTERNATIVE_SUGGESTION_BATCH", "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES",
 		"CATALOG_IMPORT_MAX_BYTES",
 		"PRICE_IMPORT_MAX_BYTES",
 		"JOB_TIMEOUT_MINUTES",
@@ -1057,6 +1058,21 @@ func TestLoad_Invalid(t *testing.T) {
 			},
 			wantSub: "CATALOG_MATCH_REVIEW_FLOOR_PERCENT (60) must not exceed " +
 				"CATALOG_MATCH_MIN_CONFIDENCE_PERCENT (55)",
+		},
+		{
+			name:    "a negative suggestion batch",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "-1" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got -1",
+		},
+		{
+			name:    "a suggestion run longer than one response can wait for",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_BATCH"] = "101" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_BATCH must be between 0 and 100, got 101",
+		},
+		{
+			name:    "suggestions with no candidates to review",
+			mutate:  func(e map[string]string) { e["CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES"] = "0" },
+			wantSub: "CATALOG_ALTERNATIVE_SUGGESTION_CANDIDATES must be greater than zero",
 		},
 		{
 			name:    "a negative review cap",
