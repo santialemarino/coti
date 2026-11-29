@@ -190,7 +190,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 		err := s.storeOne(ctx, route, rfqID, message, nameReply, join)
 		// The thread's order was sent or put away while the reply was being stored: it starts a new one.
 		if errors.Is(err, errThreadOrderClosed) {
-			rfqID, join = uuid.New(), false
+			rfqID = uuid.New()
 			opened = &rfqID
 			err = s.storeOne(ctx, route, rfqID, message, nil, false)
 		}
