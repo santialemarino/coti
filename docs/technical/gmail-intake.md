@@ -68,7 +68,7 @@ still open to new material: received and not yet read, or with a draft quote not
 reply's own text is added, without the quoted history, and the order is marked as having received
 more messages so the seller can split them apart. A reply that matches an exact earlier message wins
 over one that only shares the thread. Any other inbox message, including one with the same subject
-but no reply headers, is a separate request.
+but no reply headers, is a separate request; a forward always is one, read in full.
 
 `GMAIL_REQUEST_TIMEOUT_SECONDS` limits each provider request. `GMAIL_MAX_RAW_BYTES`,
 `GMAIL_MAX_JSON_BYTES` and `GMAIL_MAX_MIME_PARTS` bound message processing. A message larger than

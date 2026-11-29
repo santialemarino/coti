@@ -68,7 +68,7 @@ func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context
 	err := q.QueryRow(ctx,
 		`SELECT rfq_id FROM inbound_channel_message
 		 WHERE account_id = $1 AND branch_id = $2 AND channel_id = $3 AND rfq_id IS NOT NULL
-		   AND lower(sender_id) = lower($4)
+		   AND $4 <> '' AND lower(sender_id) = lower($4)
 		   AND (email_message_id = ANY($6) OR ($5 <> '' AND email_thread_id = $5))
 		 ORDER BY email_message_id = ANY($6) DESC, provider_received_at DESC, id DESC
 		 LIMIT 1`,
