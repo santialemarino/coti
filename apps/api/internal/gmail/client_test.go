@@ -33,6 +33,50 @@ func TestClient_HistoryRequestsInboxAdditionsAndPages(t *testing.T) {
 	}
 }
 
+func TestMailbox_ReadThreadRequestsOnlyValidatedIdentifiers(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != "/threads/1a2b" || query.Get("format") != "metadata" ||
+			query.Get("metadataHeaders") != "Message-ID" || query.Get("fields") != "id,messages(id,payload(headers))" {
+			t.Errorf("unexpected thread metadata request: %s", r.URL.String())
+		}
+		fmt.Fprint(w, `{"id":"1a2b","messages":[
+			{"id":"aa01","payload":{"headers":[{"name":"Message-ID","value":"<original@example.test>"}]}},
+			{"id":"aa02","payload":{"headers":[{"name":"Message-ID","value":"<invalid>"}]}},
+			{"id":"not-a-gmail-id"}]}`)
+	}))
+	defer server.Close()
+	mailbox, err := NewMailbox(testClient(server), 1024, 1024, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := mailbox.ReadThread(context.Background(), "1a2b")
+	if err != nil || len(keys) != 2 || keys[0].ExternalID != "aa01" ||
+		keys[0].MessageID != "<original@example.test>" || keys[1].ExternalID != "aa02" || keys[1].MessageID != "" {
+		t.Fatalf("thread identifiers = %+v, %v", keys, err)
+	}
+}
+
+func TestMailbox_ReadMessageIDRequestsOnlyTheOriginalHeader(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != "/messages/aa01" || query.Get("format") != "metadata" ||
+			query.Get("metadataHeaders") != "Message-ID" || query.Get("fields") != "id,payload(headers)" {
+			t.Errorf("unexpected message metadata request: %s", r.URL.String())
+		}
+		fmt.Fprint(w, `{"id":"aa01","payload":{"headers":[{"name":"message-id","value":"<original@example.test>"}]}}`)
+	}))
+	defer server.Close()
+	mailbox, err := NewMailbox(testClient(server), 1024, 1024, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := mailbox.ReadMessageID(context.Background(), "aa01")
+	if err != nil || id != "<original@example.test>" {
+		t.Fatalf("original Message-ID = %q, %v", id, err)
+	}
+}
+
 func TestClient_StartWatchTargetsInbox(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/watch" {

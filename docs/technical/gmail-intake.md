@@ -87,7 +87,13 @@ over one that only shares the thread. Any other inbox message, including one wit
 but no reply headers, is a separate request; a forward always is one, read in full.
 
 Thread correlation has no age cutoff: a reply to an editable order from several days ago still
-joins that order. An explicit affirmative declaration such as `Es un pedido nuevo` or
+joins that order. For mail stored before threading was introduced, synchronization reads the Gmail
+thread's message identifiers before routing a reply and fills missing identifiers only on matching
+messages already stored for that sender on the same branch and channel. Outgoing quotes and
+follow-ups can also look up the original message identifier directly in that branch's connected
+mailbox. Both lookups use Gmail metadata only.
+
+An explicit affirmative declaration such as `Es un pedido nuevo` or
 `Necesito cotizar un pedido nuevo` in the sender's own reply opens a separate RFQ, even inside
 the same thread or when the sender has a live quote. These routing declarations are recognized
 deterministically before conversation/name-reply routing. Quoted history, signatures, questions,

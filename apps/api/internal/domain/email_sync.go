@@ -16,6 +16,17 @@ type EmailMailboxReader interface {
 	ReadMessage(context.Context, string) (InboundEmailMessage, error)
 }
 
+// EmailThreadMessage identifies an earlier message in an authorized mailbox thread.
+type EmailThreadMessage struct {
+	ExternalID string
+	MessageID  string
+}
+
+// EmailThreadReader reads threading identifiers without downloading message bodies.
+type EmailThreadReader interface {
+	ReadThread(context.Context, string) ([]EmailThreadMessage, error)
+}
+
 // ErrEmailHistoryExpired means the provider requires a full mailbox synchronization.
 var ErrEmailHistoryExpired = errors.New("email history is no longer available")
 

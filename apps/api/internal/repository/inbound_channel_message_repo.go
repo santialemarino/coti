@@ -76,7 +76,7 @@ func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context
 		   AND COALESCE(message.rfq_id, quote.rfq_id) IS NOT NULL
 		   AND $4 <> '' AND lower(message.sender_id) = lower($4)
 		   AND (message.email_message_id = ANY($6) OR ($5 <> '' AND message.email_thread_id = $5))
-		 ORDER BY message.email_message_id = ANY($6) DESC, message.provider_received_at DESC,
+		 ORDER BY COALESCE(message.email_message_id = ANY($6), FALSE) DESC, message.provider_received_at DESC,
 		   message.id DESC
 		 LIMIT 1`,
 		accountID, branchID, channelID, sender, threadID, referenced).Scan(&rfqID)
@@ -89,6 +89,42 @@ func (r *InboundChannelMessageRepository) FindEmailThreadRFQ(ctx context.Context
 	return &rfqID, nil
 }
 
+// EmailThreadNeedsRecovery reports whether a reply can still point to an unindexed earlier email.
+func (r *InboundChannelMessageRepository) EmailThreadNeedsRecovery(ctx context.Context, q Querier,
+	accountID, branchID, channelID uuid.UUID, sender string, referenced []string,
+) (bool, error) {
+	var needed bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM inbound_channel_message
+		WHERE account_id = $1 AND branch_id = $2 AND channel_id = $3 AND lower(sender_id) = lower($4)
+		  AND email_thread_id IS NULL AND (rfq_id IS NOT NULL OR quote_message_id IS NOT NULL)
+	) AND NOT EXISTS (
+		SELECT 1 FROM inbound_channel_message
+		WHERE account_id = $1 AND branch_id = $2 AND channel_id = $3 AND lower(sender_id) = lower($4)
+		  AND email_message_id = ANY($5) AND (rfq_id IS NOT NULL OR quote_message_id IS NOT NULL)
+	)`, accountID, branchID, channelID, sender, referenced).Scan(&needed)
+	return needed, err
+}
+
+// RecoverEmailThread fills missing identifiers only for messages already recorded for this sender.
+func (r *InboundChannelMessageRepository) RecoverEmailThread(ctx context.Context, q Querier,
+	accountID, branchID, channelID uuid.UUID, sender, threadID string, messages []domain.EmailThreadMessage,
+) error {
+	ids, messageIDs := make([]string, 0, len(messages)), make([]string, 0, len(messages))
+	for _, message := range messages {
+		ids = append(ids, message.ExternalID)
+		messageIDs = append(messageIDs, message.MessageID)
+	}
+	_, err := q.Exec(ctx, `UPDATE inbound_channel_message AS message
+		SET email_thread_id = $5, email_message_id = COALESCE(message.email_message_id, NULLIF(keys.message_id, ''))
+		FROM unnest($6::text[], $7::text[]) AS keys(external_id, message_id)
+		WHERE message.account_id = $1 AND message.branch_id = $2 AND message.channel_id = $3
+		  AND lower(message.sender_id) = lower($4) AND message.external_message_id = keys.external_id
+		  AND message.email_thread_id IS NULL AND (message.rfq_id IS NOT NULL OR message.quote_message_id IS NOT NULL)`,
+		accountID, branchID, channelID, sender, threadID, ids, messageIDs)
+	return err
+}
+
 // EmailThreadStart returns the first mail from sender that rfqID began with, or nil when the order
 // did not begin with one from that address.
 func (r *InboundChannelMessageRepository) EmailThreadStart(ctx context.Context, q Querier,
@@ -96,12 +132,14 @@ func (r *InboundChannelMessageRepository) EmailThreadStart(ctx context.Context, 
 ) (*domain.EmailThreadStart, error) {
 	var thread domain.EmailThreadStart
 	err := q.QueryRow(ctx,
-		`SELECT email_message_id, COALESCE(payload->>'subject', '') FROM inbound_channel_message
-		 WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3 AND email_message_id IS NOT NULL
+		`SELECT COALESCE(email_message_id, ''), COALESCE(payload->>'subject', ''), channel_id,
+		        external_message_id FROM inbound_channel_message
+		 WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3
+		   AND (email_message_id IS NOT NULL OR (email_thread_id IS NULL AND payload->>'provider' = 'gmail'))
 		   AND $4 <> '' AND lower(sender_id) = lower($4)
 		 ORDER BY provider_received_at, id
 		 LIMIT 1`,
-		accountID, branchID, rfqID, sender).Scan(&thread.MessageID, &thread.Subject)
+		accountID, branchID, rfqID, sender).Scan(&thread.MessageID, &thread.Subject, &thread.ChannelID, &thread.ExternalID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
