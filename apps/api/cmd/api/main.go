@@ -355,6 +355,9 @@ func run() error {
 		WithWhatsAppWindow(inboundChannelMessageRepo, domain.QuoteWhatsAppTemplates{
 			Quote: cfg.WhatsApp.QuoteTemplate, Followup: cfg.WhatsApp.FollowupTemplate,
 			Language: cfg.WhatsApp.TemplateLanguage})
+	if gmailWorker != nil {
+		quoteDeliveryService.WithEmailMetadata(gmailWorker)
+	}
 	clientService := services.NewClientService(db, clientRepo, tagRepo, quoteRepo, rfqRepo,
 		quoteSendRepo).WithInvoicingEnvironment(arcaEnvironment).WithContactDirectory(repository.NewClientContactRepository())
 	quoteDeliveryService.WithClientAssociations(clientService)

@@ -148,17 +148,45 @@ func (c *Client) ListHistory(ctx context.Context, startHistoryID, pageToken stri
 	return result, err
 }
 
-// GetMessage returns a message in Gmail's full or raw format.
+// GetMessage returns a full or raw message, or just its threading metadata.
 func (c *Client) GetMessage(ctx context.Context, id, format string) (Message, error) {
 	var result Message
-	if id == "" || (format != "full" && format != "raw") {
+	if id == "" || (format != "full" && format != "raw" && format != "metadata") {
 		return result, errors.New("gmail message ID and supported format are required")
 	}
-	err := c.get(ctx, "/messages/"+url.PathEscape(id), url.Values{"format": {format}}, &result)
+	params := url.Values{"format": {format}}
+	if format == "metadata" {
+		params.Set("metadataHeaders", "Message-ID")
+		params.Set("fields", "id,payload(headers)")
+	}
+	err := c.get(ctx, "/messages/"+url.PathEscape(id), params, &result)
 	if errors.Is(err, errNotFound) {
 		return result, ErrMessageGone
 	}
 	return result, err
+}
+
+// GetThreadMessages returns only a thread's provider and RFC message identifiers.
+func (c *Client) GetThreadMessages(ctx context.Context, id string) ([]Message, error) {
+	if !validThreadID(id) {
+		return nil, errors.New("invalid gmail thread ID")
+	}
+	var thread struct {
+		ID       string    `json:"id"`
+		Messages []Message `json:"messages"`
+	}
+	params := url.Values{"format": {"metadata"}, "metadataHeaders": {"Message-ID"},
+		"fields": {"id,messages(id,payload(headers))"}}
+	if err := c.get(ctx, "/threads/"+url.PathEscape(id), params, &thread); err != nil {
+		if errors.Is(err, errNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if thread.ID != id {
+		return nil, errors.New("gmail returned a different thread")
+	}
+	return thread.Messages, nil
 }
 
 // GetAttachment returns a part whose bytes Gmail keeps separately from the message payload.

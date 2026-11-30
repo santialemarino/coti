@@ -15,6 +15,10 @@ type emailMessageIngester interface {
 	Ingest(context.Context, domain.InboundChannelRoute, domain.InboundEmailMessage) (uuid.UUID, error)
 }
 
+type emailThreadRecoverer interface {
+	RecoverThread(context.Context, domain.InboundChannelRoute, domain.InboundEmailMessage, domain.EmailThreadReader) error
+}
+
 // EmailSyncService synchronizes a mailbox without advancing past unrecorded messages.
 type EmailSyncService struct {
 	ingester emailMessageIngester
@@ -114,6 +118,8 @@ func (s *EmailSyncService) fullSync(ctx context.Context, mailbox domain.EmailMai
 func (s *EmailSyncService) ingestPage(ctx context.Context, mailbox domain.EmailMailboxReader,
 	connection domain.EmailMailboxConnection, ids []string, seen map[string]bool,
 ) error {
+	threads, _ := mailbox.(domain.EmailThreadReader)
+	recovery, _ := s.ingester.(emailThreadRecoverer)
 	for _, id := range ids {
 		if strings.TrimSpace(id) == "" {
 			return errors.New("mailbox page has an empty message ID")
@@ -136,6 +142,11 @@ func (s *EmailSyncService) ingestPage(ctx context.Context, mailbox domain.EmailM
 			continue
 		}
 		message.DestinationIdentifier = connection.Address
+		if threads != nil && recovery != nil {
+			if err := recovery.RecoverThread(ctx, connection.Route, message, threads); err != nil {
+				return err
+			}
+		}
 		if _, err := s.ingester.Ingest(ctx, connection.Route, message); err != nil {
 			return err
 		}

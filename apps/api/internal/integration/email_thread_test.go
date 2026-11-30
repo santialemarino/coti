@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -74,16 +75,51 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq SET created_at=$3 WHERE account_id=$1 AND id=$2`, accountID, first, time.Now().Add(-7*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE inbound_channel_message
+		SET email_message_id = NULL, email_thread_id = NULL WHERE account_id = $1 AND rfq_id = $2`,
+		accountID, first); err != nil {
+		t.Fatal(err)
+	}
 	// Same subject, same Gmail thread, but not a reply: a second order of its own.
 	separate, err := service.Ingest(ctx, route, email("m2", "Otro pedido: 10 bolsas de cal"))
 	if err != nil || separate == first {
 		t.Fatalf("a new email = %s, %v; want an order of its own", separate, err)
 	}
+	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE inbound_channel_message
+		SET email_message_id = NULL WHERE account_id = $1 AND rfq_id = $2`, accountID, separate); err != nil {
+		t.Fatal(err)
+	}
 
 	reply := "Me olvidé: 10 placas de yeso 12,5 mm\n\nEl jue, 28 nov 2026 a las 13:42, Camila escribió:\n> 3 bolsas de cemento Avellaneda y 2 de hidrófugo"
-	joined, err := service.Ingest(ctx, route, email("m3", reply, "<m1@mail.example.com>"))
-	if err != nil || joined != first {
-		t.Fatalf("a reply in the thread = %s, %v; want it on the first order %s", joined, err, first)
+	mailbox := &legacyThreadMailbox{reply: email("m3", reply, "<m1@mail.example.com>")}
+	mailbox.reply.ProviderReceivedAt = time.Now()
+	connection := domain.EmailMailboxConnection{Route: route, Address: address, HistoryID: "100", ConnectedAt: time.Now().Add(-24 * time.Hour)}
+	sync := services.NewEmailSyncService(service)
+	mailbox.threadErr = errors.New("gmail metadata unavailable")
+	if cursor, err := sync.Synchronize(ctx, mailbox, connection); !errors.Is(err, mailbox.threadErr) || cursor != "" {
+		t.Fatalf("unavailable metadata returned cursor %q and err %v, want retry", cursor, err)
+	}
+	mailbox.threadErr = nil
+	cursor, err := sync.Synchronize(ctx, mailbox, connection)
+	if err != nil || cursor != "101" || mailbox.threadReads != 2 {
+		t.Fatalf("legacy reply sync returned cursor %q, %d thread reads, err %v", cursor, mailbox.threadReads, err)
+	}
+	messages := repository.NewInboundChannelMessageRepository()
+	if err := e.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		joined, err := messages.FindByExternalID(ctx, q, accountID, branchID, channelID, "m3")
+		if err != nil {
+			return err
+		}
+		if joined.RFQID == nil || *joined.RFQID != first {
+			t.Fatalf("reply was put on %v, want the first order %s", joined.RFQID, first)
+		}
+		thread, err := messages.EmailThreadStart(ctx, q, accountID, branchID, first, "CAMila@example.com")
+		if err == nil && (thread == nil || thread.MessageID != "<m1@mail.example.com>" || thread.Subject != "Pedido cotización") {
+			t.Errorf("outgoing mail's thread anchor = %+v, want the original request", thread)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	if text := rawText(first); !strings.Contains(text, "10 placas de yeso") || strings.Count(text, "Avellaneda") != 1 {
 		t.Errorf("first order's text = %q, want the reply's new line once and the quote left out", text)
@@ -165,6 +201,26 @@ func TestEmailInbound_ReplyInThreadJoinsTheUnquotedOrder(t *testing.T) {
 	if text := rawText(moved); text != "Y 2 de arena" {
 		t.Errorf("the new order's text = %q, want the reply's own text", text)
 	}
+}
+
+type legacyThreadMailbox struct {
+	domain.EmailMailboxReader
+	reply       domain.InboundEmailMessage
+	threadReads int
+	threadErr   error
+}
+
+func (m *legacyThreadMailbox) History(context.Context, string, string) (domain.EmailSyncPage, error) {
+	return domain.EmailSyncPage{HistoryID: "101", MessageIDs: []string{m.reply.ExternalMessageID}}, nil
+}
+
+func (m *legacyThreadMailbox) ReadMessage(context.Context, string) (domain.InboundEmailMessage, error) {
+	return m.reply, nil
+}
+
+func (m *legacyThreadMailbox) ReadThread(context.Context, string) ([]domain.EmailThreadMessage, error) {
+	m.threadReads++
+	return []domain.EmailThreadMessage{{ExternalID: "m1", MessageID: "<m1@mail.example.com>"}}, m.threadErr
 }
 
 // closingWindows archives the order on the second check, the one taken while the reply is stored.

@@ -20,6 +20,16 @@ type capturedQuoteMail struct {
 	mails []services.OutboundMail
 }
 
+type legacyQuoteEmailMetadata struct {
+	route domain.InboundChannelRoute
+	id    string
+}
+
+func (m *legacyQuoteEmailMetadata) ReadMessageID(_ context.Context, route domain.InboundChannelRoute, id string) (string, error) {
+	m.route, m.id = route, id
+	return "<start@mail.example.com>", nil
+}
+
 func (c *capturedQuoteMail) Send(_ context.Context, out services.OutboundMail) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -40,12 +50,13 @@ func TestQuoteDelivery_EmailAnswersInTheOrdersThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	const customer, other = "camila@example.com", "compras@example.com"
+	legacyID := uuid.NewString()
 	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO inbound_channel_message
 		(account_id, branch_id, channel_id, rfq_id, external_message_id, sender_id, body, payload,
-		 provider_received_at, email_message_id)
+		 provider_received_at)
 		VALUES ($1, $2, $3, $4, $5, 'Camila@Example.com', 'pedido',
-		        jsonb_build_object('subject', 'Pedido obra Palermo'), now(), '<start@mail.example.com>')`,
-		account, branch, channel, seed.draft.RFQ.ID, uuid.NewString()); err != nil {
+		        jsonb_build_object('subject', 'Pedido obra Palermo', 'provider', 'gmail'), now() - interval '7 days')`,
+		account, branch, channel, seed.draft.RFQ.ID, legacyID); err != nil {
 		t.Fatal(err)
 	}
 	// An older mail from the same address about another order must never be the quote's thread.
@@ -63,8 +74,9 @@ func TestQuoteDelivery_EmailAnswersInTheOrdersThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	mail := &capturedQuoteMail{}
+	metadata := &legacyQuoteEmailMetadata{}
 	service := e.quoteDeliveryService(t, &captureWhatsAppSender{}, mail, nil).
-		WithEmailThreads(repository.NewInboundChannelMessageRepository())
+		WithEmailThreads(repository.NewInboundChannelMessageRepository()).WithEmailMetadata(metadata)
 	if _, err := service.Send(ctx, seed.tenant, seed.draft.Quote.ID, domain.QuoteDeliveryInput{
 		IdempotencyKey: uuid.New(), Emails: []string{customer, other}}); err != nil {
 		t.Fatal(err)
@@ -79,6 +91,10 @@ func TestQuoteDelivery_EmailAnswersInTheOrdersThread(t *testing.T) {
 	}
 	if got := byAddress[customer]; got.Subject != "Re: Pedido obra Palermo" || got.InReplyTo != "<start@mail.example.com>" {
 		t.Errorf("mail to the order's sender = %q in reply to %q, want it in their thread", got.Subject, got.InReplyTo)
+	}
+	if metadata.id != legacyID || metadata.route != (domain.InboundChannelRoute{AccountID: account,
+		BranchID: branch, ChannelID: channel, ChannelType: domain.ChannelTypeEmail}) {
+		t.Errorf("metadata request = %+v for %q, want the order's original Gmail mailbox and message", metadata.route, metadata.id)
 	}
 	if got := byAddress[other]; got.InReplyTo != "" || !strings.Contains(got.Subject, domain.QuoteReference(number)) {
 		t.Errorf("mail to another address = %q in reply to %q, want its own thread naming the quote", got.Subject, got.InReplyTo)
