@@ -52,6 +52,9 @@ func (s *RFQService) foldAttachmentMaterial(ctx context.Context, tenant domain.T
 	if err != nil {
 		return "", err
 	}
+	if handled, err := s.foldPreviousOrder(ctx, tenant, rfq, blocks); handled || err != nil {
+		return domain.AttachmentHeldForSeller, err
+	}
 	if len(blocks) == 0 {
 		s.failWithoutQuote(ctx, tenant, rfq, quote)
 		return domain.AttachmentUnreadable, nil

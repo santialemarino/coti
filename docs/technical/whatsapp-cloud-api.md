@@ -132,8 +132,54 @@ reaches the model as it is. A file with no stored object yet, or one that never 
 on the order without a download link. The format is decided by the bytes' media type, so an
 image sent as a document is read as a photo. A file no format accepts (a video) leaves the order
 `FAILED` with the file on it, so the seller sees it rather than nothing; Meta being unreachable
-leaves the order claimed for the next run instead. A file whose sender has a live quote joins that
-conversation as «[Foto]», «[Audio]», «[Documento]» or «[Video]» plus its caption.
+leaves the order claimed for the next run instead. A supported file whose sender has a live quote
+is retained on a temporary RFQ and read by the same sweep. Its transcript or extracted material
+joins the selected conversation, and the original attachments move to that order in the same
+transaction. Accepted quotes retain the information for seller review without reopening the sale.
+Recent media also retains the multiple-live-quote ambiguity guard, so an ambiguous recording cannot
+silently accept one of several open quotes.
+
+### Order routing and customer selection
+
+Explicit new-order declarations in text or captions go to intake. A live quote named in the
+message wins over an open intake window or a pending selection. Without a reference, an open
+intake window gathers the message; otherwise SENT and CHANGE_REQUESTED quotes take precedence
+over ACCEPTED quotes, newest successful send first within each group. Each message has one destination.
+
+With a language model configured, text on an accepted quote opens a conversation batch at any
+silence interval. The handler only classifies it: requests for materials, quantities or prices
+create a separate order, while delivery, payment, invoice, thanks and complaint messages stay
+notes. The accepted quote, its versions and commercial status do not change. Failed reading
+batches can be retried by the seller. Accepted email replies use the same read-only handling.
+
+Files on an accepted quote ask a fixed backend question about the purchase or a new order,
+regardless of silence. Without a language model, recognizable purchase text also asks. On SENT
+and CHANGE_REQUESTED quotes, a potential purchase asks after
+`WHATSAPP_ORDER_CHOICE_IDLE_HOURS` (default `6`) since the last customer message; the latest
+successful send supplies the clock when no inbound history exists. Recent text follows the
+conversation handler; recent files are retained and read into the selected conversation.
+A file naming a live quote uses that quote directly, without asking.
+
+Unresolved material stays on a separate `RECEIVED` RFQ with a `whatsapp_order_choice` row.
+The question accepts options such as "1", "el 1", "2, gracias", "Opcion 2", "al anterior" and
+"agregalo". More material joins the held order; named-quote messages, questions, acceptances,
+payment and delivery notes continue to their conversation. After
+`WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS` (default `24`), an unanswered choice becomes a new
+order on the next attachment sweep or inbound event. Original messages and media references
+are retained before the question is delivered and remain available on retries.
+
+Option 2 resumes the intake window and extracts one new quote. Option 1 reads retained material
+into the previous conversation and transfers original sources atomically. An accepted or archived
+quote is never reopened automatically. New messages and pending selections raise the seller's
+follow-up flag; a system message explains a pending selection.
+
+Prompt delivery happens outside the intake transaction under the sender's advisory lock. Failed
+sends let Meta retry the retained event; recorded prompts are not sent again on replay. A crash
+after provider acceptance but before recording its receipt can repeat the question, without
+duplicating the request. Selection metadata prevents replayed options from becoming RFQs after
+source transfer. Migration `00099_whatsapp_order_choice.sql` adds the selection and expiry data;
+it does not replay historical messages. Attachment extraction and expiry processing require the
+configured language model; recordings also require a transcription provider.
 
 ### Intake window
 

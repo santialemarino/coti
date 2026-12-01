@@ -332,7 +332,7 @@ func (s *EmailInboundService) joinConversation(ctx context.Context, route domain
 		appended, err := s.conversations.AppendMessage(ctx, q, route.Tenant(), domain.NewQuoteMessage{
 			ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID,
 			AuthorType: domain.MessageAuthorClient, Body: text, ReceivedAt: record.ProviderReceivedAt,
-			OtherLiveQuotes: match.OtherLiveQuotes, RecordedOnly: match.Accepted,
+			OtherLiveQuotes: match.OtherLiveQuotes, RecordedOnly: match.RecordOnly,
 		})
 		if err != nil {
 			return err

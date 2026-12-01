@@ -249,6 +249,7 @@ func run() error {
 	var changeProposer domain.ChangeRequestHandler
 	if providers.LanguageModelBound() {
 		changeProposer = ai.NewChangeRequestHandler(providers.Generator)
+		conversationService.WithAcceptedReading()
 	}
 	batchChangeHandler := services.NewBatchChangeHandler(db, accountRepo, quoteRepo, quoteMessageRepo,
 		messageBatchRepo, handlerDecisionRepo, productPriceRepo, quoteDiscountRepo, promotionRepo,
@@ -276,11 +277,13 @@ func run() error {
 		WithMedia(services.NewWhatsAppMediaIntake(db, rfqRepo, rfqAttachmentRepo,
 			objectStorage.Storage, wakeAttachments))
 	var attachmentJobs *services.JobService
+	intakeWindow := services.NewWhatsAppIntakeWindow(db, intakeWindowRepo, rfqRepo,
+		rfqAttachmentRepo, objectStorage.Storage, cfg.RFQ, wakeAttachments, log).
+		WithContacts(contactService)
+	orderChoices := services.NewWhatsAppOrderChoices(db, repository.NewWhatsAppOrderChoiceRepository(), intakeWindow, conversationService, contactMessenger, cfg.Conversation.OrderChoiceIdle, cfg.Conversation.OrderChoiceExpiry)
+	whatsAppInboundService.WithOrderChoices(orderChoices)
+	rfqService.WithOrderChoices(orderChoices)
 	if providers.LanguageModelBound() {
-		// The window defers reading to the sweep, so it runs only where the sweep does.
-		intakeWindow := services.NewWhatsAppIntakeWindow(db, intakeWindowRepo, rfqRepo,
-			rfqAttachmentRepo, objectStorage.Storage, cfg.RFQ, wakeAttachments, log).
-			WithContacts(contactService)
 		whatsAppInboundService.WithIntakeWindow(intakeWindow)
 		reader := attachmentReader(db, rfqAttachmentService, rfqAttachmentRepo, channelRepo, productRepo,
 			channelSealer, objectStorage.Storage, providers.Transcriber, cfg, log)

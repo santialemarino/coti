@@ -293,8 +293,17 @@ func TestConversationReview_DiscardResetsTheDraftAndRejectsTheRun(t *testing.T) 
 // A batch that ran out of attempts goes back to the queue on the seller's word; one the handler
 // can never process does not, and neither does any batch for another account.
 func TestConversationReview_RetryOnlyRequeuesAnExhaustedBatch(t *testing.T) {
+	for _, status := range []domain.QuoteStatus{domain.QuoteStatusSent, domain.QuoteStatusAccepted} {
+		t.Run(string(status), func(t *testing.T) { testConversationReviewRetry(t, status) })
+	}
+}
+
+func testConversationReviewRetry(t *testing.T, status domain.QuoteStatus) {
 	e := newEnv(t)
 	quote := e.sentHandlerQuote(t, "Review retries")
+	if _, err := e.db.CrossAccount().Exec(context.Background(), `UPDATE quote SET current_status=$2 WHERE id=$1`, quote.quoteID, status); err != nil {
+		t.Fatal(err)
+	}
 	admin := e.tokenFor(t, e.seedUser(t, quote.seed.tenant.AccountID, domain.UserRoleAdmin))
 	branch := quote.seed.tenant.BranchID.String()
 	failed := func(reason domain.MessageBatchFailureReason, body string) uuid.UUID {

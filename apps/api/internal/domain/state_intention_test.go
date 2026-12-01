@@ -59,3 +59,17 @@ func TestHandlerIntentOf_MapsOnlyMutations(t *testing.T) {
 		t.Error("REQUIRES_SELLER has an intent, want none: it materializes nothing")
 	}
 }
+
+func TestValidateAcceptedReading(t *testing.T) {
+	for _, status := range []QuoteStatus{QuoteStatusDraft, QuoteStatusQuoted, QuoteStatusSent, QuoteStatusChangeRequested, QuoteStatusAccepted, QuoteStatusRejected} {
+		for _, archived := range []bool{false, true} {
+			err := ValidateAcceptedReading(status, archived)
+			if (err == nil) != (status == QuoteStatusAccepted && !archived) {
+				t.Errorf("status=%s archived=%v: %v", status, archived, err)
+			}
+			if err == nil && ValidateHandlerRun(status, archived) == nil {
+				t.Fatal("reading must not authorize mutations")
+			}
+		}
+	}
+}

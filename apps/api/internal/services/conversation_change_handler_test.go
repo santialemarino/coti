@@ -252,3 +252,28 @@ func TestBatchChangeHandler_TakeNewOrder_SendsOnlyAChannelNewOrderToIntake(t *te
 		})
 	}
 }
+
+func TestAcceptedProposal_OnlyCreatesSeparateOrdersOrNotes(t *testing.T) {
+	for _, tc := range []struct {
+		decision domain.CustomerDecision
+		level    domain.ChangeRequestLevel
+		reason   domain.HandlerNoMatchReason
+	}{
+		{domain.CustomerDecisionChange, domain.ChangeRequestLevelAtomic, domain.HandlerNoMatchNewOrder},
+		{domain.CustomerDecisionChange, domain.ChangeRequestLevelComplex, domain.HandlerNoMatchRequiresSeller},
+		{domain.CustomerDecisionNewOrder, domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchNewOrder},
+		{domain.CustomerDecisionQuestion, domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchCustomerQuestion},
+		{domain.CustomerDecisionNone, domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchNoRequest},
+		{domain.CustomerDecisionAccept, domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchCustomerAccepts},
+		{domain.CustomerDecisionReject, domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchCustomerRejects},
+		{"UNKNOWN", domain.ChangeRequestLevelNoMatch, domain.HandlerNoMatchRequiresSeller},
+	} {
+		got := acceptedProposal(domain.ChangeRequestProposal{CustomerDecision: tc.decision, Level: tc.level})
+		if got.record.NoMatchReason == nil || *got.record.NoMatchReason != tc.reason {
+			t.Errorf("decision=%s level=%s record=%+v", tc.decision, tc.level, got.record)
+		}
+		if len(got.record.Operations) != 0 {
+			t.Fatal("accepted reading must never propose quote mutations")
+		}
+	}
+}

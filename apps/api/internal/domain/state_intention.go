@@ -44,6 +44,15 @@ func ValidateHandlerRun(status QuoteStatus, archived bool) error {
 	}
 }
 
+// ValidateAcceptedReading permits classification without mutations on an unarchived accepted quote.
+func ValidateAcceptedReading(status QuoteStatus, archived bool) error {
+	if archived || status != QuoteStatusAccepted {
+		return WithCode(CodeQuoteNotSent,
+			fmt.Errorf("%w: only an unarchived accepted quote is read without acting", ErrConflict))
+	}
+	return nil
+}
+
 // ValidateHandlerIntent applies the state×intention matrix (docs/internal/domain/estados.md) to
 // one proposal the AI handler would materialize. Every column of the matrix shares the row rule
 // for the handler, so an unknown intent is the only further refusal.
