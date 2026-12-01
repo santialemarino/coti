@@ -84,6 +84,9 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				sentAgo = time.Hour
 			}
 			previous := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: tc.status, sentAgo: sentAgo, expiresIn: 24 * time.Hour})
+			if tc.recent {
+				e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: domain.QuoteStatusSent, sentAgo: 2 * time.Hour, expiresIn: 24 * time.Hour})
+			}
 			base, _ := url.Parse("https://files.test")
 			objects, err := storage.NewLocalStorage(t.TempDir(), base, storage.NewURLSigner([]byte("order-choice-test-secret-at-least-32-chars"), nil))
 			if err != nil {
@@ -220,6 +223,17 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				}
 				if !strings.Contains(keptBody, "cemento") {
 					t.Fatalf("material lost: %s", keptBody)
+				}
+				var others int
+				if err := e.db.CrossAccount().QueryRow(ctx, `SELECT other_live_quotes FROM quote_message WHERE quote_id=$1 AND author_type='CLIENT'`, previous).Scan(&others); err != nil {
+					t.Fatal(err)
+				}
+				wantOthers := 0
+				if tc.recent {
+					wantOthers = 1
+				}
+				if others != wantOthers {
+					t.Fatalf("ambiguity guard lost: other_live_quotes=%d, want %d", others, wantOthers)
 				}
 				if got := len(e.openWindowsOf(t, previous)); (tc.status == domain.QuoteStatusSent) != (got == 1) {
 					t.Fatalf("open processing windows = %d", got)

@@ -17,10 +17,11 @@ const (
 
 // WhatsAppOrderChoice retains material until its sender selects the order it belongs to.
 type WhatsAppOrderChoice struct {
-	RFQID        uuid.UUID
-	QuoteID      uuid.UUID
-	QuoteNumber  int64
-	SenderID     string
-	Status       WhatsAppOrderChoiceStatus
-	PromptSentAt *time.Time
+	RFQID           uuid.UUID
+	QuoteID         uuid.UUID
+	QuoteNumber     int64
+	OtherLiveQuotes int
+	SenderID        string
+	Status          WhatsAppOrderChoiceStatus
+	PromptSentAt    *time.Time
 }

@@ -2120,6 +2120,7 @@ CREATE TABLE whatsapp_order_choice (
   channel_id UUID NOT NULL,
   quote_id UUID NOT NULL,
   quote_number BIGINT NOT NULL,
+  other_live_quotes INTEGER NOT NULL DEFAULT 0 CHECK (other_live_quotes >= 0),
   sender_id VARCHAR(255) NOT NULL,
   status whatsapp_order_choice_status NOT NULL DEFAULT 'WAITING',
   prompt_sent_at TIMESTAMPTZ,

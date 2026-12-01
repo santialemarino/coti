@@ -26,7 +26,7 @@ type orderChoiceStore interface {
 
 var orderRequestStart = regexp.MustCompile(`^(?:(?:hola[,.! ]+)?(?:quiero|queremos|necesito|necesitamos|preciso|mandame|enviame|cotizame|cotizar|presupuestame)\b|[0-9]+(?:[.,][0-9]+)?\s+\p{L})`)
 var orderChoiceMaterial = regexp.MustCompile(`[:\n0-9]`)
-var orderNonPurchaseStart = regexp.MustCompile(`^(?:quiero|necesito|necesitamos|queremos)\s+(?:hablar|saber|consultar|ayuda|informacion|factura|facturar|retirar|retirarlo)\b`)
+var orderNonPurchaseStart = regexp.MustCompile(`^(?:quiero|necesito|necesitamos|queremos)\s+(?:hablar|saber|consultar|ayuda|informacion|factura|facturar|retirar|retirarlo|cancelar|anular|rechazar|modificar|cambiar)\b`)
 
 func potentialOrderRequest(body string) bool {
 	text := accentFolder.Replace(strings.ToLower(strings.TrimSpace(body)))
@@ -177,7 +177,7 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 	if err := s.intake.attachments.CreateInboundBatch(ctx, q, route.AccountID, route.BranchID, id, files); err != nil {
 		return nil, err
 	}
-	choice := &domain.WhatsAppOrderChoice{RFQID: id, QuoteID: match.QuoteID, QuoteNumber: match.QuoteNumber, SenderID: message.SenderID, Status: status}
+	choice := &domain.WhatsAppOrderChoice{RFQID: id, QuoteID: match.QuoteID, QuoteNumber: match.QuoteNumber, OtherLiveQuotes: match.OtherLiveQuotes, SenderID: message.SenderID, Status: status}
 	if err := s.store.Create(ctx, q, route, *choice); err != nil {
 		return nil, err
 	}

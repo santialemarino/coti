@@ -36,8 +36,10 @@ func (s *RFQService) foldPreviousOrder(ctx context.Context, tenant domain.Tenant
 		return true, nil
 	}
 	body := orderChoiceInformation
+	otherLiveQuotes := choice.OtherLiveQuotes
 	if choice.PromptSentAt != nil {
 		body = orderChoicePrevious
+		otherLiveQuotes = 0
 	}
 	for _, block := range blocks {
 		if block.Kind == domain.ContentKindText {
@@ -102,7 +104,7 @@ func (s *RFQService) foldPreviousOrder(ctx context.Context, tenant domain.Tenant
 		}
 		// Once selected, a closed quote retains the request for the seller without reopening it.
 		recordedOnly := quote.CurrentStatus != domain.QuoteStatusSent && quote.CurrentStatus != domain.QuoteStatusChangeRequested || quote.ArchivedAt != nil
-		if _, err := c.conversations.AppendMessage(ctx, q, tenant, domain.NewQuoteMessage{ID: uuid.New(), QuoteID: quote.ID, ChannelID: &rfq.ChannelID, AuthorType: domain.MessageAuthorClient, Body: body, ReceivedAt: s.now().UTC(), RecordedOnly: recordedOnly}); err != nil {
+		if _, err := c.conversations.AppendMessage(ctx, q, tenant, domain.NewQuoteMessage{ID: uuid.New(), QuoteID: quote.ID, ChannelID: &rfq.ChannelID, AuthorType: domain.MessageAuthorClient, Body: body, ReceivedAt: s.now().UTC(), OtherLiveQuotes: otherLiveQuotes, RecordedOnly: recordedOnly}); err != nil {
 			return err
 		}
 		if err := c.store.FlagIncoming(ctx, q, tenant, quote.ID); err != nil {

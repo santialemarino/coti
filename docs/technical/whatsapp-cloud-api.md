@@ -136,6 +136,8 @@ leaves the order claimed for the next run instead. A supported file whose sender
 is retained on a temporary RFQ and read by the same sweep. Its transcript or extracted material
 joins the selected conversation, and the original attachments move to that order in the same
 transaction. Accepted quotes retain the information for seller review without reopening the sale.
+Recent media also retains the multiple-live-quote ambiguity guard, so an ambiguous recording cannot
+silently accept one of several open quotes.
 
 ### Order selection after silence
 

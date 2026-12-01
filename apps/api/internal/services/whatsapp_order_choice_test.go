@@ -28,6 +28,7 @@ func TestPotentialOrderRequest(t *testing.T) {
 		{"Confirmo", false}, {"¿Tenés cemento?", false},
 		{"Necesito hablar sobre el pedido", false}, {"Quiero saber cuándo entregan", false},
 		{"Hola\nQuiero 2 bolsas de cemento", true}, {"Buenas, necesito hablar sobre el pedido", false},
+		{"Quiero cancelar el pedido", false}, {"Quiero cambiar la cotización", false},
 	} {
 		if got := potentialOrderRequest(tc.body); got != tc.want {
 			t.Errorf("potentialOrderRequest(%q) = %v, want %v", tc.body, got, tc.want)

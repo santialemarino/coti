@@ -21,13 +21,13 @@ func NewWhatsAppOrderChoiceRepository() *WhatsAppOrderChoiceRepository {
 
 // Get returns an order's selection, when one exists.
 func (r *WhatsAppOrderChoiceRepository) Get(ctx context.Context, q Querier, tenant domain.Tenant, rfqID uuid.UUID) (*domain.WhatsAppOrderChoice, error) {
-	return scanOrderChoice(q.QueryRow(ctx, `SELECT rfq_id, quote_id, quote_number, sender_id, status, prompt_sent_at
+	return scanOrderChoice(q.QueryRow(ctx, `SELECT rfq_id, quote_id, quote_number, other_live_quotes, sender_id, status, prompt_sent_at
 		FROM whatsapp_order_choice WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3`, tenant.AccountID, tenant.BranchID, rfqID))
 }
 
 // Pending locks the sender's unresolved choice inside the caller's intake transaction.
 func (r *WhatsAppOrderChoiceRepository) Pending(ctx context.Context, q Querier, route domain.InboundChannelRoute, sender string) (*domain.WhatsAppOrderChoice, error) {
-	return scanOrderChoice(q.QueryRow(ctx, `SELECT rfq_id, quote_id, quote_number, sender_id, status, prompt_sent_at
+	return scanOrderChoice(q.QueryRow(ctx, `SELECT rfq_id, quote_id, quote_number, other_live_quotes, sender_id, status, prompt_sent_at
 		FROM whatsapp_order_choice WHERE account_id = $1 AND branch_id = $2 AND channel_id = $3 AND sender_id = $4 AND status = 'WAITING'
 		FOR UPDATE`, route.AccountID, route.BranchID, route.ChannelID, sender))
 }
@@ -43,11 +43,11 @@ func (r *WhatsAppOrderChoiceRepository) LastInbound(ctx context.Context, q Queri
 
 // Create opens one choice for material already retained on rfqID.
 func (r *WhatsAppOrderChoiceRepository) Create(ctx context.Context, q Querier, route domain.InboundChannelRoute, in domain.WhatsAppOrderChoice) error {
-	tag, err := q.Exec(ctx, `INSERT INTO whatsapp_order_choice(account_id, branch_id, channel_id, rfq_id, quote_id, quote_number, sender_id, status)
-		SELECT $1, $2, $3, $4, quote.id, quote.number, $6, $7::whatsapp_order_choice_status FROM quote
+	tag, err := q.Exec(ctx, `INSERT INTO whatsapp_order_choice(account_id, branch_id, channel_id, rfq_id, quote_id, quote_number, sender_id, status, other_live_quotes)
+		SELECT $1, $2, $3, $4, quote.id, quote.number, $6, $7::whatsapp_order_choice_status, $8 FROM quote
 		JOIN rfq ON rfq.account_id = quote.account_id AND rfq.branch_id = quote.branch_id AND rfq.id = $4
 		JOIN channel ON channel.account_id = quote.account_id AND channel.branch_id = quote.branch_id AND channel.id = $3
-		WHERE quote.account_id = $1 AND quote.branch_id = $2 AND quote.id = $5`, route.AccountID, route.BranchID, route.ChannelID, in.RFQID, in.QuoteID, in.SenderID, in.Status)
+		WHERE quote.account_id = $1 AND quote.branch_id = $2 AND quote.id = $5`, route.AccountID, route.BranchID, route.ChannelID, in.RFQID, in.QuoteID, in.SenderID, in.Status, in.OtherLiveQuotes)
 	if err == nil && tag.RowsAffected() != 1 {
 		return domain.ErrNotFound
 	}
@@ -114,7 +114,7 @@ func (r *WhatsAppOrderChoiceRepository) AttachToPrevious(ctx context.Context, q 
 
 func scanOrderChoice(row pgx.Row) (*domain.WhatsAppOrderChoice, error) {
 	var choice domain.WhatsAppOrderChoice
-	err := row.Scan(&choice.RFQID, &choice.QuoteID, &choice.QuoteNumber, &choice.SenderID, &choice.Status, &choice.PromptSentAt)
+	err := row.Scan(&choice.RFQID, &choice.QuoteID, &choice.QuoteNumber, &choice.OtherLiveQuotes, &choice.SenderID, &choice.Status, &choice.PromptSentAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
