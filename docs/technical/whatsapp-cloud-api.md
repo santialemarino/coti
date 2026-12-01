@@ -164,11 +164,17 @@ What the window gathered decides what follows:
 
 A message that arrives after the window closed joins the sender's latest order, opened within
 `RFQ_SPLIT_ORDER_WINDOW_MINUTES`, while no one has quoted it (still being read, or a draft not
-archived). The sweep reads only the new material and adds its lines to the draft, never a second
-draft version; the order is marked appended and the window records the lines it added. The seller
+archived). The sweep reads the new material with the existing draft as reference context, never
+creating a second draft version. Explicit additions and final-quantity replacements consolidate a
+unique compatible catalog product; ambiguous intent, changed commercial terms and seller-edited
+quantities remain separate flagged lines for review. The order is marked appended and the window
+records both new line IDs and reversible quantity changes. Applied attachment IDs are committed
+with the draft so a retry after a worker closeout failure cannot add quantities twice. The seller
 sees «Se sumaron mensajes que llegaron después» with «Separar en otro pedido»
-(`POST /v1/rfqs/{rfqId}/split-appended`), which removes those lines from the draft, moves the later
-messages and their files to a new order, and has the sweep read it. Once the order was quoted, a
+(`POST /v1/rfqs/{rfqId}/split-appended`), which removes new lines, restores pre-append quantities,
+moves the later messages and files to a new order with its own processing window, and has the
+sweep read it. If the seller edited an accumulated line afterwards, splitting returns a conflict
+without moving material or overwriting that edit. Once the order was quoted, a
 later message is a new order, shown with «Otro pedido de este cliente».
 
 A **reaction** (👍 on a quote message) is materialized as a message whose text is the emoji, but only

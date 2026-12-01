@@ -357,6 +357,35 @@ and lists them first; it never picks the match. A conversation message carries
 `other_live_quotes`, how many other open quotes its sender had when it arrived, which the
 conversation shows as «Este cliente tiene otra cotización abierta».
 
+### Accumulating later material quantities
+
+`FoldAttachmentBatch` carries retained attachment IDs from the extraction worker to the RFQ
+service. A window's `applied_attachment_ids` and `appended_quantity_changes` are written in the
+same transaction as its draft. A reclaimed batch skips applied sources before extraction; a
+second check under the window lock fences concurrent writes and partial retries. Split orders
+receive their own closed window so their first processing has the same retry protection. Its
+`seller_split` flag preserves the manual split's silence: it sends no extra receipt or name question.
+
+The extractor receives existing draft descriptions, units and quantities as reference context,
+without prices, and proposes lines only for new material. Its versioned prompt preserves separate
+requests in message order and the addition or replacement wording. Deterministic consolidation
+requires one matched catalog product, a compatible normalized unit, positive decimal quantities,
+explicit addition or final-quantity wording, and no competing commercial conditions. Product
+identity includes the catalog presentation; name similarity alone never joins lines. Ambiguous
+requests, incompatible units, seller-resolved quantities/products and approved or seller-managed
+alternatives stay reviewable without changing the existing line.
+
+Existing line IDs, price snapshots and alternatives are preserved. Quantity updates and totals
+use the existing deterministic discount sweep; quantity-tier eligibility is evaluated on the
+consolidated line. The original AI generation retains every proposed line. Late-append undo records
+the first quantity/rationale and the latest resulting quantity/rationale; splitting restores the
+original contribution instead of moving the entire accumulated line. A conflicting seller edit
+blocks the split transaction for manual review. Reviewed or immutable quotes remain protected.
+
+Apply migration `00098_rfq_material_progress.sql` with `pnpm db:migrate` before running this version.
+It adds progress and undo columns to the existing tenant-isolated intake window; it does not repair
+or consolidate historical draft rows.
+
 ### Removing a flagged line
 
 Removing a line from an editable quote removes its candidate and recommendation rows before the

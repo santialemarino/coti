@@ -650,9 +650,13 @@ CREATE TABLE rfq_intake_window (
   closes_at   TIMESTAMPTZ NOT NULL,
   appended_at TIMESTAMPTZ,
   appended_item_ids UUID[] NOT NULL DEFAULT '{}',
+  applied_attachment_ids UUID[] NOT NULL DEFAULT '{}',
+  appended_quantity_changes JSONB NOT NULL DEFAULT '[]',
+  seller_split BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (account_id, rfq_id),
   CONSTRAINT fk_rfq_intake_window_rfq FOREIGN KEY (account_id, rfq_id) REFERENCES rfq(account_id, id),
-  CONSTRAINT ck_rfq_intake_window_span CHECK (closes_at >= opened_at)
+  CONSTRAINT ck_rfq_intake_window_span CHECK (closes_at >= opened_at),
+  CONSTRAINT ck_rfq_intake_quantity_changes CHECK (jsonb_typeof(appended_quantity_changes) = 'array')
 );
 CREATE INDEX idx_rfq_intake_window_sender
   ON rfq_intake_window (account_id, channel_id, sender_id, opened_at DESC);

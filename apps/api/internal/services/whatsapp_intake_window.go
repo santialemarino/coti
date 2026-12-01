@@ -176,7 +176,7 @@ func (w *WhatsAppIntakeWindow) CloseIntake(ctx context.Context, window domain.In
 	outcome domain.AttachmentFoldOutcome,
 ) error {
 	// An email order's window only marks joined replies; its receipt went out when it arrived.
-	if w.contacts == nil || strings.Contains(window.SenderID, "@") {
+	if w.contacts == nil || window.SellerSplit || strings.Contains(window.SenderID, "@") {
 		return nil
 	}
 	reply := domain.ContactReplyContext{}

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,21 @@ func foldHarness(status domain.RFQStatus) *rfqHarness {
 	h.rfqs.rfqRow = &domain.RFQ{ID: testRFQID, AccountID: testAccountID, BranchID: testBranchID,
 		ChannelID: testChannelID, Status: status}
 	return h
+}
+
+func TestFoldAttachmentsIntoQuote_GivesTheExtractorReferenceContextWithoutPrices(t *testing.T) {
+	h := foldHarness(domain.RFQStatusGenerated)
+	h.quotes.quoteByID = &domain.Quote{ID: testQuoteID, RFQID: testRFQID, CurrentStatus: domain.QuoteStatusDraft}
+	h.quotes.currentVersionData = &domain.QuoteVersion{ID: testVersionID, QuoteID: testQuoteID}
+	product, unit := uuid.New(), "balde"
+	h.quotes.itemsByVersionID = []domain.QuoteItem{{ID: uuid.New(), ProductID: &product, RequestedDescription: "Hidrofugo 20 kg", Quantity: decimal.NewFromInt(2), Unit: &unit, UnitPriceSnapshot: decimal.NewNullDecimal(decimal.RequireFromString("98765.43"))}}
+	if _, err := h.service.FoldAttachmentsIntoQuote(context.Background(), rfqTenant(), testRFQID, materialBlocks(), "20 bolsas de cemento", 0); err != nil {
+		t.Fatal(err)
+	}
+	blocks := h.extractor.blocks
+	if len(blocks) != 2 || !strings.Contains(blocks[0].Text, "Existing draft materials (context only)") || !strings.Contains(blocks[0].Text, "Hidrofugo 20 kg") || strings.Contains(blocks[0].Text, "98765") || blocks[1].Text != "20 bolsas de cemento" {
+		t.Fatalf("extractor blocks=%+v", blocks)
+	}
 }
 
 func materialBlocks() []domain.Content {
