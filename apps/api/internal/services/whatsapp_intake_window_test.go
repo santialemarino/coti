@@ -127,6 +127,22 @@ func intakeText(body string) domain.InboundTextMessage {
 		Body: body}
 }
 
+func TestWhatsAppIntakeWindow_ExplicitNewOrderDoesNotJoinAnEarlierWindow(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		f := newIntakeFixture()
+		earlier := &domain.IntakeWindow{RFQID: uuid.New(), OpenedAt: f.now, ClosesAt: f.now.Add(time.Minute)}
+		if open {
+			f.windows.open = earlier
+		} else {
+			f.windows.appendable = earlier
+		}
+		admitted, err := f.window.Admit(context.Background(), nil, intakeRoute, intakeText("Quiero hacer un pedido nuevo: 3 bolsas de cemento"))
+		if err != nil || admitted == nil || admitted.RFQID == earlier.RFQID || len(f.rfqs.created) != 1 {
+			t.Fatalf("Admit() = %+v, %v; want an independent order", admitted, err)
+		}
+	}
+}
+
 func TestWhatsAppIntakeWindow_AdmitOpensAnOrderReadOnlyWhenTheSenderStops(t *testing.T) {
 	t.Parallel()
 	f := newIntakeFixture()

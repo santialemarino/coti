@@ -14,7 +14,12 @@ var explicitEmailOrder = regexp.MustCompile(
 
 // emailRequestsNewOrder recognizes affirmative declarations only in the sender's own reply.
 func emailRequestsNewOrder(body string) bool {
-	text := accentFolder.Replace(strings.ToLower(emailReplyText(body)))
+	return requestsNewOrder(emailReplyText(body))
+}
+
+// requestsNewOrder recognizes an explicit affirmative request without classifying ordinary replies.
+func requestsNewOrder(body string) bool {
+	text := accentFolder.Replace(strings.ToLower(body))
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
 		if strings.Contains(line, "?") || strings.Contains(line, "¿") {
