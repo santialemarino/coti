@@ -63,6 +63,9 @@ func (s *ConversationService) Route(ctx context.Context, q repository.Querier,
 	if err := route.Validate(); err != nil {
 		return nil, err
 	}
+	if requestsNewOrder(body) {
+		return nil, nil
+	}
 	destinations, err := domain.InboundSenderDestinations(route.ChannelType, senderID)
 	if errors.Is(err, domain.ErrInvalidInput) {
 		return nil, nil

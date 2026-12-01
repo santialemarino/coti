@@ -272,7 +272,7 @@ func (s *WhatsAppInboundService) ingestOne(
 			var pending *domain.PendingNameRequest
 			var name string
 			if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && joined == nil &&
-				message.Media == nil {
+				message.Media == nil && !requestsNewOrder(message.Body) {
 				pending, name, err = resolver.NameReply(ctx, q, route, domain.ChannelTypeWhatsApp, "+"+strings.TrimPrefix(message.SenderID, "+"), message.Body)
 				if err != nil {
 					return err

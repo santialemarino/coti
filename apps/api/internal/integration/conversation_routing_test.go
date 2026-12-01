@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/santialemarino/coti/apps/api/internal/config"
 	"github.com/santialemarino/coti/apps/api/internal/domain"
@@ -363,6 +364,67 @@ func TestConversationRouting_ARetriedWebhookJoinsOnce(t *testing.T) {
 	}
 	if messages, reserved := e.conversationOf(t, quoteID); messages != 1 || reserved != 1 || rfqs.count() != 0 {
 		t.Errorf("messages/reserved/rfqs = %d/%d/%d, want one joined message", messages, reserved, rfqs.count())
+	}
+}
+
+func TestConversationRouting_ExplicitNewOrderAfterAcceptance(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	account, branch := e.seedAccount(t, "New order after acceptance")
+	channel := e.seedWhatsAppInbox(t, account, branch)
+	accepted := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch,
+		channel: channel, destination: "+" + conversationSender, status: domain.QuoteStatusAccepted,
+		sentAgo: time.Hour, expiresIn: 24 * time.Hour})
+	snapshot := func() string {
+		t.Helper()
+		var value string
+		if err := e.db.CrossAccount().QueryRow(ctx, `SELECT to_jsonb(q)::text FROM quote q WHERE id=$1`, accepted).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	before := snapshot()
+	body := "Quiero hacer un pedido nuevo: 3 bolsas de Cemento Avellaneda de 50 kg"
+	product := e.seedProduct(t, account, "Cemento Avellaneda 50 kg", "CEM-50")
+	e.stock(t, account, branch, product)
+	e.embedOn(t, product, 0, 1)
+	pipeline := e.pipeline(t, stagedExtractor{kind: domain.RFQMessageOrder, lines: []domain.ExtractedRFQLine{{
+		RequestedDescription: body, Quantity: decimal.NewFromInt(3), Source: domain.QuantitySourceExplicit,
+		QuantityRationale: "Explicit quantity from new order",
+	}}}, map[string]int{body: 0})
+	conversations := services.NewConversationService(repository.NewQuoteRepository(), repository.NewQuoteSendRepository(),
+		repository.NewQuoteMessageRepository(), repository.NewMessageBatchRepository(), config.ConversationConfig{})
+	service := services.NewWhatsAppInboundService(e.db,
+		services.NewInboundRoutingService(e.db, repository.NewChannelRepository()), repository.NewInboundChannelMessageRepository(),
+		nil, pipeline, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).WithConversations(conversations)
+	message := whatsAppReply(channel, "wamid.new-after-accept", conversationSender, body)
+	for range 2 {
+		if err := service.Ingest(ctx, []domain.InboundTextMessage{message}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rfqID uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT rfq_id FROM inbound_channel_message WHERE account_id=$1 AND external_message_id=$2`, account, message.ExternalMessageID).Scan(&rfqID); err != nil {
+		t.Fatalf("new order was absorbed by accepted conversation: %v", err)
+	}
+	e.dropDraft(t, rfqID)
+	var count int
+	var quantity string
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT count(*), max(i.quantity)::text FROM quote q
+		JOIN quote_version v ON v.id=q.current_version_id JOIN quote_item i ON i.version_id=v.id
+		WHERE q.account_id=$1 AND q.branch_id=$2 AND q.rfq_id=$3 AND i.product_id=$4`, account, branch, rfqID, product).Scan(&count, &quantity); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || quantity != "3.00" || snapshot() != before {
+		t.Fatalf("new items/quantity=%d/%s; accepted quote changed=%t", count, quantity, snapshot() != before)
+	}
+	for i, text := range []string{"¿Cuándo entregan?", "Gracias", "Necesito hablar sobre el pedido"} {
+		if err := service.Ingest(ctx, []domain.InboundTextMessage{whatsAppReply(channel, "wamid.followup-"+string(rune('a'+i)), conversationSender, text)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if messages, _ := e.conversationOf(t, accepted); messages != 3 || len(e.openWindowsOf(t, accepted)) != 0 || snapshot() != before {
+		t.Fatal("follow-ups must remain recorded without reopening the accepted quote")
 	}
 }
 

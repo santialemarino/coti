@@ -225,7 +225,11 @@ send's destination is the address the quote actually reached.
 - **Locks.** The candidate read is unlocked, so each candidate is locked (`SELECT … FOR UPDATE`, the
   same row lock the edit paths take first) and re-checked; one a seller archived or closed meanwhile is
   skipped.
-- **An accepted quote** still takes its customer's messages: they join its conversation as recorded
+- **An explicit new order** bypasses conversation routing and earlier intake windows. The shared
+  affirmative-request detector also used by email recognizes declarations such as "Quiero hacer un
+  pedido nuevo: 3 bolsas de cemento". Questions, negations and ordinary follow-ups retain the usual
+  routing. Provider reservations and sender locks keep retries on the same new RFQ.
+- **An accepted quote** still takes its customer's follow-up messages: they join its conversation as recorded
   messages that open no window, so no handler reads them and the seller sees what was said after
   the acceptance.
 - **No match** creates the RFQ exactly as before.
