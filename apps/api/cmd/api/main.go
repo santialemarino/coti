@@ -282,6 +282,9 @@ func run() error {
 			rfqAttachmentRepo, objectStorage.Storage, cfg.RFQ, wakeAttachments, log).
 			WithContacts(contactService)
 		whatsAppInboundService.WithIntakeWindow(intakeWindow)
+		orderChoices := services.NewWhatsAppOrderChoices(db, repository.NewWhatsAppOrderChoiceRepository(), intakeWindow, conversationService, contactMessenger, cfg.Conversation.OrderChoiceIdle)
+		whatsAppInboundService.WithOrderChoices(orderChoices)
+		rfqService.WithOrderChoices(orderChoices)
 		reader := attachmentReader(db, rfqAttachmentService, rfqAttachmentRepo, channelRepo, productRepo,
 			channelSealer, objectStorage.Storage, providers.Transcriber, cfg, log)
 		attachmentJobs, err = services.NewJobService(db, repository.NewJobRunRepository(), log,

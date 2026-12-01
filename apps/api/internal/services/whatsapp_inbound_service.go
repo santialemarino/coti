@@ -87,6 +87,7 @@ type WhatsAppInboundService struct {
 	media         whatsAppInboundMediaCreator
 	windows       whatsAppInboundWindows
 	proofs        whatsAppInboundProver
+	choices       *WhatsAppOrderChoices
 	opener        channelConfigOpener
 	now           func() time.Time
 	log           *slog.Logger
@@ -102,6 +103,12 @@ func NewWhatsAppInboundService(db whatsAppInboundDB, routes whatsAppInboundRoute
 	}
 	return &WhatsAppInboundService{db: db, routes: routes, messages: messages, configs: configs,
 		rfqs: rfqs, opener: opener, now: time.Now, log: log}
+}
+
+// WithOrderChoices asks the sender to select an order after a long silence.
+func (s *WhatsAppInboundService) WithOrderChoices(choices *WhatsAppOrderChoices) *WhatsAppInboundService {
+	s.choices = choices
+	return s
 }
 
 // WithConversations routes messages from a sender with a live sent quote into its conversation.
@@ -250,7 +257,26 @@ func (s *WhatsAppInboundService) ingestOne(
 	lockKey := "whatsapp-inbound:" + route.ChannelID.String() + ":" + message.SenderID
 	err = s.db.WithAdvisoryLock(ctx, lockKey, func() error {
 		var reserved *domain.InboundChannelMessage
+		var choice *domain.WhatsAppOrderChoice
 		err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+			if finder, ok := s.messages.(interface {
+				FindByExternalID(context.Context, repository.Querier, uuid.UUID, uuid.UUID, uuid.UUID, string) (*domain.InboundChannelMessage, error)
+			}); ok {
+				existing, err := finder.FindByExternalID(ctx, q, route.AccountID, route.BranchID, route.ChannelID, message.ExternalMessageID)
+				if err != nil && !errors.Is(err, domain.ErrNotFound) {
+					return err
+				}
+				if existing != nil {
+					reserved = existing
+					if s.windows != nil && existing.RFQID != nil {
+						deferred, err = s.windows.Windowed(ctx, q, route.AccountID, *existing.RFQID)
+						if err != nil {
+							return err
+						}
+					}
+					return errInboundAlreadyReserved
+				}
+			}
 			in := domain.NewInboundChannelMessage{
 				ID:                 uuid.New(),
 				ExternalMessageID:  message.ExternalMessageID,
@@ -261,8 +287,17 @@ func (s *WhatsAppInboundService) ingestOne(
 				ProviderReceivedAt: message.ProviderReceivedAt,
 			}
 			hints := channelClientData(message.Body, message.SenderLabel)
-			// A live quote conversation claims the message first: «Confirmo» answers the quote.
-			joined, err := s.joinConversation(ctx, q, route, message)
+			var joined *domain.QuoteMessage
+			var err error
+			if s.choices != nil {
+				choice, err = s.choices.admit(ctx, q, route, message)
+				if err != nil {
+					return err
+				}
+			}
+			if choice == nil {
+				joined, err = s.joinConversation(ctx, q, route, message)
+			}
 			if err != nil {
 				return err
 			}
@@ -271,7 +306,7 @@ func (s *WhatsAppInboundService) ingestOne(
 			}
 			var pending *domain.PendingNameRequest
 			var name string
-			if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && joined == nil &&
+			if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && joined == nil && choice == nil &&
 				message.Media == nil && !requestsNewOrder(message.Body) {
 				pending, name, err = resolver.NameReply(ctx, q, route, domain.ChannelTypeWhatsApp, "+"+strings.TrimPrefix(message.SenderID, "+"), message.Body)
 				if err != nil {
@@ -279,6 +314,14 @@ func (s *WhatsAppInboundService) ingestOne(
 				}
 			}
 			switch {
+			case choice != nil:
+				in.RFQID, deferred = &choice.RFQID, true
+				var payload map[string]any
+				if err := json.Unmarshal(in.Payload, &payload); err != nil {
+					return err
+				}
+				payload["order_routing_choice"] = true
+				in.Payload, _ = json.Marshal(payload)
 			case joined != nil:
 				in.QuoteMessageID = &joined.ID
 			case pending != nil:
@@ -336,11 +379,26 @@ func (s *WhatsAppInboundService) ingestOne(
 		if err != nil && !errors.Is(err, errInboundAlreadyReserved) {
 			return err
 		}
+		if s.choices != nil && reserved.RFQID != nil {
+			if choice == nil {
+				if err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+					var err error
+					choice, err = s.choices.store.Get(ctx, q, route.Tenant(), *reserved.RFQID)
+					return err
+				}); err != nil {
+					return err
+				}
+			}
+			if choice != nil {
+				return s.choices.prompt(ctx, route, choice)
+			}
+		}
 		var payload struct {
-			NameReply bool `json:"contact_name_reply"`
+			NameReply   bool `json:"contact_name_reply"`
+			OrderChoice bool `json:"order_routing_choice"`
 		}
 		_ = json.Unmarshal(reserved.Payload, &payload)
-		if reserved.RFQID == nil || payload.NameReply || deferred {
+		if reserved.RFQID == nil || payload.NameReply || payload.OrderChoice || deferred {
 			return nil
 		}
 		if message.Media != nil {
@@ -375,6 +433,11 @@ func (s *WhatsAppInboundService) joinConversation(ctx context.Context, q reposit
 	match, err := s.conversations.Route(ctx, q, route, message.SenderID, message.Body)
 	if err != nil || match == nil {
 		return nil, err
+	}
+	if s.choices != nil {
+		if err := s.choices.store.FlagIncoming(ctx, q, route.Tenant(), match.QuoteID); err != nil {
+			return nil, err
+		}
 	}
 	return s.conversations.AppendMessage(ctx, q, route.Tenant(), domain.NewQuoteMessage{
 		ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID,

@@ -13,7 +13,11 @@ import (
 // counterpart to the web apps' es-AR catalog and the only Spanish in the backend.
 
 const (
-	mailActionFallback = "Si el botón no funciona, copiá este enlace en tu navegador:"
+	orderChoicePrompt       = "¿Querés agregar lo que nos mandaste al pedido COT-%06d o hacer un pedido nuevo? Respondé 1 para agregarlo al anterior o 2 para uno nuevo."
+	orderChoiceSellerNotice = "Llegó información nueva. Falta que el cliente confirme si corresponde al pedido COT-%06d o a un pedido nuevo."
+	orderChoicePrevious     = "El cliente eligió agregar esta información al pedido anterior:\n"
+	orderChoiceInformation  = "Información recibida del cliente:\n"
+	mailActionFallback      = "Si el botón no funciona, copiá este enlace en tu navegador:"
 
 	passwordResetSubject = "Restablecé tu contraseña"
 	passwordResetHeading = "Restablecé tu contraseña"

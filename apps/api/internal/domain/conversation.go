@@ -119,6 +119,8 @@ type ConversationCandidate struct {
 type ConversationRoute struct {
 	QuoteID     uuid.UUID
 	QuoteSendID uuid.UUID
+	QuoteNumber int64
+	SentAt      time.Time
 	// OtherLiveQuotes counts the other quotes the sender could have meant; above zero the seller
 	// should confirm the routing.
 	OtherLiveQuotes int

@@ -143,6 +143,7 @@ func (s *ConversationService) claim(ctx context.Context, q repository.Querier,
 		return nil, err
 	}
 	return &domain.ConversationRoute{QuoteID: quote.ID, QuoteSendID: candidate.QuoteSendID,
+		QuoteNumber: candidate.QuoteNumber, SentAt: candidate.SentAt,
 		OtherLiveQuotes: others,
 		Accepted:        quote.CurrentStatus == domain.QuoteStatusAccepted}, nil
 }

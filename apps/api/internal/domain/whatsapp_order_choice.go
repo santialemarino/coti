@@ -1,0 +1,26 @@
+package domain
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// WhatsAppOrderChoiceStatus is the lifecycle of an order selection.
+type WhatsAppOrderChoiceStatus string
+
+const (
+	WhatsAppOrderChoiceWaiting  WhatsAppOrderChoiceStatus = "WAITING"
+	WhatsAppOrderChoiceNew      WhatsAppOrderChoiceStatus = "NEW"
+	WhatsAppOrderChoiceExisting WhatsAppOrderChoiceStatus = "EXISTING"
+)
+
+// WhatsAppOrderChoice retains material until its sender selects the order it belongs to.
+type WhatsAppOrderChoice struct {
+	RFQID        uuid.UUID
+	QuoteID      uuid.UUID
+	QuoteNumber  int64
+	SenderID     string
+	Status       WhatsAppOrderChoiceStatus
+	PromptSentAt *time.Time
+}

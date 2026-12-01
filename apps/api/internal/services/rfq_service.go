@@ -231,6 +231,7 @@ type RFQService struct {
 	handlerDecisions handlerDecisionReader
 	// conversation lists the customer's messages after a send and the handler's work on them.
 	conversation *conversationReader
+	orderChoices *WhatsAppOrderChoices
 	// clientMessages lists what the customer wrote beside a change request.
 	clientMessages clientMessageReader
 	// webappURL is the customer-facing app origin; the detail rebuilds each delivery's public_url

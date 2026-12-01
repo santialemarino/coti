@@ -132,8 +132,42 @@ reaches the model as it is. A file with no stored object yet, or one that never 
 on the order without a download link. The format is decided by the bytes' media type, so an
 image sent as a document is read as a photo. A file no format accepts (a video) leaves the order
 `FAILED` with the file on it, so the seller sees it rather than nothing; Meta being unreachable
-leaves the order claimed for the next run instead. A file whose sender has a live quote joins that
-conversation as «[Foto]», «[Audio]», «[Documento]» or «[Video]» plus its caption.
+leaves the order claimed for the next run instead. A supported file whose sender has a live quote
+is retained on a temporary RFQ and read by the same sweep. Its transcript or extracted material
+joins the selected conversation, and the original attachments move to that order in the same
+transaction. Accepted quotes retain the information for seller review without reopening the sale.
+
+### Order selection after silence
+
+`WHATSAPP_ORDER_CHOICE_IDLE_HOURS` defaults to `6`. After that much silence since the customer's
+last inbound message on the channel, a potential purchase request such as “Quiero 2 bolsas…” asks
+a fixed backend question: add the material to the named previous order (option 1), or create a new
+order (option 2). A sender with no recorded inbound message uses the latest successful send as the
+fallback clock. Greetings, delivery questions and acceptances keep their conversation routing.
+An affirmative explicit new-order declaration in text or a caption bypasses the question.
+
+The unresolved material has a separate `RECEIVED` RFQ and a `whatsapp_order_choice` row. Original
+messages and media references are retained before the question is delivered. The attachment sweep
+does not claim these sources until the customer selects an order. More messages join the pending
+selection; “1”, “2”, “al anterior”, “nuevo” and affirmative explicit new-order declarations resolve
+it, while ambiguous replies keep it pending. An attachment without a caption needs the same
+selection after silence; its contents are read after selection.
+
+Option 2 resumes the normal intake window and extracts one new quote; later material arriving
+while that window is open stays with the new order. Option 1 reads the retained material into the
+previous conversation and transfers the original sources atomically. On a sent quote, the ordinary
+conversation handler decides whether the content requests a change. An accepted or archived quote
+is never reopened automatically. New conversation messages and pending selections raise the
+existing seller follow-up flag; a system message explains a pending selection in the conversation.
+
+Prompt delivery happens outside the intake transaction, under the sender's advisory lock. A failed
+send returns an error so Meta can retry the retained event; successful recorded prompts are not
+sent again on replay. A crash between provider acceptance and recording the receipt can repeat a
+question, but cannot duplicate the retained request or its quote. Selection metadata is retained in
+the provider event payload so replays after source transfer cannot reinterpret an option as an RFQ.
+The flow requires migration `00099_whatsapp_order_choice.sql` and a configured language model for
+the attachment sweep; recordings also require a configured transcription provider. No historical
+messages are moved or replayed by the migration.
 
 ### Intake window
 

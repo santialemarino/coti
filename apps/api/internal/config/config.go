@@ -700,6 +700,8 @@ type QuoteFollowupConfig struct {
 
 // ConversationConfig calibrates the windows that group a client's messages after a quote is sent.
 type ConversationConfig struct {
+	// OrderChoiceIdle is the silence after which a material request needs an order selection.
+	OrderChoiceIdle time.Duration
 	// WindowReset is how long a window stays open after the client's latest message.
 	WindowReset time.Duration
 	// WindowMax caps a window from its first message, however long the client keeps writing.
@@ -1097,6 +1099,7 @@ func Load() (*Config, error) {
 			BatchSize: getInt("QUOTE_FOLLOWUP_BATCH_SIZE", 100, &problems),
 		},
 		Conversation: ConversationConfig{
+			OrderChoiceIdle: getDuration("WHATSAPP_ORDER_CHOICE_IDLE_HOURS", 6*time.Hour, &problems),
 			WindowReset:     getDuration("CONVERSATION_WINDOW_RESET_SECONDS", 120*time.Second, &problems),
 			WindowMax:       getDuration("CONVERSATION_WINDOW_MAX_SECONDS", 600*time.Second, &problems),
 			ContextMessages: getInt("CONVERSATION_CONTEXT_MESSAGES", 10, &problems),
@@ -1413,6 +1416,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.Conversation.WindowReset <= 0 {
 		problems = append(problems, "CONVERSATION_WINDOW_RESET_SECONDS must be greater than zero")
+	}
+	if cfg.Conversation.OrderChoiceIdle <= 0 {
+		problems = append(problems, "WHATSAPP_ORDER_CHOICE_IDLE_HOURS must be greater than zero")
 	}
 	if cfg.Conversation.WindowMax <= cfg.Conversation.WindowReset {
 		problems = append(problems,
