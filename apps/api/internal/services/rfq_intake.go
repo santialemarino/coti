@@ -16,9 +16,12 @@ import (
 type rfqIntakeWindows interface {
 	Get(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
 	GetForUpdate(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) (*domain.IntakeWindow, error)
+	Open(ctx context.Context, q repository.Querier, in domain.NewIntakeWindow) error
 	ClearAppended(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID) error
 	AddAppendedItems(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID,
 		itemIDs []uuid.UUID) error
+	SaveMaterialProgress(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID,
+		attachmentIDs []uuid.UUID, changes []domain.IntakeQuantityChange) error
 }
 
 type rfqIntakeAttachments interface {
@@ -107,6 +110,12 @@ func (s *RFQService) SplitAppended(ctx context.Context, tenant domain.Tenant,
 		if err != nil {
 			return err
 		}
+		now := s.now().UTC()
+		if err := s.intake.windows.Open(ctx, q, domain.NewIntakeWindow{AccountID: tenant.AccountID,
+			BranchID: rfq.BranchID, RFQID: newID, ChannelID: window.ChannelID, SenderID: window.SenderID,
+			OpenedAt: now, ClosesAt: now, SellerSplit: true}); err != nil {
+			return err
+		}
 		texts, err := s.intake.messages.MoveSince(ctx, q, tenant.AccountID, rfq.BranchID, rfqID, newID,
 			*window.AppendedAt)
 		if err != nil {
@@ -123,6 +132,9 @@ func (s *RFQService) SplitAppended(ctx context.Context, tenant domain.Tenant,
 			return err
 		}
 		if quote != nil {
+			if err := s.restoreAppendedQuantities(ctx, q, tenant, quote, window); err != nil {
+				return err
+			}
 			if err := s.removeAppendedLines(ctx, q, tenant, quote, window.AppendedItemIDs); err != nil {
 				return err
 			}
@@ -136,6 +148,55 @@ func (s *RFQService) SplitAppended(ctx context.Context, tenant domain.Tenant,
 		s.intake.wake()
 	}
 	return split, nil
+}
+
+func (s *RFQService) restoreAppendedQuantities(ctx context.Context, q repository.Querier,
+	tenant domain.Tenant, quote *domain.Quote, window *domain.IntakeWindow,
+) error {
+	if len(window.AppendedQuantityChanges) == 0 {
+		return nil
+	}
+	locked, err := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
+	if err != nil {
+		return err
+	}
+	if locked.CurrentStatus != domain.QuoteStatusDraft || locked.ArchivedAt != nil {
+		return domain.ErrConflict
+	}
+	version, err := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
+	if err != nil {
+		return err
+	}
+	if version.IsImmutable {
+		return domain.ErrImmutable
+	}
+	items, err := s.quotes.ListItems(ctx, q, tenant.AccountID, version.ID)
+	if err != nil {
+		return err
+	}
+	byID := make(map[uuid.UUID]domain.QuoteItem, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	updates := make([]domain.IntakeQuantityChange, 0, len(window.AppendedQuantityChanges))
+	for _, change := range window.AppendedQuantityChanges {
+		item, exists := byID[change.ItemID]
+		if !exists {
+			continue
+		}
+		if !matchingMaterialSnapshot(item, change) {
+			return fmt.Errorf("%w: an accumulated line was edited; split requires seller review", domain.ErrConflict)
+		}
+		updates = append(updates, reverseMaterialQuantity(change))
+	}
+	writer, ok := s.quotes.(materialQuantityWriter)
+	if !ok {
+		return domain.ErrNotConfigured
+	}
+	if err := writer.ApplyMaterialQuantities(ctx, q, tenant.AccountID, version.ID, updates); err != nil {
+		return err
+	}
+	return s.recalculateVersionTotal(ctx, q, tenant, version.ID)
 }
 
 // removeAppendedLines takes the lines a later message added out of the quote's draft, skipping any

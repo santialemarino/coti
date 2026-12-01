@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -13,7 +14,8 @@ import (
 )
 
 const intakeWindowColumns = `w.account_id, w.branch_id, w.rfq_id, w.channel_id, w.sender_id,
-	w.opened_at, w.closes_at, w.appended_at, w.appended_item_ids`
+	w.opened_at, w.closes_at, w.appended_at, w.appended_item_ids,
+	w.applied_attachment_ids, w.appended_quantity_changes, w.seller_split`
 
 // RFQIntakeWindowRepository owns the windows in which a WhatsApp sender's messages join one order.
 type RFQIntakeWindowRepository struct{}
@@ -122,9 +124,9 @@ func (r *RFQIntakeWindowRepository) Open(ctx context.Context, q Querier,
 	in domain.NewIntakeWindow,
 ) error {
 	_, err := q.Exec(ctx, `INSERT INTO rfq_intake_window
-		 (account_id, rfq_id, branch_id, channel_id, sender_id, opened_at, closes_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		in.AccountID, in.RFQID, in.BranchID, in.ChannelID, in.SenderID, in.OpenedAt, in.ClosesAt)
+		 (account_id, rfq_id, branch_id, channel_id, sender_id, opened_at, closes_at, seller_split)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		in.AccountID, in.RFQID, in.BranchID, in.ChannelID, in.SenderID, in.OpenedAt, in.ClosesAt, in.SellerSplit)
 	return err
 }
 
@@ -161,12 +163,31 @@ func (r *RFQIntakeWindowRepository) AddAppendedItems(ctx context.Context, q Quer
 	return err
 }
 
+// SaveMaterialProgress records applied source files and reversible quantity changes under the window lock.
+func (r *RFQIntakeWindowRepository) SaveMaterialProgress(ctx context.Context, q Querier, accountID,
+	rfqID uuid.UUID, attachmentIDs []uuid.UUID, changes []domain.IntakeQuantityChange,
+) error {
+	if attachmentIDs == nil {
+		attachmentIDs = []uuid.UUID{}
+	}
+	if changes == nil {
+		changes = []domain.IntakeQuantityChange{}
+	}
+	payload, err := json.Marshal(changes)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(q.Exec(ctx, `UPDATE rfq_intake_window
+		SET applied_attachment_ids = $3, appended_quantity_changes = $4::jsonb
+		WHERE account_id = $1 AND rfq_id = $2`, accountID, rfqID, attachmentIDs, payload))
+}
+
 // ClearAppended forgets that an order was appended to, once what arrived later was split out.
 func (r *RFQIntakeWindowRepository) ClearAppended(ctx context.Context, q Querier, accountID,
 	rfqID uuid.UUID,
 ) error {
 	return requireOneRow(q.Exec(ctx, `UPDATE rfq_intake_window
-		 SET appended_at = NULL, appended_item_ids = '{}'
+		 SET appended_at = NULL, appended_item_ids = '{}', appended_quantity_changes = '[]'
 		 WHERE account_id = $1 AND rfq_id = $2`, accountID, rfqID))
 }
 
@@ -183,7 +204,7 @@ func requireOneRow(tag pgconn.CommandTag, err error) error {
 func scanIntakeWindow(row pgx.Row) (*domain.IntakeWindow, error) {
 	var w domain.IntakeWindow
 	err := row.Scan(&w.AccountID, &w.BranchID, &w.RFQID, &w.ChannelID, &w.SenderID, &w.OpenedAt,
-		&w.ClosesAt, &w.AppendedAt, &w.AppendedItemIDs)
+		&w.ClosesAt, &w.AppendedAt, &w.AppendedItemIDs, &w.AppliedAttachmentIDs, &w.AppendedQuantityChanges, &w.SellerSplit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

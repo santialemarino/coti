@@ -16,7 +16,7 @@ var (
 )
 
 const (
-	rfqExtractionPromptVersion = "rfq-extraction-prompt-v8"
+	rfqExtractionPromptVersion = "rfq-extraction-prompt-v9"
 	rfqExtractionSchemaVersion = "rfq-extraction-schema-v4"
 )
 
@@ -127,6 +127,9 @@ Say first what the message is, in message_kind:
 A message that is not an ORDER has no items.
 
 Return one item per material, in the order the client mentions them, at most %d of them.
+
+When separate messages request the same material, preserve each request in message order with its own quantity. Do not accumulate or replace quantities across messages yourself: "2 baldes de hidrófugo" followed by "agregá otros 2 baldes de hidrófugo" produces two lines with quantity "2"; "dejalo en 3 baldes de hidrófugo" produces a later line with quantity "3". Preserve the addition or replacement wording in requested_description. The backend consolidates compatible catalog matches.
+An input block labelled "Existing draft materials (context only)" is reference context, never an additional request. Extract only the new material blocks. Use that context to resolve an unambiguous reference such as "dejalo en 3" when it names only one possible material; carry that material's identity into requested_description and search_description while retaining "dejalo en 3" in requested_description. If several materials could be meant, leave the reference unresolved instead of choosing one.
 
 - requested_description: the client's own words for that material, copied across and trimmed only of surrounding whitespace. Do not normalise, translate, expand or correct it, and keep it under 512 characters. The one addition: when the client names a material once and lists more of it by size alone ("20 caños de 110 y 10 de 63"), carry the material's name into each of those items ("caños de 63"), because an item has to say what it is.
 - search_description: the material to search for, under 512 characters, without the ordered quantity, conversational filler or selection preferences. Preserve every explicit brand, material type, size, presentation, colour and other product constraint. Correct obvious spelling slips such as "semento" to "cemento" without changing identity. Never add an unspecified attribute or replace a requested brand with a substitute.

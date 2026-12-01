@@ -346,3 +346,15 @@ func TestWhatsAppIntakeWindow_CloseIntakeAcknowledgesOnlyADraft(t *testing.T) {
 		t.Errorf("replies = %#v, want the acknowledgement for the draft only", contacts.completed)
 	}
 }
+
+func TestWhatsAppIntakeWindow_SellerSplitDoesNotSendAnotherReceipt(t *testing.T) {
+	f := newIntakeFixture()
+	contacts := &fakeInboundContacts{}
+	f.window.WithContacts(contacts)
+	if err := f.window.CloseIntake(context.Background(), domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678", SellerSplit: true}, domain.AttachmentFoldedIntoDraft); err != nil {
+		t.Fatal(err)
+	}
+	if len(contacts.completed) != 0 {
+		t.Fatal("a seller split sent an unsolicited receipt")
+	}
+}

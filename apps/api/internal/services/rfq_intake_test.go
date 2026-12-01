@@ -16,6 +16,10 @@ type fakeRFQIntakeWindows struct {
 	window *domain.IntakeWindow
 }
 
+func (f *fakeRFQIntakeWindows) Open(_ context.Context, _ repository.Querier, _ domain.NewIntakeWindow) error {
+	return nil
+}
+
 func (f *fakeRFQIntakeWindows) Get(context.Context, repository.Querier, uuid.UUID, uuid.UUID,
 ) (*domain.IntakeWindow, error) {
 	return f.window, nil
@@ -38,6 +42,12 @@ func (f *fakeRFQIntakeWindows) AddAppendedItems(_ context.Context, _ repository.
 	_ uuid.UUID, itemIDs []uuid.UUID,
 ) error {
 	f.window.AppendedItemIDs = append(f.window.AppendedItemIDs, itemIDs...)
+	return nil
+}
+
+func (f *fakeRFQIntakeWindows) SaveMaterialProgress(_ context.Context, _ repository.Querier, _, _ uuid.UUID,
+	ids []uuid.UUID, changes []domain.IntakeQuantityChange) error {
+	f.window.AppliedAttachmentIDs, f.window.AppendedQuantityChanges = ids, changes
 	return nil
 }
 
