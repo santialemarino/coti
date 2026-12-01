@@ -145,9 +145,11 @@ access token while keeping existing credentials. WhatsApp requires a configured 
 guide](docs/technical/meta-app-development-testing.md). A console mailer does not count as delivery,
 and Mailpit captures messages locally without contacting the recipient.
 
-After six hours of customer silence, a potential WhatsApp purchase asks whether it belongs to
-the previous order or a new one (`WHATSAPP_ORDER_CHOICE_IDLE_HOURS`). Messages and files remain
-retained while the customer decides; explicit new-order declarations bypass the question.
+Accepted quotes are read without changing the sale: fresh material requests create separate
+orders, while purchase-related replies remain notes. WhatsApp files on accepted quotes ask the
+customer to select the previous purchase or a new order. On quotes awaiting an answer, the
+question follows six hours of silence (`WHATSAPP_ORDER_CHOICE_IDLE_HOURS`); unanswered selections
+become new orders after 24 hours (`WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS`).
 
 Branch mailboxes can also ingest new requests through Gmail or Google Workspace. Connecting one
 requires Google OAuth credentials and an encryption key; see [Gmail intake](docs/technical/gmail-intake.md).
