@@ -209,9 +209,9 @@ func (r *QuoteSendRepository) ListClientLastQuoteSends(
 	return scanQuoteSends(rows)
 }
 
-// ListLiveConversations returns, newest send first, the branch's SENT, CHANGE_REQUESTED or ACCEPTED quotes
-// that are not archived and whose latest successful send on channelID to one of destinations has
-// not expired at now.
+// ListLiveConversations returns the branch's SENT, CHANGE_REQUESTED or ACCEPTED quotes that are not
+// archived and whose latest successful send on channelID to one of destinations has not expired at
+// now: quotes still waiting for an answer first, then accepted ones, newest send first in each.
 func (r *QuoteSendRepository) ListLiveConversations(ctx context.Context, q Querier, accountID,
 	branchID, channelID uuid.UUID, destinations []string, now time.Time,
 ) ([]domain.ConversationCandidate, error) {
@@ -231,7 +231,7 @@ func (r *QuoteSendRepository) ListLiveConversations(ctx context.Context, q Queri
 		WHERE quote.branch_id = $2 AND quote.archived_at IS NULL
 		  AND quote.current_status IN ('SENT', 'CHANGE_REQUESTED', 'ACCEPTED')
 		  AND latest.expires_at > $5
-		ORDER BY latest.sent_at DESC, latest.send_id DESC`,
+		ORDER BY quote.current_status = 'ACCEPTED', latest.sent_at DESC, latest.send_id DESC`,
 		accountID, branchID, channelID, destinations, now)
 	if err != nil {
 		return nil, err
