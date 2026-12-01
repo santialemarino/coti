@@ -443,7 +443,7 @@ func (s *WhatsAppInboundService) joinConversation(ctx context.Context, q reposit
 		ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID,
 		AuthorType: domain.MessageAuthorClient, Body: mediaMessageText(message),
 		ReceivedAt: message.ProviderReceivedAt, OtherLiveQuotes: match.OtherLiveQuotes,
-		RecordedOnly: match.Accepted,
+		RecordedOnly: match.RecordOnly,
 	})
 }
 

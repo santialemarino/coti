@@ -249,6 +249,7 @@ func run() error {
 	var changeProposer domain.ChangeRequestHandler
 	if providers.LanguageModelBound() {
 		changeProposer = ai.NewChangeRequestHandler(providers.Generator)
+		conversationService.WithAcceptedReading()
 	}
 	batchChangeHandler := services.NewBatchChangeHandler(db, accountRepo, quoteRepo, quoteMessageRepo,
 		messageBatchRepo, handlerDecisionRepo, productPriceRepo, quoteDiscountRepo, promotionRepo,

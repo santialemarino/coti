@@ -102,6 +102,8 @@ type ChangeRequestInput struct {
 	Items   []ChangeRequestItem
 	// Promotions are the rules in force at the quote's branch; ADD_DISCOUNT names one of them.
 	Promotions []ChangeRequestPromotion
+	// QuoteAccepted marks a quote the customer already bought, which no reply can change.
+	QuoteAccepted bool
 }
 
 // ChangeRequestOperation is one typed proposal that still needs backend validation and seller review.

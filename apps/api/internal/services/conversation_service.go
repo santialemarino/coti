@@ -43,6 +43,9 @@ type ConversationService struct {
 	windows  conversationWindowStore
 	cfg      config.ConversationConfig
 	now      func() time.Time
+	// readAccepted batches an accepted quote's messages for the handler, which only tells a
+	// separate order from a note.
+	readAccepted bool
 }
 
 // NewConversationService builds a ConversationService.
@@ -53,9 +56,17 @@ func NewConversationService(quotes conversationQuoteLocker, sends conversationSe
 		cfg: cfg, now: time.Now}
 }
 
+// WithAcceptedReading lets the handler read messages to accepted quotes instead of only
+// recording them; wire it only when a language model is bound.
+func (s *ConversationService) WithAcceptedReading() *ConversationService {
+	s.readAccepted = true
+	return s
+}
+
 // Route finds the conversation an inbound sender continues on the channel it wrote to, and locks
 // that quote for the rest of the transaction. A live quote the message names («COT-000027», «la
-// 27») wins; otherwise the newest send does. Returns nil when no live quote was sent to the sender,
+// 27») wins; otherwise waiting-for-answer quotes precede accepted ones, newest send first.
+// Returns nil when no live quote was sent to the sender,
 // including a sender no quote can have been sent to.
 func (s *ConversationService) Route(ctx context.Context, q repository.Querier,
 	route domain.InboundChannelRoute, senderID, body string,
@@ -142,10 +153,10 @@ func (s *ConversationService) claim(ctx context.Context, q repository.Querier,
 	if err != nil || !acceptsConversation(*quote) {
 		return nil, err
 	}
+	accepted := quote.CurrentStatus == domain.QuoteStatusAccepted
 	return &domain.ConversationRoute{QuoteID: quote.ID, QuoteSendID: candidate.QuoteSendID,
 		QuoteNumber: candidate.QuoteNumber, SentAt: candidate.SentAt,
-		OtherLiveQuotes: others,
-		Accepted:        quote.CurrentStatus == domain.QuoteStatusAccepted}, nil
+		OtherLiveQuotes: others, Accepted: accepted, RecordOnly: accepted && !s.readAccepted}, nil
 }
 
 // AppendMessage records a message in a quote's conversation. A CLIENT message also opens the

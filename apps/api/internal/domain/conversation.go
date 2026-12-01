@@ -124,9 +124,11 @@ type ConversationRoute struct {
 	// OtherLiveQuotes counts the other quotes the sender could have meant; above zero the seller
 	// should confirm the routing.
 	OtherLiveQuotes int
-	// Accepted is a quote the customer already accepted: the message is recorded for the seller
-	// and opens no window.
+	// Accepted is a quote the customer already accepted, which no message can change.
 	Accepted bool
+	// RecordOnly keeps the message for the seller without opening a window: an accepted quote's
+	// message when no language model reads it.
+	RecordOnly bool
 }
 
 // InboundSenderDestinations returns every quote_send.destination form an inbound sender may have
