@@ -2,7 +2,7 @@ package services
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 
 	"github.com/google/uuid"
 
@@ -68,20 +68,15 @@ func (s *RFQService) foldPreviousOrder(ctx context.Context, tenant domain.Tenant
 		}
 		lines, _ := sanitizeRFQLines(extracted.Lines)
 		for _, line := range lines {
-			entry := struct {
-				Description string  `json:"description"`
-				Quantity    *string `json:"quantity"`
-				Unit        *string `json:"unit"`
-			}{Description: line.RequestedDescription, Unit: line.Unit}
+			unit := ""
+			if line.Unit != nil {
+				unit = *line.Unit
+			}
 			if (line.Source == domain.QuantitySourceExplicit || line.Source == domain.QuantitySourceDerived) && line.Quantity.IsPositive() {
-				quantity := line.Quantity.String()
-				entry.Quantity = &quantity
+				body += fmt.Sprintf(orderChoiceMaterialLine, line.Quantity.String(), unit, line.RequestedDescription)
+			} else {
+				body += fmt.Sprintf(orderChoiceUnresolvedLine, line.RequestedDescription)
 			}
-			encoded, err := json.Marshal(entry)
-			if err != nil {
-				return true, err
-			}
-			body += string(encoded) + "\n"
 		}
 	}
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
