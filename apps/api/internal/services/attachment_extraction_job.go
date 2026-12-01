@@ -42,6 +42,10 @@ type attachmentFolder interface {
 		blocks []domain.Content, extractedText string, earlier int) (domain.AttachmentFoldOutcome, error)
 }
 
+type attachmentBatchFolder interface {
+	FoldAttachmentBatch(context.Context, domain.Tenant, uuid.UUID, []domain.Content, string, int, []uuid.UUID) (domain.AttachmentFoldOutcome, error)
+}
+
 /*
  * AttachmentExtractionJob drains the attachments waiting to be read. Until it existed, an
  * attachment uploaded against an order was stored and never opened: the row sat at PENDING and
@@ -228,8 +232,17 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 			j.log.WarnContext(ctx, "intake window unavailable", slog.Any("error", windowErr))
 		}
 	}
-	outcome, foldErr := j.folder.FoldAttachmentsIntoQuote(ctx, tenant, order[0].RFQID, blocks,
-		extracted, previous)
+	var outcome domain.AttachmentFoldOutcome
+	var foldErr error
+	if folder, ok := j.folder.(attachmentBatchFolder); ok {
+		ids := make([]uuid.UUID, 0, len(read))
+		for _, item := range read {
+			ids = append(ids, item.attachment.ID)
+		}
+		outcome, foldErr = folder.FoldAttachmentBatch(ctx, tenant, order[0].RFQID, blocks, extracted, previous, ids)
+	} else {
+		outcome, foldErr = j.folder.FoldAttachmentsIntoQuote(ctx, tenant, order[0].RFQID, blocks, extracted, previous)
+	}
 	if foldErr != nil {
 		return changed, errors.Join(failures, fmt.Errorf("extract rfq %s: %w", order[0].RFQID,
 			foldErr))

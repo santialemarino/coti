@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,19 +12,33 @@ import (
 	"github.com/santialemarino/coti/apps/api/internal/repository"
 )
 
-/*
- * FoldAttachmentsIntoQuote runs the pipeline over the material an order's files carried and writes
- * the result only where nobody has reviewed it yet. It is the sweep's entry into the RFQ engine:
- * the inline intake extracts while the upload request is still open, and this extracts for files
- * that arrived on their own afterwards.
- *
- * The quote is read before the model runs, not after. A quote past DRAFT is not rewritten — the
- * file stays stored and surfaced, and folding it in is the seller's explicit action — and deciding
- * that up front costs one query instead of an extraction nobody may use.
- */
+// FoldAttachmentsIntoQuote folds newly read material only into an unreviewed draft.
 func (s *RFQService) FoldAttachmentsIntoQuote(
 	ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID, blocks []domain.Content,
 	extractedText string, earlier int,
+) (domain.AttachmentFoldOutcome, error) {
+	return s.foldAttachmentMaterial(ctx, tenant, rfqID, blocks, extractedText, earlier, nil)
+}
+
+// FoldAttachmentBatch folds retained sources once, including retries after a committed write.
+func (s *RFQService) FoldAttachmentBatch(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID,
+	blocks []domain.Content, extractedText string, earlier int, sourceIDs []uuid.UUID,
+) (domain.AttachmentFoldOutcome, error) {
+	if earlier < 0 || earlier > len(blocks) || len(blocks)-earlier != len(sourceIDs) {
+		return "", domain.ErrInvalidInput
+	}
+	seen := make(map[uuid.UUID]bool, len(sourceIDs))
+	for _, id := range sourceIDs {
+		if id == uuid.Nil || seen[id] {
+			return "", domain.ErrInvalidInput
+		}
+		seen[id] = true
+	}
+	return s.foldAttachmentMaterial(ctx, tenant, rfqID, blocks, extractedText, earlier, sourceIDs)
+}
+
+func (s *RFQService) foldAttachmentMaterial(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID,
+	blocks []domain.Content, extractedText string, earlier int, sourceIDs []uuid.UUID,
 ) (domain.AttachmentFoldOutcome, error) {
 	if s.extractor == nil || s.generations == nil {
 		return "", fmt.Errorf("%w: the RFQ file pipeline is not fully wired", domain.ErrInvalidInput)
@@ -36,6 +51,9 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 	rfq, quote, err := s.rfqWithQuote(ctx, tenant, rfqID)
 	if err != nil {
 		return "", err
+	}
+	if handled, err := s.foldPreviousOrder(ctx, tenant, rfq, blocks); handled || err != nil {
+		return domain.AttachmentHeldForSeller, err
 	}
 	if len(blocks) == 0 {
 		s.failWithoutQuote(ctx, tenant, rfq, quote)
@@ -52,10 +70,51 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 	if quote != nil && earlier > 0 && earlier < len(blocks) {
 		material = blocks[earlier:]
 	}
+	if len(sourceIDs) > 0 {
+		var window *domain.IntakeWindow
+		if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+			var err error
+			window, err = s.materialWindow(ctx, q, tenant, rfqID, false)
+			return err
+		}); err != nil {
+			return "", err
+		}
+		if window != nil {
+			fresh, freshIDs := make([]domain.Content, 0, len(sourceIDs)), make([]uuid.UUID, 0, len(sourceIDs))
+			for i, id := range sourceIDs {
+				if appliedMaterialCount(window, []uuid.UUID{id}) == 0 {
+					fresh, freshIDs = append(fresh, blocks[earlier+i]), append(freshIDs, id)
+				}
+			}
+			if len(freshIDs) == 0 {
+				return domain.AttachmentFoldedIntoDraft, nil
+			}
+			if quote != nil || len(freshIDs) != len(sourceIDs) {
+				material = fresh
+			}
+			sourceIDs = freshIDs
+		}
+	}
+	materialText := ""
+	for _, block := range material {
+		if block.Kind == domain.ContentKindText {
+			materialText += block.Text + "\n"
+		}
+	}
 	pipelineCtx, cancel := context.WithTimeout(ctx, s.cfg.PipelineTimeout)
 	defer cancel()
+	extractorMaterial := material
+	if quote != nil {
+		contextBlock, err := s.existingDraftMaterialContext(ctx, tenant, quote.ID)
+		if err != nil {
+			return "", err
+		}
+		if contextBlock != nil {
+			extractorMaterial = append([]domain.Content{*contextBlock}, material...)
+		}
+	}
 	extraction, items, alternatives, err := s.readMaterialsFromContent(pipelineCtx, tenant,
-		contentExtractor, material, extractedText)
+		contentExtractor, extractorMaterial, extractedText)
 	if err != nil {
 		return "", err
 	}
@@ -80,16 +139,46 @@ func (s *RFQService) FoldAttachmentsIntoQuote(
 	// No seller id anywhere below: a sweep is not a person, and attributing its write to the
 	// seller who happens to own the order would read as them having drafted it themselves.
 	if quote == nil {
-		if _, err := s.persistGeneratedDraft(ctx, tenant, rfq, nil, extraction, items,
-			alternatives); err != nil {
+		if _, err := s.persistMaterialDraft(ctx, tenant, rfq, nil, extraction, items,
+			alternatives, sourceIDs, materialText); err != nil {
 			return "", err
 		}
 		return domain.AttachmentFoldedIntoDraft, nil
 	}
-	if err := s.addDraftLines(ctx, tenant, quote, items, alternatives); err != nil {
+	if err := s.addDraftLines(ctx, tenant, quote, items, alternatives, sourceIDs, materialText, blockedMaterialIDs(items, alternatives, extraction.Lines)); err != nil {
 		return "", err
 	}
 	return domain.AttachmentFoldedIntoDraft, nil
+}
+
+func (s *RFQService) existingDraftMaterialContext(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID) (*domain.Content, error) {
+	var items []domain.QuoteItem
+	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		version, err := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
+		if err != nil {
+			return err
+		}
+		items, err = s.quotes.ListItems(ctx, q, tenant.AccountID, version.ID)
+		return err
+	})
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	type materialContext struct {
+		Description string  `json:"description"`
+		Quantity    string  `json:"quantity"`
+		Unit        *string `json:"unit"`
+	}
+	materials := make([]materialContext, 0, len(items))
+	for _, item := range items {
+		materials = append(materials, materialContext{Description: item.RequestedDescription, Quantity: item.Quantity.String(), Unit: item.Unit})
+	}
+	payload, err := json.Marshal(materials)
+	if err != nil {
+		return nil, err
+	}
+	block := domain.TextContent("Existing draft materials (context only):\n" + string(payload))
+	return &block, nil
 }
 
 /*
@@ -133,24 +222,61 @@ func (s *RFQService) rfqWithQuote(
 	return rfq, quote, nil
 }
 
-/*
- * addDraftLines adds the lines newly read material carried to the quote's draft, which is what
- * "feeds the draft" means once an order has been through the pipeline before. The lines already
- * there stay as they are: a seller may have been editing them, and a quote keeps a single draft
- * version. Lines added to an order a later WhatsApp message reopened are recorded on its window,
- * so the seller can split them back out.
- */
+// addDraftLines folds new material into a locked draft and records reversible quantity changes.
 func (s *RFQService) addDraftLines(
 	ctx context.Context, tenant domain.Tenant, quote *domain.Quote,
 	items []domain.NewQuoteItem, alternatives []domain.NewQuoteItemAlternative,
+	sourceIDs []uuid.UUID, materialText string, blocked map[uuid.UUID]bool,
 ) error {
 	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		window, err := s.materialWindow(ctx, q, tenant, quote.RFQID, true)
+		if err != nil {
+			return err
+		}
+		if replay, err := materialReplay(window, sourceIDs); replay || err != nil {
+			return err
+		}
+		locked, err := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
+		if err != nil {
+			return err
+		}
+		if locked.CurrentStatus != domain.QuoteStatusDraft || locked.ArchivedAt != nil {
+			return domain.ErrConflict
+		}
 		version, err := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)
 		if err != nil {
 			return err
 		}
 		if version.IsImmutable {
 			return domain.ErrImmutable
+		}
+		existing, err := s.quotes.ListItems(ctx, q, tenant.AccountID, version.ID)
+		if err != nil {
+			return err
+		}
+		storedAlternatives, err := s.quotes.ListAlternativesByItemIDs(ctx, q, tenant.AccountID, quoteItemIDs(existing))
+		if err != nil {
+			return err
+		}
+		for i := range existing {
+			for _, alternative := range storedAlternatives[existing[i].ID] {
+				if alternative.Origin == domain.QuoteItemAlternativeOriginSeller || alternative.ApprovedBySeller || alternative.ChosenByClient {
+					existing[i].ConfidenceScore.Valid = false
+				}
+			}
+		}
+		items, changes, err := consolidateMaterialQuantities(existing, items, materialText, blocked)
+		if err != nil {
+			return err
+		}
+		if len(changes) > 0 {
+			writer, ok := s.quotes.(materialQuantityWriter)
+			if !ok {
+				return domain.ErrNotConfigured
+			}
+			if err := writer.ApplyMaterialQuantities(ctx, q, tenant.AccountID, version.ID, changes); err != nil {
+				return err
+			}
 		}
 		created, err := s.quotes.CreateItems(ctx, q, tenant.AccountID, version.ID, items)
 		if err != nil {
@@ -169,6 +295,9 @@ func (s *RFQService) addDraftLines(
 		}
 		if s.intake == nil {
 			return nil
+		}
+		if err := s.saveMaterialProgress(ctx, q, tenant, window, sourceIDs, changes); err != nil {
+			return err
 		}
 		return s.intake.windows.AddAppendedItems(ctx, q, tenant.AccountID, quote.RFQID,
 			quoteItemIDs(created))

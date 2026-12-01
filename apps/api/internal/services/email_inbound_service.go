@@ -50,6 +50,10 @@ type emailInboundChannels interface {
 type emailThreadFinder interface {
 	FindEmailThreadRFQ(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID,
 		sender, threadID string, referenced []string) (*uuid.UUID, error)
+	EmailThreadNeedsRecovery(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID,
+		sender string, referenced []string) (bool, error)
+	RecoverEmailThread(ctx context.Context, q repository.Querier, accountID, branchID, channelID uuid.UUID,
+		sender, threadID string, messages []domain.EmailThreadMessage) error
 }
 
 // emailThreadWindows decides whether a thread's order can still take a reply and marks that it did.
@@ -126,6 +130,36 @@ func NewEmailInboundService(db emailInboundDB, messages emailInboundMessages,
 ) *EmailInboundService {
 	return &EmailInboundService{db: db, messages: messages, rfqs: rfqs, attachments: attachments,
 		channels: channels, storage: storage, maxFileSize: maxFileSize, now: time.Now}
+}
+
+// RecoverThread makes emails stored before threading available to reply routing and outgoing mail.
+func (s *EmailInboundService) RecoverThread(ctx context.Context, route domain.InboundChannelRoute,
+	message domain.InboundEmailMessage, mailbox domain.EmailThreadReader,
+) error {
+	sender := emailSenderAddress(message.SenderID)
+	if s.threads == nil || sender == "" || message.ThreadID == "" || len(message.ReferencedMessageIDs) == 0 ||
+		message.Automated || automatedEmailSender(sender) || emailForwarded(message.Subject, message.Body) ||
+		emailRequestsNewOrder(message.Body) {
+		return nil
+	}
+	var needed bool
+	err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		var err error
+		needed, err = s.threads.EmailThreadNeedsRecovery(ctx, q, route.AccountID, route.BranchID,
+			route.ChannelID, sender, message.ReferencedMessageIDs)
+		return err
+	})
+	if err != nil || !needed {
+		return err
+	}
+	keys, err := mailbox.ReadThread(ctx, message.ThreadID)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	return s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		return s.threads.RecoverEmailThread(ctx, q, route.AccountID, route.BranchID, route.ChannelID,
+			sender, message.ThreadID, keys)
+	})
 }
 
 // Ingest records a provider message once and returns its RFQ for processing.
@@ -298,7 +332,7 @@ func (s *EmailInboundService) joinConversation(ctx context.Context, route domain
 		appended, err := s.conversations.AppendMessage(ctx, q, route.Tenant(), domain.NewQuoteMessage{
 			ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID,
 			AuthorType: domain.MessageAuthorClient, Body: text, ReceivedAt: record.ProviderReceivedAt,
-			OtherLiveQuotes: match.OtherLiveQuotes, RecordedOnly: match.Accepted,
+			OtherLiveQuotes: match.OtherLiveQuotes, RecordedOnly: match.RecordOnly,
 		})
 		if err != nil {
 			return err

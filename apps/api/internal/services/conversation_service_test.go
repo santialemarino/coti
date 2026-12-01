@@ -156,6 +156,22 @@ func TestConversationService_RouteKeepsAnAcceptedQuoteAsARecordedConversation(t 
 	}
 }
 
+func TestConversationService_RouteSeparatesExplicitNewOrders(t *testing.T) {
+	for _, status := range []domain.QuoteStatus{domain.QuoteStatusAccepted, domain.QuoteStatusSent} {
+		t.Run(string(status), func(t *testing.T) {
+			id := uuid.New()
+			quotes := &fakeConversationQuotes{quotes: map[uuid.UUID]domain.Quote{id: {ID: id, CurrentStatus: status}}}
+			sends := &fakeConversationSends{candidates: []domain.ConversationCandidate{{QuoteID: id}}}
+			service := NewConversationService(quotes, sends, nil, nil, config.ConversationConfig{})
+			match, err := service.Route(context.Background(), nil, conversationRoute(), "5491112345678",
+				"Quiero hacer un pedido nuevo: 3 bolsas de Cemento Avellaneda de 50 kg")
+			if err != nil || match != nil {
+				t.Fatalf("Route() = %+v, %v; want independent intake", match, err)
+			}
+		})
+	}
+}
+
 // A sender that cannot be a send destination starts an order, as every message did before routing.
 func TestConversationService_RouteTreatsAnUnroutableSenderAsNoMatch(t *testing.T) {
 	t.Parallel()

@@ -66,11 +66,12 @@ const (
 	ContactPurposeVerification     ContactPurpose = "VERIFICATION"
 	ContactPurposeRegistrationLink ContactPurpose = "REGISTRATION_LINK"
 	ContactPurposeRecovery         ContactPurpose = "RECOVERY"
+	ContactPurposeOrderChoice      ContactPurpose = "ORDER_CHOICE"
 	// ContactPurposeAcknowledgement tells a client their order arrived (decisions 79 and 94).
 	ContactPurposeAcknowledgement ContactPurpose = "ACKNOWLEDGEMENT"
 )
 
-// ContactMessage is a deterministic onboarding or verification message.
+// ContactMessage is a deterministic backend message sent through a configured channel.
 type ContactMessage struct {
 	AccountID uuid.UUID
 	BranchID  uuid.UUID

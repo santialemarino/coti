@@ -152,6 +152,48 @@ func (h *BatchChangeHandler) takeNewOrder(ctx context.Context, batch domain.Mess
 	return nil
 }
 
+// acceptedProposal classifies an accepted quote's reply without proposing mutations.
+func acceptedProposal(answer domain.ChangeRequestProposal) batchProposal {
+	decision := answer.CustomerDecision
+	if decision == domain.CustomerDecisionChange && answer.Level == domain.ChangeRequestLevelAtomic {
+		decision = domain.CustomerDecisionNewOrder
+	}
+	reason, known := domain.NoMatchReasonFor(decision)
+	if !known {
+		reason = domain.HandlerNoMatchRequiresSeller
+	}
+	proposal := noMatchProposal(reason, answer.Interpretation)
+	withDecision(&proposal.record, answer, decision)
+	return proposal
+}
+
+// recordAccepted records how a reply to an accepted quote was read and leaves the quote as it is.
+func (h *BatchChangeHandler) recordAccepted(ctx context.Context, batch domain.MessageBatch,
+	prepared preparedBatch, record domain.HandlerProposalRecord,
+) error {
+	return h.db.InTenantTx(ctx, prepared.tenant, func(q repository.Querier) error {
+		quote, err := h.lock(ctx, q, batch)
+		if err != nil {
+			return err
+		}
+		snapshot, err := draftSnapshot(ctx, q, h.quotes, h.sweep.discounts, quote.AccountID,
+			prepared.version.ID)
+		if err != nil {
+			return err
+		}
+		payload, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		return h.decisions.Create(ctx, q, quote.AccountID, domain.NewHandlerDecision{
+			QuoteVersionID: prepared.version.ID, MessageBatchID: &batch.ID,
+			ClientInput: clientInput(prepared.messages), AIInterpretation: record.Interpretation,
+			AIProposal: string(payload), StateAtDecision: prepared.stateAtClaim,
+			DraftBefore: snapshot, DraftAfter: snapshot,
+		})
+	})
+}
+
 // NewBatchChangeHandler builds a BatchChangeHandler. A nil proposer means no language model is
 // configured: every batch is left to the seller as a no-match.
 func NewBatchChangeHandler(db tenantTxRunner, accounts batchHandlerAccounts,
@@ -183,6 +225,8 @@ type preparedBatch struct {
 	context    []domain.QuoteMessage
 	// lowerPrice is the account's first strategy for a lower total.
 	lowerPrice domain.HandlerStrategy
+	// acceptedOnly marks an accepted quote: the batch is read and recorded, never applied.
+	acceptedOnly bool
 }
 
 type batchProposal struct {
@@ -213,6 +257,9 @@ func (h *BatchChangeHandler) Handle(ctx context.Context, batch domain.MessageBat
 	}
 	if err := h.takeNewOrder(ctx, batch, prepared, &proposal.record); err != nil {
 		return err
+	}
+	if prepared.acceptedOnly {
+		return h.recordAccepted(ctx, batch, prepared, proposal.record)
 	}
 	for {
 		var outcome *domain.ClientQuoteOutcome
@@ -276,7 +323,10 @@ func (h *BatchChangeHandler) prepare(ctx context.Context, batch domain.MessageBa
 				return err
 			}
 			if err := domain.ValidateHandlerRun(quote.CurrentStatus, quote.ArchivedAt != nil); err != nil {
-				return fmt.Errorf("%w: %w", domain.ErrBatchUnprocessable, err)
+				if domain.ValidateAcceptedReading(quote.CurrentStatus, quote.ArchivedAt != nil) != nil {
+					return fmt.Errorf("%w: %w", domain.ErrBatchUnprocessable, err)
+				}
+				prepared.acceptedOnly = true
 			}
 			prepared.tenant = domain.Tenant{AccountID: quote.AccountID, BranchID: quote.BranchID}
 			prepared.clientID = quote.ClientID
@@ -326,9 +376,13 @@ func (h *BatchChangeHandler) propose(ctx context.Context, prepared preparedBatch
 	answer, err := h.proposer.Propose(domain.WithAIAccount(ctx, prepared.tenant),
 		domain.ChangeRequestInput{Message: clientInput(prepared.messages),
 			Context: conversationLines(prepared.context), Items: changeRequestItems(prepared.items),
-			Promotions: changeRequestPromotions(prepared.promotions)})
+			Promotions:    changeRequestPromotions(prepared.promotions),
+			QuoteAccepted: prepared.acceptedOnly})
 	if err != nil {
 		return batchProposal{}, err
+	}
+	if prepared.acceptedOnly && answer != nil {
+		return acceptedProposal(*answer), nil
 	}
 	validated, err := validateChangeRequestProposal(answer, prepared.items, prepared.promotions,
 		h.cfg.MaxOperations)

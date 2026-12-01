@@ -132,8 +132,54 @@ reaches the model as it is. A file with no stored object yet, or one that never 
 on the order without a download link. The format is decided by the bytes' media type, so an
 image sent as a document is read as a photo. A file no format accepts (a video) leaves the order
 `FAILED` with the file on it, so the seller sees it rather than nothing; Meta being unreachable
-leaves the order claimed for the next run instead. A file whose sender has a live quote joins that
-conversation as «[Foto]», «[Audio]», «[Documento]» or «[Video]» plus its caption.
+leaves the order claimed for the next run instead. A supported file whose sender has a live quote
+is retained on a temporary RFQ and read by the same sweep. Its transcript or extracted material
+joins the selected conversation, and the original attachments move to that order in the same
+transaction. Accepted quotes retain the information for seller review without reopening the sale.
+Recent media also retains the multiple-live-quote ambiguity guard, so an ambiguous recording cannot
+silently accept one of several open quotes.
+
+### Order routing and customer selection
+
+Explicit new-order declarations in text or captions go to intake. A live quote named in the
+message wins over an open intake window or a pending selection. Without a reference, an open
+intake window gathers the message; otherwise SENT and CHANGE_REQUESTED quotes take precedence
+over ACCEPTED quotes, newest successful send first within each group. Each message has one destination.
+
+With a language model configured, text on an accepted quote opens a conversation batch at any
+silence interval. The handler only classifies it: requests for materials, quantities or prices
+create a separate order, while delivery, payment, invoice, thanks and complaint messages stay
+notes. The accepted quote, its versions and commercial status do not change. Failed reading
+batches can be retried by the seller. Accepted email replies use the same read-only handling.
+
+Files on an accepted quote ask a fixed backend question about the purchase or a new order,
+regardless of silence. Without a language model, recognizable purchase text also asks. On SENT
+and CHANGE_REQUESTED quotes, a potential purchase asks after
+`WHATSAPP_ORDER_CHOICE_IDLE_HOURS` (default `6`) since the last customer message; the latest
+successful send supplies the clock when no inbound history exists. Recent text follows the
+conversation handler; recent files are retained and read into the selected conversation.
+A file naming a live quote uses that quote directly, without asking.
+
+Unresolved material stays on a separate `RECEIVED` RFQ with a `whatsapp_order_choice` row.
+The question accepts options such as "1", "el 1", "2, gracias", "Opcion 2", "al anterior" and
+"agregalo". More material joins the held order; named-quote messages, questions, acceptances,
+payment and delivery notes continue to their conversation. After
+`WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS` (default `24`), an unanswered choice becomes a new
+order on the next attachment sweep or inbound event. Original messages and media references
+are retained before the question is delivered and remain available on retries.
+
+Option 2 resumes the intake window and extracts one new quote. Option 1 reads retained material
+into the previous conversation and transfers original sources atomically. An accepted or archived
+quote is never reopened automatically. New messages and pending selections raise the seller's
+follow-up flag; a system message explains a pending selection.
+
+Prompt delivery happens outside the intake transaction under the sender's advisory lock. Failed
+sends let Meta retry the retained event; recorded prompts are not sent again on replay. A crash
+after provider acceptance but before recording its receipt can repeat the question, without
+duplicating the request. Selection metadata prevents replayed options from becoming RFQs after
+source transfer. Migration `00099_whatsapp_order_choice.sql` adds the selection and expiry data;
+it does not replay historical messages. Attachment extraction and expiry processing require the
+configured language model; recordings also require a transcription provider.
 
 ### Intake window
 
@@ -164,11 +210,17 @@ What the window gathered decides what follows:
 
 A message that arrives after the window closed joins the sender's latest order, opened within
 `RFQ_SPLIT_ORDER_WINDOW_MINUTES`, while no one has quoted it (still being read, or a draft not
-archived). The sweep reads only the new material and adds its lines to the draft, never a second
-draft version; the order is marked appended and the window records the lines it added. The seller
+archived). The sweep reads the new material with the existing draft as reference context, never
+creating a second draft version. Explicit additions and final-quantity replacements consolidate a
+unique compatible catalog product; ambiguous intent, changed commercial terms and seller-edited
+quantities remain separate flagged lines for review. The order is marked appended and the window
+records both new line IDs and reversible quantity changes. Applied attachment IDs are committed
+with the draft so a retry after a worker closeout failure cannot add quantities twice. The seller
 sees «Se sumaron mensajes que llegaron después» with «Separar en otro pedido»
-(`POST /v1/rfqs/{rfqId}/split-appended`), which removes those lines from the draft, moves the later
-messages and their files to a new order, and has the sweep read it. Once the order was quoted, a
+(`POST /v1/rfqs/{rfqId}/split-appended`), which removes new lines, restores pre-append quantities,
+moves the later messages and files to a new order with its own processing window, and has the
+sweep read it. If the seller edited an accumulated line afterwards, splitting returns a conflict
+without moving material or overwriting that edit. Once the order was quoted, a
 later message is a new order, shown with «Otro pedido de este cliente».
 
 A **reaction** (👍 on a quote message) is materialized as a message whose text is the emoji, but only
@@ -225,7 +277,11 @@ send's destination is the address the quote actually reached.
 - **Locks.** The candidate read is unlocked, so each candidate is locked (`SELECT … FOR UPDATE`, the
   same row lock the edit paths take first) and re-checked; one a seller archived or closed meanwhile is
   skipped.
-- **An accepted quote** still takes its customer's messages: they join its conversation as recorded
+- **An explicit new order** bypasses conversation routing and earlier intake windows. The shared
+  affirmative-request detector also used by email recognizes declarations such as "Quiero hacer un
+  pedido nuevo: 3 bolsas de cemento". Questions, negations and ordinary follow-ups retain the usual
+  routing. Provider reservations and sender locks keep retries on the same new RFQ.
+- **An accepted quote** still takes its customer's follow-up messages: they join its conversation as recorded
   messages that open no window, so no handler reads them and the seller sees what was said after
   the acceptance.
 - **No match** creates the RFQ exactly as before.

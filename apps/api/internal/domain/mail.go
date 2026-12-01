@@ -1,6 +1,10 @@
 package domain
 
-import "context"
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
 
 // EmailMessage is one rendered outbound message, ready for a transport to deliver.
 type EmailMessage struct {
@@ -23,8 +27,10 @@ type EmailMessage struct {
 
 // EmailThreadStart is the customer's mail an order began with, which Coti's answers thread under.
 type EmailThreadStart struct {
-	MessageID string
-	Subject   string
+	MessageID  string
+	Subject    string
+	ChannelID  uuid.UUID
+	ExternalID string
 }
 
 // EmailAttachment is a file delivered with a message, such as a quotation's PDF.

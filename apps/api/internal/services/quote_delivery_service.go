@@ -135,6 +135,10 @@ type quoteEmailThreads interface {
 		sender string) (*domain.EmailThreadStart, error)
 }
 
+type quoteEmailMetadata interface {
+	ReadMessageID(context.Context, domain.InboundChannelRoute, string) (string, error)
+}
+
 type quoteRepresentationEnsurer interface {
 	Ensure(ctx context.Context, tenant domain.Tenant,
 		quoteID uuid.UUID) (*domain.QuoteRepresentationResult, error)
@@ -181,6 +185,7 @@ type QuoteDeliveryService struct {
 	recentSenders       quoteRecentSenderReader
 	templates           domain.QuoteWhatsAppTemplates
 	emailThreads        quoteEmailThreads
+	emailMetadata       quoteEmailMetadata
 	now                 func() time.Time
 	log                 *slog.Logger
 }
@@ -204,6 +209,12 @@ func (s *QuoteDeliveryService) WithRepresentationService(
 // WithEmailThreads lets a quote's email answer in the thread of the mail its order began with.
 func (s *QuoteDeliveryService) WithEmailThreads(threads quoteEmailThreads) *QuoteDeliveryService {
 	s.emailThreads = threads
+	return s
+}
+
+// WithEmailMetadata recovers the original Message-ID for orders stored before threading.
+func (s *QuoteDeliveryService) WithEmailMetadata(metadata quoteEmailMetadata) *QuoteDeliveryService {
+	s.emailMetadata = metadata
 	return s
 }
 
@@ -919,7 +930,7 @@ func (s *QuoteDeliveryService) dispatch(ctx context.Context, tenant domain.Tenan
 				if reference := domain.QuoteReference(quote.Number); !strings.Contains(subject, reference) {
 					subject += " · " + reference
 				}
-				if thread := threads[send.Destination]; thread != nil {
+				if thread := threads[send.Destination]; thread != nil && thread.MessageID != "" {
 					subject, inReplyTo = replySubject(thread.Subject, subject), thread.MessageID
 				}
 				err = s.email.Send(ctx, OutboundMail{AccountID: tenant.AccountID,
@@ -975,6 +986,22 @@ func (s *QuoteDeliveryService) quoteEmailThreads(ctx context.Context, tenant dom
 		}
 		return nil
 	})
+	if err != nil || s.emailMetadata == nil {
+		return threads, err
+	}
+	for _, thread := range threads {
+		if thread == nil || thread.MessageID != "" {
+			continue
+		}
+		route := domain.InboundChannelRoute{AccountID: tenant.AccountID, BranchID: tenant.BranchID,
+			ChannelID: thread.ChannelID, ChannelType: domain.ChannelTypeEmail}
+		id, metadataErr := s.emailMetadata.ReadMessageID(ctx, route, thread.ExternalID)
+		if metadataErr != nil {
+			err = errors.Join(err, metadataErr)
+			continue
+		}
+		thread.MessageID = id
+	}
 	return threads, err
 }
 

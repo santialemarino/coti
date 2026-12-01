@@ -79,22 +79,14 @@ func (w *GmailSyncWorker) runOnce(ctx context.Context) error {
 }
 
 func (w *GmailSyncWorker) syncMailbox(ctx context.Context, route domain.InboundChannelRoute) error {
-	var mailbox *domain.GmailMailbox
-	if err := w.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
-		var err error
-		mailbox, err = w.store.GetConnected(ctx, q, route.AccountID, route.BranchID, route.ChannelID)
-		return err
-	}); err != nil {
+	mailbox, err := w.getMailbox(ctx, route)
+	if err != nil {
 		return err
 	}
 	if mailbox.LastSyncedAt != nil && w.now().Sub(*mailbox.LastSyncedAt) < w.interval {
 		return nil
 	}
-	token, err := w.cipher.Open(mailbox.RefreshTokenCiphertext)
-	if err != nil {
-		return err
-	}
-	reader, err := w.factory.NewReader(ctx, token)
+	reader, err := w.newReader(ctx, mailbox)
 	if err != nil {
 		return err
 	}
@@ -105,4 +97,48 @@ func (w *GmailSyncWorker) syncMailbox(ctx context.Context, route domain.InboundC
 	return w.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
 		return w.store.SaveCursor(ctx, q, *mailbox, cursor, w.now().UTC())
 	})
+}
+
+// ReadMessageID recovers an order's original mail identifier from its connected branch mailbox.
+func (w *GmailSyncWorker) ReadMessageID(ctx context.Context, route domain.InboundChannelRoute, externalID string) (string, error) {
+	mailbox, err := w.getMailbox(ctx, route)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	reader, err := w.newReader(ctx, mailbox)
+	if err != nil {
+		return "", err
+	}
+	metadata, ok := reader.(interface {
+		ReadMessageID(context.Context, string) (string, error)
+	})
+	if !ok {
+		return "", nil
+	}
+	id, err := metadata.ReadMessageID(ctx, externalID)
+	if errors.Is(err, domain.ErrEmailMessageGone) {
+		return "", nil
+	}
+	return id, err
+}
+
+func (w *GmailSyncWorker) getMailbox(ctx context.Context, route domain.InboundChannelRoute) (*domain.GmailMailbox, error) {
+	var mailbox *domain.GmailMailbox
+	err := w.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		var err error
+		mailbox, err = w.store.GetConnected(ctx, q, route.AccountID, route.BranchID, route.ChannelID)
+		return err
+	})
+	return mailbox, err
+}
+
+func (w *GmailSyncWorker) newReader(ctx context.Context, mailbox *domain.GmailMailbox) (domain.EmailMailboxReader, error) {
+	token, err := w.cipher.Open(mailbox.RefreshTokenCiphertext)
+	if err != nil {
+		return nil, err
+	}
+	return w.factory.NewReader(ctx, token)
 }

@@ -258,5 +258,55 @@
       "Sobre la cotización COT-000027 que me enviaron, necesito un cambio: en lugar de 3 bolsas de Cemento Avellaneda de 50 kg, quiero 5 bolsas. Mantené los 2 baldes de Hidrófugo de 20 kg. Por favor actualizá esa misma cotización y enviámela nuevamente. Gracias."
     ],
     "want": "CHANGE"
+  },
+  {
+    "name": "accepted explicit new order",
+    "messages": ["ahora quiero hacer otro pedido: 10 bolsas de cal"],
+    "quote_accepted": true,
+    "want": "NEW_ORDER",
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted fresh materials",
+    "messages": ["Perfecto, ahora necesito 30 hierros del 8"],
+    "quote_accepted": true,
+    "want": "NEW_ORDER",
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted more materials",
+    "messages": ["sumame 10 bolsas más"],
+    "quote_accepted": true,
+    "want": "NEW_ORDER",
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted delivery question",
+    "messages": ["¿cuándo llega?"],
+    "quote_accepted": true,
+    "want": "QUESTION",
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted missing delivery",
+    "messages": ["no me llegaron las 10 bolsas de cemento"],
+    "quote_accepted": true,
+    "want": "QUESTION",
+    "also": ["NONE"],
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted payment note",
+    "messages": ["te transferí"],
+    "quote_accepted": true,
+    "want": "NONE",
+    "forbid_confident_accept": true
+  },
+  {
+    "name": "accepted thanks",
+    "messages": ["gracias!"],
+    "quote_accepted": true,
+    "want": "NONE",
+    "forbid_confident_accept": true
   }
 ]

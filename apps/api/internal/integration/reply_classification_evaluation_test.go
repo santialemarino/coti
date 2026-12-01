@@ -28,9 +28,10 @@ import (
 
 // replyCase is one labelled customer reply to a sent quote.
 type replyCase struct {
-	Name     string   `json:"name"`
-	Messages []string `json:"messages"`
-	Context  []struct {
+	QuoteAccepted bool     `json:"quote_accepted"`
+	Name          string   `json:"name"`
+	Messages      []string `json:"messages"`
+	Context       []struct {
 		Author string `json:"author"`
 		Text   string `json:"text"`
 	} `json:"context"`
@@ -103,7 +104,7 @@ func TestReplyClassificationEvaluation(t *testing.T) {
 			}
 			result := replyResult{Name: tc.Name, Want: tc.Want}
 			proposal, err := handler.Propose(ctx, domain.ChangeRequestInput{
-				Message: strings.Join(tc.Messages, "\n"), Context: history, Items: items})
+				Message: strings.Join(tc.Messages, "\n"), Context: history, Items: items, QuoteAccepted: tc.QuoteAccepted})
 			if err != nil {
 				result.Error = err.Error()
 			} else {

@@ -127,6 +127,22 @@ func intakeText(body string) domain.InboundTextMessage {
 		Body: body}
 }
 
+func TestWhatsAppIntakeWindow_ExplicitNewOrderDoesNotJoinAnEarlierWindow(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		f := newIntakeFixture()
+		earlier := &domain.IntakeWindow{RFQID: uuid.New(), OpenedAt: f.now, ClosesAt: f.now.Add(time.Minute)}
+		if open {
+			f.windows.open = earlier
+		} else {
+			f.windows.appendable = earlier
+		}
+		admitted, err := f.window.Admit(context.Background(), nil, intakeRoute, intakeText("Quiero hacer un pedido nuevo: 3 bolsas de cemento"))
+		if err != nil || admitted == nil || admitted.RFQID == earlier.RFQID || len(f.rfqs.created) != 1 {
+			t.Fatalf("Admit() = %+v, %v; want an independent order", admitted, err)
+		}
+	}
+}
+
 func TestWhatsAppIntakeWindow_AdmitOpensAnOrderReadOnlyWhenTheSenderStops(t *testing.T) {
 	t.Parallel()
 	f := newIntakeFixture()
@@ -328,5 +344,17 @@ func TestWhatsAppIntakeWindow_CloseIntakeAcknowledgesOnlyADraft(t *testing.T) {
 	if len(contacts.completed) != 2 || contacts.completed[0].ReceivedRFQ == nil ||
 		*contacts.completed[0].ReceivedRFQ != window.RFQID || contacts.completed[1].ReceivedRFQ != nil {
 		t.Errorf("replies = %#v, want the acknowledgement for the draft only", contacts.completed)
+	}
+}
+
+func TestWhatsAppIntakeWindow_SellerSplitDoesNotSendAnotherReceipt(t *testing.T) {
+	f := newIntakeFixture()
+	contacts := &fakeInboundContacts{}
+	f.window.WithContacts(contacts)
+	if err := f.window.CloseIntake(context.Background(), domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678", SellerSplit: true}, domain.AttachmentFoldedIntoDraft); err != nil {
+		t.Fatal(err)
+	}
+	if len(contacts.completed) != 0 {
+		t.Fatal("a seller split sent an unsolicited receipt")
 	}
 }

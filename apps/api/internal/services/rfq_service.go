@@ -231,6 +231,7 @@ type RFQService struct {
 	handlerDecisions handlerDecisionReader
 	// conversation lists the customer's messages after a send and the handler's work on them.
 	conversation *conversationReader
+	orderChoices *WhatsAppOrderChoices
 	// clientMessages lists what the customer wrote beside a change request.
 	clientMessages clientMessageReader
 	// webappURL is the customer-facing app origin; the detail rebuilds each delivery's public_url
@@ -458,8 +459,7 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			if windowErr != nil {
 				return windowErr
 			}
-			// Offered once the late message added lines, so a split always has lines to take back.
-			if window != nil && len(window.AppendedItemIDs) > 0 {
+			if window != nil && (len(window.AppendedItemIDs) > 0 || len(window.AppendedQuantityChanges) > 0) {
 				detail.IntakeAppendedAt = window.AppendedAt
 			}
 		}
@@ -1897,8 +1897,27 @@ func (s *RFQService) persistGeneratedDraft(
 	extraction *domain.RFQExtraction, items []domain.NewQuoteItem,
 	alternatives []domain.NewQuoteItemAlternative,
 ) (*domain.TextRFQDraft, error) {
+	return s.persistMaterialDraft(ctx, tenant, rfq, sellerID, extraction, items, alternatives, nil, "")
+}
+
+func (s *RFQService) persistMaterialDraft(ctx context.Context, tenant domain.Tenant, rfq *domain.RFQ,
+	sellerID *uuid.UUID, extraction *domain.RFQExtraction, items []domain.NewQuoteItem,
+	alternatives []domain.NewQuoteItemAlternative, sourceIDs []uuid.UUID, materialText string,
+) (*domain.TextRFQDraft, error) {
+	proposedItems := slices.Clone(items)
+	if materialText != "" {
+		var err error
+		items, _, err = consolidateMaterialQuantities(nil, items, materialText, blockedMaterialIDs(items, alternatives, extraction.Lines))
+		if err != nil {
+			return nil, err
+		}
+	}
 	var draft domain.TextRFQDraft
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		window, err := s.materialWindow(ctx, q, tenant, rfq.ID, true)
+		if err != nil {
+			return err
+		}
 		quote, createQuoteErr := s.quotes.Create(ctx, q, tenant.AccountID, domain.NewQuote{
 			BranchID:      tenant.BranchID,
 			ClientID:      rfq.ClientID,
@@ -1941,7 +1960,7 @@ func (s *RFQService) persistGeneratedDraft(
 		if s.generations == nil {
 			return fmt.Errorf("%w: AI generation persistence is not wired", domain.ErrInvalidInput)
 		}
-		generationItems, generationItemsErr := newQuoteAIGenerationItems(extraction.Lines, items)
+		generationItems, generationItemsErr := newQuoteAIGenerationItems(extraction.Lines, proposedItems)
 		if generationItemsErr != nil {
 			return generationItemsErr
 		}
@@ -1988,7 +2007,7 @@ func (s *RFQService) persistGeneratedDraft(
 				draft.Quote, draft.Version, draft.Items, draft.Alternatives = &priced.Quote, &priced.Version, priced.Items, priced.Alternatives
 			}
 		}
-		return nil
+		return s.saveMaterialProgress(ctx, q, tenant, window, sourceIDs, nil)
 	})
 	if err != nil {
 		return nil, err

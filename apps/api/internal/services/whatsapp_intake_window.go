@@ -95,8 +95,13 @@ func (w *WhatsAppIntakeWindow) Admit(ctx context.Context, q repository.Querier,
 ) (*admittedMessage, error) {
 	now := w.now().UTC()
 	text := mediaMessageText(message)
-	open, err := w.windows.FindOpen(ctx, q, route.AccountID, route.BranchID, route.ChannelID,
-		message.SenderID, now)
+	var open *domain.IntakeWindow
+	var err error
+	newOrder := requestsNewOrder(message.Body)
+	if !newOrder {
+		open, err = w.windows.FindOpen(ctx, q, route.AccountID, route.BranchID, route.ChannelID,
+			message.SenderID, now)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +118,11 @@ func (w *WhatsAppIntakeWindow) Admit(ctx context.Context, q repository.Querier,
 		return nil, nil
 	}
 	closes := domain.IntakeWindowClose(now, now, w.cfg.IntakeWindowIdle, w.cfg.IntakeWindowMax)
-	earlier, err := w.windows.FindAppendable(ctx, q, route.AccountID, route.BranchID,
-		route.ChannelID, message.SenderID, now.Add(-w.cfg.SplitOrderWindow))
+	var earlier *domain.IntakeWindow
+	if !newOrder {
+		earlier, err = w.windows.FindAppendable(ctx, q, route.AccountID, route.BranchID,
+			route.ChannelID, message.SenderID, now.Add(-w.cfg.SplitOrderWindow))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +184,7 @@ func (w *WhatsAppIntakeWindow) CloseIntake(ctx context.Context, window domain.In
 	outcome domain.AttachmentFoldOutcome,
 ) error {
 	// An email order's window only marks joined replies; its receipt went out when it arrived.
-	if w.contacts == nil || strings.Contains(window.SenderID, "@") {
+	if w.contacts == nil || window.SellerSplit || strings.Contains(window.SenderID, "@") {
 		return nil
 	}
 	reply := domain.ContactReplyContext{}

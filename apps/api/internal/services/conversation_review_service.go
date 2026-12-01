@@ -184,7 +184,8 @@ func (s *ConversationReviewService) RetryBatch(ctx context.Context, tenant domai
 		if _, err := s.batches.GetByQuote(ctx, q, tenant.AccountID, quote.ID, batchID); err != nil {
 			return err
 		}
-		if domain.ValidateHandlerRun(quote.CurrentStatus, quote.ArchivedAt != nil) != nil {
+		if domain.ValidateHandlerRun(quote.CurrentStatus, quote.ArchivedAt != nil) != nil &&
+			domain.ValidateAcceptedReading(quote.CurrentStatus, quote.ArchivedAt != nil) != nil {
 			return domain.WithCode(domain.CodeBatchNotRetryable, domain.ErrConflict)
 		}
 		requeued, err = s.batches.Requeue(ctx, q, tenant.AccountID, quote.ID, batchID)
@@ -283,7 +284,8 @@ func (r *conversationReader) load(ctx context.Context, q repository.Querier, acc
 		}
 		byBatch[*message.BatchID] = append(byBatch[*message.BatchID], message)
 	}
-	handlerMayRun := domain.ValidateHandlerRun(quote.CurrentStatus, quote.ArchivedAt != nil) == nil
+	handlerMayRun := domain.ValidateHandlerRun(quote.CurrentStatus, quote.ArchivedAt != nil) == nil ||
+		domain.ValidateAcceptedReading(quote.CurrentStatus, quote.ArchivedAt != nil) == nil
 	for _, batch := range batches {
 		if batch.Status == domain.MessageBatchStatusOpen {
 			conversation.Pending = append(conversation.Pending, byBatch[batch.ID]...)

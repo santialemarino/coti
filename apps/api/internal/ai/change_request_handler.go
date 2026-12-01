@@ -37,7 +37,7 @@ func (h *ChangeRequestHandler) Propose(ctx context.Context,
 		promotions = []domain.ChangeRequestPromotion{}
 	}
 	payload, err := json.Marshal(changeRequestPayload{Context: history, Message: in.Message,
-		Items: in.Items, Promotions: promotions})
+		Items: in.Items, Promotions: promotions, QuoteAccepted: in.QuoteAccepted})
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +105,7 @@ First classify the reply as customer_decision:
 - QUESTION: the customer asks about delivery, payment, stock, invoicing, pickup, schedules or anything else the seller answers without changing the quote ("¿cuándo lo entregan?", "¿aceptan transferencia?", "¿tienen stock?").
 - NONE: the reply decides and asks nothing: thanks, greetings, a reaction or emoji such as 👍, "lo pienso", "después te confirmo", "ok gracias".
 - NEW_ORDER: the customer asks for a quote for a separate, new order instead of changing this one ("necesito cotizar un pedido nuevo: …", "aparte de esto, cotizame …"). Materials listed as a fresh request with no reference to this quote's lines are NEW_ORDER, even when some of them match this quote's lines: the new order is quoted on its own, so its materials never become operations on this quote. A reply that names this quote or its lines, or asks to update it, is CHANGE; when unsure between CHANGE and NEW_ORDER, choose CHANGE.
+When quote_accepted is true the customer already bought this quote and nothing can change it: any request for materials, quantities or prices is NEW_ORDER ("ahora quiero hacer otro pedido", "necesito 30 hierros del 8", "sumame 10 bolsas más"), and delivery, pickup, payment, invoices, thanks or complaints about what they bought are QUESTION or NONE, even when they name its materials ("¿cuándo llega?", "no me llegaron las 10 bolsas de cemento", "te transferí").
 decision_confidence_percent is how sure you are of customer_decision, from 0 to 100. Use 90 or more only when the wording leaves no other reasonable reading. When conversation_context holds no seller question or offer for it to answer, "dale", "listo", "va" or "lo llevo" answers the quote itself: that is a clear acceptance. A bare emoji, "ok", or a one-word reply that could answer something else in conversation_context is never above 70. conditional is true only for an acceptance tied to a condition; otherwise false.
 
 Then choose the level:
@@ -136,6 +137,8 @@ type changeRequestPayload struct {
 	Message    string                          `json:"customer_message"`
 	Items      []domain.ChangeRequestItem      `json:"quote_items"`
 	Promotions []domain.ChangeRequestPromotion `json:"promotions"`
+	// QuoteAccepted is true when the customer already bought the quote.
+	QuoteAccepted bool `json:"quote_accepted"`
 }
 
 type changeRequestAnswer struct {

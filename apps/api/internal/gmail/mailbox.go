@@ -110,6 +110,48 @@ func (m *Mailbox) ReadMessage(ctx context.Context, id string) (domain.InboundEma
 	return result, nil
 }
 
+// ReadThread recovers the metadata of messages from one authorized Gmail thread.
+func (m *Mailbox) ReadThread(ctx context.Context, id string) ([]domain.EmailThreadMessage, error) {
+	messages, err := m.client.GetThreadMessages(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]domain.EmailThreadMessage, 0, len(messages))
+	for _, message := range messages {
+		if !validThreadID(message.ID) {
+			continue
+		}
+		keys = append(keys, domain.EmailThreadMessage{ExternalID: message.ID, MessageID: metadataMessageID(message)})
+	}
+	return keys, nil
+}
+
+// ReadMessageID reads the identifier of a stored email without downloading its body.
+func (m *Mailbox) ReadMessageID(ctx context.Context, id string) (string, error) {
+	message, err := m.client.GetMessage(ctx, id, "metadata")
+	if err != nil {
+		return "", err
+	}
+	if message.ID != id {
+		return "", errors.New("gmail returned a different message")
+	}
+	return metadataMessageID(message), nil
+}
+
+func metadataMessageID(message Message) string {
+	for _, header := range message.Payload.Headers {
+		if !strings.EqualFold(header.Name, "Message-ID") {
+			continue
+		}
+		value := strings.TrimSpace(header.Value)
+		if strings.HasPrefix(value, "<") && strings.HasSuffix(value, ">") && validMessageID(value[1:len(value)-1]) {
+			return value
+		}
+		break
+	}
+	return ""
+}
+
 // validThreadID accepts Gmail's thread ids, which are short hexadecimal strings.
 func validThreadID(id string) bool {
 	if id == "" || len(id) > 64 {

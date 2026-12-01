@@ -130,6 +130,8 @@ func run() error {
 		WithIntakeWindows(repository.NewRFQIntakeWindowRepository(), attachmentRepo, inboundMessageRepo, nil)
 	// The same handler the API's ticker runs: the job is only its backstop.
 	messageBatchRepo := repository.NewMessageBatchRepository()
+	rfqService.WithOrderChoices(services.NewWhatsAppOrderChoices(db, repository.NewWhatsAppOrderChoiceRepository(), nil,
+		services.NewConversationService(quoteRepo, sends, repository.NewQuoteMessageRepository(), messageBatchRepo, cfg.Conversation), nil, cfg.Conversation.OrderChoiceIdle, cfg.Conversation.OrderChoiceExpiry))
 	var changeProposer domain.ChangeRequestHandler
 	if providers.LanguageModelBound() {
 		changeProposer = ai.NewChangeRequestHandler(providers.Generator)

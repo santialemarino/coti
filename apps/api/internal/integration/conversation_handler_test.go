@@ -507,7 +507,7 @@ func TestConversationHandler_AIDisabledLeavesTheBatchToTheSeller(t *testing.T) {
 	}
 }
 
-// The matrix blocks the handler on a closed or archived quote: the batch fails at once and
+// The matrix blocks the handler on a rejected or archived quote: the batch fails at once and
 // nothing is written.
 func TestConversationHandler_MatrixRefusesClosedAndArchivedQuotes(t *testing.T) {
 	e := newEnv(t)
@@ -516,7 +516,8 @@ func TestConversationHandler_MatrixRefusesClosedAndArchivedQuotes(t *testing.T) 
 		sql  string
 	}{
 		{"archived", `UPDATE quote SET archived_at = now() WHERE id = $1`},
-		{"accepted", `UPDATE quote SET current_status = 'ACCEPTED' WHERE id = $1`},
+		{"rejected", `UPDATE quote SET current_status = 'REJECTED' WHERE id = $1`},
+		{"archived accepted", `UPDATE quote SET current_status = 'ACCEPTED', archived_at = now() WHERE id = $1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			quote := e.sentHandlerQuote(t, "Handler refuses "+tc.name)
