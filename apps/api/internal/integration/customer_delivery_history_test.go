@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/santialemarino/coti/apps/api/internal/domain"
+	"github.com/santialemarino/coti/apps/api/internal/repository"
 )
 
 func TestCustomerHistory_OutgoingDeliveryRequiresItsRecipientsProof(t *testing.T) {
@@ -201,6 +203,59 @@ func TestCustomerHistory_OutgoingDeliveryRequiresItsRecipientsProof(t *testing.T
 				t.Fatal("a delivery channel at another branch opened this publication")
 			}
 		})
+	}
+}
+
+func TestCustomerHistory_RefusesAnEmailBelongingToAnotherProfile(t *testing.T) {
+	e := newEnv(t)
+	seed := e.seedSendableQuote(t, "Different quote recipient", false)
+	ctx := context.Background()
+	account, branch := seed.tenant.AccountID, seed.tenant.BranchID
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO channel(account_id,branch_id,type,identifier) VALUES($1,$2,'EMAIL','branch@example.test')`, account, branch); err != nil {
+		t.Fatal(err)
+	}
+	host, session := e.registerCustomer(t, account, "20123456786")
+	email, phone := "customer20123456786@example.test", "+5491155550147"
+	e.verifyCustomerContact(t, account, "20123456786", domain.ChannelTypeEmail, email)
+
+	sender := &stagedQuoteEmailSender{}
+	delivery := e.quoteDeliveryService(t, &captureWhatsAppSender{}, sender, nil)
+	input := domain.QuoteDeliveryInput{IdempotencyKey: uuid.New(), Email: &email}
+	original, err := delivery.Send(ctx, seed.tenant, seed.draft.Quote.ID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.customerOrderIDs(t, host, session)[seed.draft.RFQ.ID] {
+		t.Fatal("the email owner cannot read their own quote")
+	}
+
+	if err := e.db.InTenantTx(ctx, seed.tenant, func(q repository.Querier) error {
+		client, err := repository.NewClientRepository().Create(ctx, q, account, domain.NewClient{Phone: &phone})
+		if err != nil {
+			return err
+		}
+		if err := repository.NewQuoteRepository().SetClient(ctx, q, account, branch, seed.draft.Quote.ID, client.ID); err != nil {
+			return err
+		}
+		return repository.NewRFQRepository().SetClient(ctx, q, account, branch, seed.draft.RFQ.ID, client.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if e.customerOrderIDs(t, host, session)[seed.draft.RFQ.ID] {
+		t.Fatal("a historical delivery to another profile's contact exposed the order")
+	}
+	for _, send := range original.Deliveries {
+		rec := e.do(t, request{method: http.MethodGet, path: "/v1/customer/sites/" + host + "/quote-sends/" + send.PublicToken + "/order", token: session})
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("historical delivery to another profile returned %d", rec.Code)
+		}
+	}
+	input.IdempotencyKey = uuid.New()
+	if _, err := delivery.Send(ctx, seed.tenant, seed.draft.Quote.ID, input); !errors.Is(err, domain.ErrConflict) || domain.CodeOf(err) != domain.CodeContactInUse {
+		t.Fatalf("delivery to another profile returned %v, want CONTACT_IN_USE", err)
+	}
+	if len(sender.links) != 1 {
+		t.Fatal("the rejected delivery contacted the email provider")
 	}
 }
 

@@ -20,6 +20,7 @@ import { ReportKpis } from '@/app/(protected)/reports/_components/report-kpis';
 import { ReportSection } from '@/app/(protected)/reports/_components/report-section';
 import { ReportTopClients } from '@/app/(protected)/reports/_components/report-top-clients';
 import { getBranches } from '@/lib/api/branches';
+import { isNonBuyingTag } from '@/lib/api/client-profiles';
 import { getClients, getClientTags } from '@/lib/api/clients';
 import { ApiError } from '@/lib/api/errors';
 import {
@@ -86,7 +87,14 @@ async function sellerOptions(): Promise<FilterOption[]> {
 
 async function tagOptions(): Promise<FilterOption[]> {
   try {
-    return (await getClientTags()).map((tag) => ({ id: tag.id, name: tag.name }));
+    const [tags, t] = await Promise.all([
+      getClientTags(),
+      getTranslations('clientTagSettings.rules'),
+    ]);
+    return tags.map((tag) => ({
+      id: tag.id,
+      name: isNonBuyingTag(tag) ? t('ABANDONER.name') : tag.name,
+    }));
   } catch {
     return [];
   }

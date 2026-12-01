@@ -15,6 +15,7 @@ vi.mock('next-intl/server', () => ({
 vi.mock('@/lib/i18n/formatters-server', () => ({
   getFormatters: vi.fn(async () => ({ dateNumeric: String, currency: String })),
 }));
+vi.mock('@/lib/auth/session', () => ({ getSession: async () => null }));
 vi.mock('@/lib/api/account', () => ({ getAccount: vi.fn() }));
 vi.mock('@/lib/api/clients', () => ({
   getClient: vi.fn(),

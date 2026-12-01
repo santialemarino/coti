@@ -1,6 +1,10 @@
 // Where an accepted sale stands with its invoice; a waiting voucher wins over the rest.
 export type SaleInvoiceStatus = 'INVOICED' | 'PENDING' | 'WAIVED' | 'UNINVOICED';
 
+export function isNonBuyingTag(tag: { automatic?: boolean; name: string }): boolean {
+  return tag.automatic === true && tag.name === 'Abandonador';
+}
+
 export interface ClientTagRaw {
   automatic?: boolean;
   id: string;

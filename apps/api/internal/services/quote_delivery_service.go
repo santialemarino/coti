@@ -477,7 +477,13 @@ func (s *QuoteDeliveryService) prepare(ctx context.Context, tenant domain.Tenant
 			return err
 		}
 		if len(prepared) > 0 {
-			return validateReplay(prepared, version.ID, in, validityDays)
+			if err := validateReplay(prepared, version.ID, in, validityDays); err != nil || complete(prepared) {
+				return err
+			}
+			if s.clients == nil {
+				return domain.ErrNotConfigured
+			}
+			return s.clients.ValidateDestinations(ctx, q, tenant, *quote, in)
 		}
 
 		mode := in.Mode
@@ -509,6 +515,9 @@ func (s *QuoteDeliveryService) prepare(ctx context.Context, tenant domain.Tenant
 			return domain.ErrNotConfigured
 		}
 		if err := s.clients.ValidateForSend(ctx, q, tenant, *quote, in.ClientAssociation); err != nil {
+			return err
+		}
+		if err := s.clients.ValidateDestinations(ctx, q, tenant, *quote, in); err != nil {
 			return err
 		}
 		rfq, err := s.rfqs.GetByID(ctx, q, tenant.AccountID, tenant.BranchID, quote.RFQID)

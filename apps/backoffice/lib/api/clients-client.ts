@@ -112,6 +112,13 @@ export async function updateClientFiscal(
   return mapClientFiscal((await response.json()) as ClientFiscalRaw);
 }
 
+export async function deleteClient(clientId: string): Promise<void> {
+  const response = await fetch(`/api/clients/${encodeURIComponent(clientId)}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 export async function updateClientNotes(clientId: string, notes: string): Promise<Client> {
   const response = await fetch(`/api/clients/${encodeURIComponent(clientId)}/notes`, {
     method: 'PUT',

@@ -5,11 +5,13 @@ import { useTranslations } from 'next-intl';
 import { Badge, Card, CardContent, CardHeader, CardTitle, InlineLink } from '@repo/ui/components';
 import { ClientNotesEditor } from '@/components/client-notes-editor';
 import { ROUTES } from '@/config/routes';
-import { clientDisplayName, type ClientProfile } from '@/lib/api/client-profiles';
+import { clientDisplayName, isNonBuyingTag, type ClientProfile } from '@/lib/api/client-profiles';
 import { useFormatters } from '@/lib/i18n/formatters';
 
 export function RfqClientCard({ profile }: { profile: ClientProfile }) {
   const t = useTranslations('clients.context');
+  const tRules = useTranslations('clientTagSettings.rules');
+  const nonBuyingLabel = tRules('ABANDONER.name');
   const tClients = useTranslations('clients');
   const fmt = useFormatters();
   const { client, tags, activity } = profile;
@@ -35,7 +37,7 @@ export function RfqClientCard({ profile }: { profile: ClientProfile }) {
             {tags.map((tag) => (
               <li key={tag.id}>
                 <Badge tone="outline" size="sm">
-                  {tag.name}
+                  {isNonBuyingTag(tag) ? nonBuyingLabel : tag.name}
                 </Badge>
               </li>
             ))}

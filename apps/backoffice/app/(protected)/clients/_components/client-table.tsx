@@ -23,7 +23,7 @@ import {
 } from '@repo/ui/components';
 import { cn } from '@repo/ui/lib';
 import { ROUTES } from '@/config/routes';
-import { clientDisplayName, type ClientSummary } from '@/lib/api/client-profiles';
+import { clientDisplayName, isNonBuyingTag, type ClientSummary } from '@/lib/api/client-profiles';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
 import { useFormatters } from '@/lib/i18n/formatters';
 
@@ -33,6 +33,8 @@ interface ClientTableProps {
 
 export function ClientTable({ clients }: ClientTableProps) {
   const t = useTranslations('clients');
+  const tRules = useTranslations('clientTagSettings.rules');
+  const nonBuyingLabel = tRules('ABANDONER.name');
   const tCommon = useTranslations('common');
   const fmt = useFormatters();
   const [search, setSearch] = useState('');
@@ -40,11 +42,16 @@ export function ClientTable({ clients }: ClientTableProps) {
     const query = search.trim().toLocaleLowerCase('es-AR');
     if (!query) return clients;
     return clients.filter((client) =>
-      [client.name, client.phone, client.email, ...client.tags.map((tag) => tag.name)]
+      [
+        client.name,
+        client.phone,
+        client.email,
+        ...client.tags.map((tag) => (isNonBuyingTag(tag) ? nonBuyingLabel : tag.name)),
+      ]
         .filter(Boolean)
         .some((value) => value?.toLocaleLowerCase('es-AR').includes(query)),
     );
-  }, [clients, search]);
+  }, [clients, nonBuyingLabel, search]);
 
   return (
     <Card className="gap-y-0 overflow-hidden py-0">
@@ -110,7 +117,7 @@ export function ClientTable({ clients }: ClientTableProps) {
                     {client.tags.length ? (
                       client.tags.map((tag) => (
                         <Badge key={tag.id} tone="outline" size="sm">
-                          {tag.name}
+                          {isNonBuyingTag(tag) ? nonBuyingLabel : tag.name}
                         </Badge>
                       ))
                     ) : (

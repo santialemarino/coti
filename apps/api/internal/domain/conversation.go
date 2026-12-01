@@ -51,6 +51,7 @@ type QuoteMessage struct {
 	AccountID       uuid.UUID
 	QuoteID         uuid.UUID
 	ChannelID       *uuid.UUID
+	ChannelType     *ChannelType
 	BatchID         *uuid.UUID
 	ClientActionID  *uuid.UUID
 	AuthorType      MessageAuthorType

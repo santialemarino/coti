@@ -20,6 +20,7 @@ import {
   PendingButton,
 } from '@repo/ui/components';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
+import { isNonBuyingTag } from '@/lib/api/client-profiles';
 import type { ClientTag } from '@/lib/api/client-profiles';
 import {
   createClientTag,
@@ -43,6 +44,8 @@ export function ClientTagEditor({
 }: ClientTagEditorProps) {
   const router = useRouter();
   const t = useTranslations('clients.tags');
+  const tRules = useTranslations('clientTagSettings.rules');
+  const nonBuyingLabel = tRules('ABANDONER.name');
   const message = useApiErrorMessage('clients.tags.errors');
   const [available, setAvailable] = useState(initialAvailable);
   const [selected, setSelected] = useState(
@@ -127,12 +130,14 @@ export function ClientTagEditor({
           <ul className="flex flex-wrap gap-2">
             {activeAutomatic.map((tag) => (
               <li key={tag.id} className="flex items-center gap-x-1">
-                <Badge tone="neutral">{tag.name}</Badge>
+                <Badge tone="neutral">{isNonBuyingTag(tag) ? nonBuyingLabel : tag.name}</Badge>
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  aria-label={t('excludeLabel', { name: tag.name })}
+                  aria-label={t('excludeLabel', {
+                    name: isNonBuyingTag(tag) ? nonBuyingLabel : tag.name,
+                  })}
                   onClick={() => changeExclusion(tag.id, true)}
                 >
                   {t('exclude')}
@@ -141,12 +146,16 @@ export function ClientTagEditor({
             ))}
             {excludedTags.map((tag) => (
               <li key={tag.id} className="flex items-center gap-x-1">
-                <Badge tone="outline">{t('excluded', { name: tag.name })}</Badge>
+                <Badge tone="outline">
+                  {t('excluded', { name: isNonBuyingTag(tag) ? nonBuyingLabel : tag.name })}
+                </Badge>
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  aria-label={t('restoreLabel', { name: tag.name })}
+                  aria-label={t('restoreLabel', {
+                    name: isNonBuyingTag(tag) ? nonBuyingLabel : tag.name,
+                  })}
                   onClick={() => changeExclusion(tag.id, false)}
                 >
                   {t('restore')}
@@ -166,7 +175,9 @@ export function ClientTagEditor({
                 onCheckedChange={(checked) => toggle(tag.id, checked === true)}
                 disabled={busy}
               />
-              <span className="text-paragraph-sm text-foreground">{tag.name}</span>
+              <span className="text-paragraph-sm text-foreground">
+                {isNonBuyingTag(tag) ? nonBuyingLabel : tag.name}
+              </span>
             </Label>
           ))}
         </div>

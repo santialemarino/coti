@@ -167,6 +167,7 @@ and retry a failed request. The full suggestions page uses the same server read.
 A profile without a customer account is the seller's to tidy, CUIT or not; a registered one belongs to
 its customer.
 
+- **Delete.** An administrator can delete an unused, unregistered profile with `DELETE /v1/clients/{id}`. A profile referenced by orders, portal ownership, or retained contact history returns `409`.
 - **Rename.** `PUT /v1/clients/{id}/name` sets the name of a profile without a customer account, for
   one that kept a WhatsApp display name, and settles any open name question to its contacts so a late
   reply cannot overwrite the correction. A registered profile answers **403** `CLIENT_REGISTERED`.
@@ -278,6 +279,8 @@ Once a quotation is published to the customer, the order also carries that publi
 four are null before. `branch_whatsapp` and `branch_email` are the branch's active WhatsApp and
 email channels, where the customer writes back, or null when it has none.
 
+A verified destination on another client profile is refused with `CONTACT_IN_USE` before dispatch. For existing sends, ordinary delivery proof is limited to verified contacts on the order’s profile. Link-specific proof for a live pre-verification send still applies when the destination is on the order’s profile.
+
 Outgoing delivery grants only the matching send and its paired web publication (same supplier,
 branch, immutable version and idempotency operation). It does not prove ownership of the whole
 commercial profile or unlock older sends. The history chooses the latest publication that this
@@ -320,9 +323,7 @@ body (a bounce), never gets a prompt. Contact verification and the registration 
 own subjects.
 
 A message only counts as the name reply when nothing else claims it. A live quote conversation
-takes it first, so «Confirmo» answers the quote. Otherwise the prompt must be answerable: status
-SENT, delivered less than 24 hours ago, and no exchange since, meaning no later message from that
-contact and no quote sent to it. The message must have no attachments and pass the rule in
+takes an ordinary reply first, so «Confirmo» answers the quote. An explicit name reply can complete a still-pending prompt even after a quotation was sent. A bare name requires no intervening message from the contact and no later quote send. Both forms require a prompt with status SENT delivered less than 24 hours ago. The message must have no attachments and pass the rule in
 `client_contact_name_reply.go`. Greeting and closing lines («Hola», «Saludos», «Gracias») and a
 leading «soy», «me llamo», «mi nombre es» or «Nombre y apellido:» are dropped. Exactly one line must
 then remain, of at most 60 characters, with two to five name words (particles such as «de», «la»,

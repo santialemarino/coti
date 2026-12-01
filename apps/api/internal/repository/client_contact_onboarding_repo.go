@@ -109,16 +109,14 @@ func (r *ClientContactRepository) MentionsCatalog(ctx context.Context, q Querier
 	return found, err
 }
 
-// PendingNameRequest locates a retained message whose sender was asked for a name within window and
-// has had no exchange since: no later message of theirs and no quote sent to any of destinations.
-// An order is preferred over a message that opened none.
-func (r *ClientContactRepository) PendingNameRequest(ctx context.Context, q Querier, route domain.InboundChannelRoute, kind domain.ChannelType, value string, destinations []string, window time.Duration) (*domain.PendingNameRequest, error) {
+// PendingNameRequest finds a delivered name prompt within the reply window.
+func (r *ClientContactRepository) PendingNameRequest(ctx context.Context, q Querier, route domain.InboundChannelRoute, kind domain.ChannelType, value string, destinations []string, window time.Duration, explicit bool) (*domain.PendingNameRequest, error) {
 	var pending domain.PendingNameRequest
 	err := q.QueryRow(ctx, `SELECT r.id FROM client_contact_observation o JOIN inbound_channel_message m ON m.account_id=o.account_id AND m.id=o.message_id LEFT JOIN rfq r ON r.account_id=m.account_id AND r.branch_id=m.branch_id AND r.id=m.rfq_id WHERE o.account_id=$1 AND m.account_id=$1 AND m.branch_id=$2 AND m.channel_id=$3 AND o.kind=$4 AND o.value=$5 AND (r.id IS NOT NULL OR m.kind IS NOT NULL)
  AND EXISTS(SELECT 1 FROM client_contact_outbox pending WHERE pending.account_id=o.account_id AND pending.kind=o.kind AND pending.value=o.value AND pending.status='SENT' AND pending.status_changed_at>now()-make_interval(secs=>$6::double precision)
-  AND NOT EXISTS(SELECT 1 FROM client_contact_observation later JOIN inbound_channel_message lm ON lm.account_id=later.account_id AND lm.id=later.message_id WHERE later.account_id=$1 AND lm.account_id=$1 AND later.kind=$4 AND later.value=$5 AND lm.created_at>pending.status_changed_at)
-  AND NOT EXISTS(SELECT 1 FROM quote_send s WHERE s.account_id=$1 AND lower(s.destination)=ANY($7) AND s.sent_at>pending.status_changed_at))
- ORDER BY r.id IS NULL,m.created_at,m.id LIMIT 1`, route.AccountID, route.BranchID, route.ChannelID, kind, value, window.Seconds(), destinations).Scan(&pending.RFQID)
+  AND ($8 OR (NOT EXISTS(SELECT 1 FROM client_contact_observation later JOIN inbound_channel_message lm ON lm.account_id=later.account_id AND lm.id=later.message_id WHERE later.account_id=$1 AND lm.account_id=$1 AND later.kind=$4 AND later.value=$5 AND lm.created_at>pending.status_changed_at)
+  AND NOT EXISTS(SELECT 1 FROM quote_send s WHERE s.account_id=$1 AND lower(s.destination)=ANY($7) AND s.sent_at>pending.status_changed_at))))
+ ORDER BY r.id IS NULL,m.created_at,m.id LIMIT 1`, route.AccountID, route.BranchID, route.ChannelID, kind, value, window.Seconds(), destinations, explicit).Scan(&pending.RFQID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

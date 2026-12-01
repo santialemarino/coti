@@ -43,6 +43,6 @@ describe('QuoteSummary', () => {
       isCalculating: true,
     });
 
-    expect(view.getByText(messages.quote.recalculating)).toBeTruthy();
+    expect(view.getByRole('status', { name: messages.quote.recalculating })).toBeTruthy();
   });
 });

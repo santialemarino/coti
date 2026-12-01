@@ -16,6 +16,41 @@ import (
 	"github.com/santialemarino/coti/apps/api/internal/services"
 )
 
+func TestClientProfile_OnlyAdministratorsCanDeleteUnusedProfiles(t *testing.T) {
+	e := newEnv(t)
+	seed := e.seedSendableQuote(t, "Delete client profile", false)
+	ctx := context.Background()
+	account, branch := seed.tenant.AccountID, seed.tenant.BranchID
+	var usedID, unusedID uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT client_id FROM quote WHERE account_id=$1 AND id=$2`, account, seed.draft.Quote.ID).Scan(&usedID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.CrossAccount().QueryRow(ctx, `INSERT INTO client(account_id,name) VALUES($1,'Unused profile') RETURNING id`, account).Scan(&unusedID); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.tokenFor(t, domain.AppUser{ID: seed.tenant.UserID, AccountID: account, Role: domain.UserRoleAdmin, SessionEpoch: 1})
+	staff := e.seedUser(t, account, domain.UserRoleSeller)
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO user_branch(account_id,user_id,branch_id) VALUES($1,$2,$3)`, account, staff.ID, branch); err != nil {
+		t.Fatal(err)
+	}
+	seller := e.tokenFor(t, staff)
+	for _, tc := range []struct {
+		id     uuid.UUID
+		token  string
+		status int
+	}{
+		{unusedID, seller, http.StatusForbidden},
+		{usedID, admin, http.StatusConflict},
+		{unusedID, admin, http.StatusNoContent},
+		{unusedID, admin, http.StatusNotFound},
+	} {
+		response := e.do(t, request{method: http.MethodDelete, path: "/v1/clients/" + tc.id.String(), token: tc.token, branch: branch.String()})
+		if response.Code != tc.status {
+			t.Fatalf("delete %v = %d %s, want %d", tc.id, response.Code, response.Body, tc.status)
+		}
+	}
+}
+
 func TestClientProfile_AssociatesOnSendBeforeCustomerAcceptance(t *testing.T) {
 	e := newEnv(t)
 	seed := e.seedSendableQuote(t, "Send client association", false)

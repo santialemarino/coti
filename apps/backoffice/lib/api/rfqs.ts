@@ -593,6 +593,7 @@ export type ConversationFailureReason = 'UNPROCESSABLE' | 'ATTEMPTS_EXHAUSTED';
 export const QUOTE_LINK_PLACEHOLDER = '{{public_url}}';
 
 export interface ConversationMessage {
+  channel?: Uppercase<RfqChannel>;
   author: 'CLIENT' | 'SELLER' | 'SYSTEM';
   body: string;
   received_at: string;
@@ -601,6 +602,7 @@ export interface ConversationMessage {
 }
 
 export interface ConversationDecision {
+  acceptance_holds?: string[];
   interpretation: string;
   outcome: 'APPLIED' | 'NO_MATCH';
   no_match_reason: HandlerNoMatchReason | null;

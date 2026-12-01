@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 
+import { Spinner } from '@repo/ui/components';
 import type { QuoteDiscount, QuoteItem } from '@/lib/api/public-quotes';
 import { useFormatters } from '@/lib/i18n/formatters';
 
@@ -52,12 +53,10 @@ export function QuoteSummary({
         </div>
       ) : null}
 
-      <div className="flex items-baseline justify-between gap-x-4 border-t border-border pt-3">
-        <div className="flex flex-col gap-y-0.5">
+      <div className="flex items-center justify-between gap-x-4 border-t border-border pt-3">
+        <div className="flex items-center gap-x-2">
           <p className="text-heading-6 text-foreground">{t('totalLabel')}</p>
-          <p aria-live="polite" className="text-paragraph-xs text-foreground-muted">
-            {isCalculating ? t('recalculating') : null}
-          </p>
+          {isCalculating ? <Spinner size="sm" label={t('recalculating')} /> : null}
         </div>
         <p className="text-heading-4 text-foreground tabular-nums">
           {fmt.currency(total, currency)}

@@ -62,7 +62,7 @@ describe('QuoteItems', () => {
       name: `Elegir ${quote.items[0]!.alternatives[0]!.name}`,
     })[0]!;
     fireEvent.click(button);
-    expect(view.getByText(messages.quote.recalculating)).toBeTruthy();
+    expect(view.getByRole('status', { name: messages.quote.recalculating })).toBeTruthy();
 
     await waitFor(() => expect(view.getByText('Descuento recalculado')).toBeTruthy());
     expect(button.closest('tr')?.dataset.state).toBe('selected');
@@ -128,7 +128,9 @@ describe('QuoteItems', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.click(view.getAllByRole('button', { name: messages.quote.restoreQuotedOption })[0]!);
 
-    await waitFor(() => expect(view.queryByText(messages.quote.recalculating)).toBeNull());
+    await waitFor(() =>
+      expect(view.queryByRole('status', { name: messages.quote.recalculating })).toBeNull(),
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });

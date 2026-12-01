@@ -110,7 +110,7 @@ export function RfqQueueCard({
             ) : null,
           ]}
         />
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
           {rfq.processing || rfq.status === 'RECEIVED' ? (
             <RfqStatusBadge status={rfq.status} processing={rfq.processing} size="sm" />
           ) : null}
@@ -140,6 +140,8 @@ export function RfqQueueCard({
               {t('list.toReview', { count: rfq.reviewCount })}
             </Badge>
           ) : null}
+        </span>
+        <span className="flex items-center gap-x-2">
           <span
             title={fmt.timestamp(rfq.createdAt)}
             className="whitespace-nowrap text-paragraph-mini text-foreground-muted tabular-nums"

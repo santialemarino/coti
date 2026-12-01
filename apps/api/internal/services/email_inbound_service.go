@@ -219,15 +219,18 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 		if !human {
 			return s.storeAutomated(ctx, route, message)
 		}
-		// A live quote's conversation claims the mail first, as on WhatsApp: «Confirmo» answers the quote.
-		joined, err := s.joinConversation(ctx, route, message)
-		if err != nil || joined {
-			return err
+		replyText := emailReplyText(message.Body)
+		explicitName := len(message.Attachments) == 0 && explicitlyNamesContact(replyText)
+		if !explicitName {
+			joined, err := s.joinConversation(ctx, route, message)
+			if err != nil || joined {
+				return err
+			}
 		}
 		var nameReply *string
 		if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && len(message.Attachments) == 0 && !emailRequestsNewOrder(message.Body) {
 			if err := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
-				pending, name, err := resolver.NameReply(ctx, q, route, domain.ChannelTypeEmail, message.SenderID, emailReplyText(message.Body))
+				pending, name, err := resolver.NameReply(ctx, q, route, domain.ChannelTypeEmail, message.SenderID, replyText)
 				if err == nil && pending != nil && pending.RFQID != nil {
 					rfqID = *pending.RFQID
 					nameReply = &name
@@ -239,6 +242,12 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 		}
 		join := false
 		if nameReply == nil {
+			if explicitName {
+				joined, err := s.joinConversation(ctx, route, message)
+				if err != nil || joined {
+					return err
+				}
+			}
 			threadOrder, err := s.threadOrder(ctx, route, message)
 			if err != nil {
 				return err
@@ -250,7 +259,7 @@ func (s *EmailInboundService) Ingest(ctx context.Context, route domain.InboundCh
 				opened = &rfqID
 			}
 		}
-		err = s.storeOne(ctx, route, rfqID, message, nameReply, join)
+		err := s.storeOne(ctx, route, rfqID, message, nameReply, join)
 		// The thread's order was sent or put away while the reply was being stored: it starts a new one.
 		if errors.Is(err, errThreadOrderClosed) {
 			rfqID = uuid.New()
