@@ -24,4 +24,8 @@ type WhatsAppOrderChoice struct {
 	SenderID        string
 	Status          WhatsAppOrderChoiceStatus
 	PromptSentAt    *time.Time
+	// ExpiresAt ends an unanswered wait: the material then goes on as a new order.
+	ExpiresAt time.Time
+	// QuoteAccepted words the question for a purchase rather than an open quote.
+	QuoteAccepted bool
 }

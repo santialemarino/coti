@@ -25,6 +25,13 @@ func (s *RFQService) foldPreviousOrder(ctx context.Context, tenant domain.Tenant
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var err error
 		choice, err = c.store.Get(ctx, q, tenant, rfq.ID)
+		// An unanswered question ends as a new order, so the material reaches the seller.
+		if err == nil && choice != nil && choice.Status == domain.WhatsAppOrderChoiceWaiting &&
+			!choice.ExpiresAt.After(s.now().UTC()) {
+			if err = c.store.Resolve(ctx, q, tenant, rfq.ID, string(domain.WhatsAppOrderChoiceNew)); err == nil {
+				choice.Status = domain.WhatsAppOrderChoiceNew
+			}
+		}
 		return err
 	}); err != nil {
 		return false, err

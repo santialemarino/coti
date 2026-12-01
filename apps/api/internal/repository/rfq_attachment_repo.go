@@ -135,7 +135,7 @@ func (r *RFQAttachmentRepository) ClaimPendingByRFQ(
 		                              AND w.closes_at > $2::timestamptz)
 		           AND NOT EXISTS (SELECT 1 FROM whatsapp_order_choice choice
 		                            WHERE choice.account_id = a.account_id AND choice.rfq_id = a.rfq_id
-		                              AND choice.status = 'WAITING')
+		                              AND choice.status = 'WAITING' AND choice.expires_at > $2::timestamptz)
 		           AND NOT EXISTS (SELECT 1 FROM rfq_attachment active
 		                            WHERE active.account_id = a.account_id AND active.rfq_id = a.rfq_id
 		                              AND active.processing_status = 'PROCESSING'

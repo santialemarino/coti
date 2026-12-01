@@ -14,6 +14,7 @@ import (
 
 const (
 	orderChoicePrompt         = "¿Querés agregar lo que nos mandaste al pedido COT-%06d o hacer un pedido nuevo? Respondé 1 para agregarlo al anterior o 2 para uno nuevo."
+	orderChoiceAcceptedPrompt = "¿Lo que nos mandaste es sobre tu compra COT-%06d o es un pedido nuevo? Respondé 1 si es sobre esa compra o 2 para un pedido nuevo."
 	orderChoiceSellerNotice   = "Llegó información nueva. Falta que el cliente confirme si corresponde al pedido COT-%06d o a un pedido nuevo."
 	orderChoicePrevious       = "El cliente eligió agregar esta información al pedido anterior:\n"
 	orderChoiceInformation    = "Información recibida del cliente:\n"

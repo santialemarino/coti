@@ -15,7 +15,7 @@ import (
 
 type orderChoiceStore interface {
 	Get(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (*domain.WhatsAppOrderChoice, error)
-	Pending(context.Context, repository.Querier, domain.InboundChannelRoute, string) (*domain.WhatsAppOrderChoice, error)
+	Pending(context.Context, repository.Querier, domain.InboundChannelRoute, string, time.Time) (*domain.WhatsAppOrderChoice, error)
 	LastInbound(context.Context, repository.Querier, domain.InboundChannelRoute, string, string) (*time.Time, error)
 	Create(context.Context, repository.Querier, domain.InboundChannelRoute, domain.WhatsAppOrderChoice) error
 	Resolve(context.Context, repository.Querier, domain.Tenant, uuid.UUID, string) error
@@ -25,6 +25,8 @@ type orderChoiceStore interface {
 }
 
 var orderRequestStart = regexp.MustCompile(`^(?:(?:hola[,.! ]+)?(?:quiero|queremos|necesito|necesitamos|preciso|mandame|enviame|cotizame|cotizar|presupuestame)\b|[0-9]+(?:[.,][0-9]+)?\s+\p{L})`)
+var orderNonMaterialStart = regexp.MustCompile(`^(?:(?:ya\s+)?(?:te\s+)?(?:transferi|pague|hice la transferencia)|retiro|paso|gracias|confirmo|no me (?:llegaron|llego|entregaron)|cuando|a que hora)\b`)
+var orderQuantityMaterial = regexp.MustCompile(`\b[0-9]+(?:[.,][0-9]+)?\s+\p{L}`)
 var orderChoiceMaterial = regexp.MustCompile(`[:\n0-9]`)
 var orderNonPurchaseStart = regexp.MustCompile(`^(?:quiero|necesito|necesitamos|queremos)\s+(?:hablar|saber|consultar|ayuda|informacion|factura|facturar|retirar|retirarlo|cancelar|anular|rechazar|modificar|cambiar)\b`)
 
@@ -41,15 +43,33 @@ func orderChoiceReply(body string) string {
 	if requestsNewOrder(body) {
 		return "NEW"
 	}
-	text := strings.Join(foldedWords(body), " ")
-	switch text {
+	words := make([]string, 0)
+	for _, word := range foldedWords(body) {
+		if !orderChoiceFiller[word] {
+			words = append(words, word)
+		}
+	}
+	switch strings.Join(words, " ") {
 	case "2", "nuevo", "uno nuevo", "hacer uno nuevo":
 		return "NEW"
-	case "1", "al anterior", "al pedido anterior", "agregalo al pedido anterior", "agregar al pedido anterior", "agregar al anterior", "sumalo al anterior", "adherilo al pedido anterior":
+	case "1", "anterior", "al anterior", "al pedido anterior", "agregalo", "sumalo", "agregalo al pedido anterior", "agregar al pedido anterior", "agregar al anterior", "sumalo al anterior", "adherilo al pedido anterior", "es sobre compra", "sobre compra", "sobre esa compra", "es sobre esa compra":
 		return "EXISTING"
 	default:
 		return ""
 	}
+}
+
+// orderChoiceFiller is what a customer wraps an option in («el 1», «opción 2», «sí, al anterior»).
+var orderChoiceFiller = map[string]bool{"el": true, "la": true, "opcion": true, "numero": true,
+	"si": true, "dale": true, "ok": true, "gracias": true}
+
+// holdsMaterial reports a message that may add to the material a question holds; a question, an
+// acceptance or a thanks goes on to its quote instead.
+func holdsMaterial(message domain.InboundTextMessage) bool {
+	text := accentFolder.Replace(strings.ToLower(strings.TrimSpace(message.Body)))
+	text = nameReplyGreeting.ReplaceAllString(text, "")
+	return message.Media != nil || !strings.ContainsAny(message.Body, "¿?") && !orderNonMaterialStart.MatchString(text) &&
+		(potentialOrderRequest(message.Body) || orderQuantityMaterial.MatchString(text))
 }
 
 // WhatsAppOrderChoices retains requests that need the customer's order selection.
@@ -60,23 +80,28 @@ type WhatsAppOrderChoices struct {
 	conversations whatsAppInboundConversations
 	messenger     domain.ContactMessenger
 	idle          time.Duration
-	now           func() time.Time
+	// expiry ends an unanswered question: the material then goes on as a new order.
+	expiry time.Duration
+	now    func() time.Time
 }
 
 // NewWhatsAppOrderChoices builds the fixed order-selection flow.
-func NewWhatsAppOrderChoices(db tenantTxRunner, store orderChoiceStore, intake *WhatsAppIntakeWindow, conversations whatsAppInboundConversations, messenger domain.ContactMessenger, idle time.Duration) *WhatsAppOrderChoices {
-	return &WhatsAppOrderChoices{db: db, store: store, intake: intake, conversations: conversations, messenger: messenger, idle: idle, now: time.Now}
+func NewWhatsAppOrderChoices(db tenantTxRunner, store orderChoiceStore, intake *WhatsAppIntakeWindow, conversations whatsAppInboundConversations, messenger domain.ContactMessenger, idle, expiry time.Duration) *WhatsAppOrderChoices {
+	return &WhatsAppOrderChoices{db: db, store: store, intake: intake, conversations: conversations, messenger: messenger, idle: idle, expiry: expiry, now: time.Now}
 }
 
 func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, route domain.InboundChannelRoute, message domain.InboundTextMessage) (*domain.WhatsAppOrderChoice, error) {
 	if message.ConversationOnly {
 		return nil, nil
 	}
-	pending, err := s.store.Pending(ctx, q, route, message.SenderID)
+	pending, err := s.store.Pending(ctx, q, route, message.SenderID, s.now().UTC())
 	if err != nil {
 		return nil, err
 	}
-	if pending != nil {
+	// While a question waits it takes the answer and more material; a message naming a quote, or
+	// one that holds no material, goes on to its quote.
+	referenced := len(domain.QuoteReferences(message.Body)) > 0
+	if pending != nil && !referenced && (orderChoiceReply(message.Body) != "" || holdsMaterial(message)) {
 		choice := ""
 		if message.Media == nil || requestsNewOrder(message.Body) {
 			choice = orderChoiceReply(message.Body)
@@ -103,10 +128,10 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 		}
 		return pending, nil
 	}
-	if !admissible(message) || requestsNewOrder(message.Body) {
+	if !admissible(message) || requestsNewOrder(message.Body) || referenced && message.Media == nil {
 		return nil, nil
 	}
-	if len(domain.QuoteReferences(message.Body)) == 0 {
+	if !referenced {
 		open, err := s.intake.windows.FindOpen(ctx, q, route.AccountID, route.BranchID, route.ChannelID, message.SenderID, s.now().UTC())
 		if err != nil {
 			return nil, err
@@ -120,14 +145,19 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 			return &domain.WhatsAppOrderChoice{RFQID: open.RFQID, Status: "NEW"}, err
 		}
 	}
-	if message.Media == nil && !potentialOrderRequest(message.Body) {
-		return nil, nil
-	}
 	match, err := s.conversations.Route(ctx, q, route, message.SenderID, message.Body)
 	if err != nil || match == nil {
 		return nil, err
 	}
-	if len(domain.QuoteReferences(message.Body)) == 0 {
+	// An accepted quote takes no material: the handler reads a text and tells a new order from a
+	// note, and a file waits for the customer's answer, whatever the silence.
+	if match.Accepted && message.Media == nil && !match.RecordOnly {
+		return nil, nil
+	}
+	if message.Media == nil && !potentialOrderRequest(message.Body) && !(match.Accepted && holdsMaterial(message)) {
+		return nil, nil
+	}
+	if !referenced {
 		appendable, err := s.intake.windows.FindAppendable(ctx, q, route.AccountID, route.BranchID, route.ChannelID, message.SenderID, s.now().Add(-s.intake.cfg.SplitOrderWindow))
 		if err != nil {
 			return nil, err
@@ -155,10 +185,10 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 	}
 	silence := receivedAt.Sub(*last)
 	status := domain.WhatsAppOrderChoiceWaiting
-	if silence < s.idle && message.Media == nil {
+	if !match.Accepted && silence < s.idle && message.Media == nil {
 		return nil, nil
 	}
-	if silence < s.idle {
+	if referenced || !match.Accepted && silence < s.idle {
 		status = domain.WhatsAppOrderChoiceExisting
 	}
 	id := uuid.New()
@@ -177,7 +207,7 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 	if err := s.intake.attachments.CreateInboundBatch(ctx, q, route.AccountID, route.BranchID, id, files); err != nil {
 		return nil, err
 	}
-	choice := &domain.WhatsAppOrderChoice{RFQID: id, QuoteID: match.QuoteID, QuoteNumber: match.QuoteNumber, OtherLiveQuotes: match.OtherLiveQuotes, SenderID: message.SenderID, Status: status}
+	choice := &domain.WhatsAppOrderChoice{RFQID: id, QuoteID: match.QuoteID, QuoteNumber: match.QuoteNumber, OtherLiveQuotes: match.OtherLiveQuotes, SenderID: message.SenderID, Status: status, ExpiresAt: now.Add(s.expiry), QuoteAccepted: match.Accepted}
 	if err := s.store.Create(ctx, q, route, *choice); err != nil {
 		return nil, err
 	}
@@ -215,7 +245,11 @@ func (s *WhatsAppOrderChoices) prompt(ctx context.Context, route domain.InboundC
 	if choice.PromptSentAt != nil {
 		return nil
 	}
-	_, err := s.messenger.SendContact(ctx, domain.ContactMessage{AccountID: route.AccountID, BranchID: route.BranchID, ChannelID: route.ChannelID, Purpose: domain.ContactPurposeOrderChoice, Kind: domain.ChannelTypeWhatsApp, To: "+" + strings.TrimPrefix(choice.SenderID, "+"), Body: fmt.Sprintf(orderChoicePrompt, choice.QuoteNumber)})
+	question := orderChoicePrompt
+	if choice.QuoteAccepted {
+		question = orderChoiceAcceptedPrompt
+	}
+	_, err := s.messenger.SendContact(ctx, domain.ContactMessage{AccountID: route.AccountID, BranchID: route.BranchID, ChannelID: route.ChannelID, Purpose: domain.ContactPurposeOrderChoice, Kind: domain.ChannelTypeWhatsApp, To: "+" + strings.TrimPrefix(choice.SenderID, "+"), Body: fmt.Sprintf(question, choice.QuoteNumber)})
 	if err != nil {
 		return err
 	}

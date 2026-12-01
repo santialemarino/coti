@@ -11,6 +11,7 @@ CREATE TABLE whatsapp_order_choice (
   sender_id VARCHAR(255) NOT NULL,
   status whatsapp_order_choice_status NOT NULL DEFAULT 'WAITING',
   prompt_sent_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   FOREIGN KEY (account_id, rfq_id) REFERENCES rfq(account_id, id) ON DELETE CASCADE,
   FOREIGN KEY (account_id, branch_id, quote_id) REFERENCES quote(account_id, branch_id, id),

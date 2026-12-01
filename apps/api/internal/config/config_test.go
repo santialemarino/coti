@@ -1841,7 +1841,7 @@ func TestLoad_ConversationDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() = %v, want no error", err)
 	}
-	want := ConversationConfig{OrderChoiceIdle: 6 * time.Hour, WindowReset: 120 * time.Second, WindowMax: 600 * time.Second,
+	want := ConversationConfig{OrderChoiceIdle: 6 * time.Hour, OrderChoiceExpiry: 24 * time.Hour, WindowReset: 120 * time.Second, WindowMax: 600 * time.Second,
 		ContextMessages: 10, TickerInterval: 30 * time.Second, MaxAttempts: 3,
 		ProcessingTimeout: 600 * time.Second, SweepBatchSize: 100,
 		AutoAcceptMinConfidencePercent: 85, AcceptReviewMinConfidencePercent: 60, AutoAcceptMaxWords: 8}
@@ -1867,6 +1867,7 @@ func TestLoad_ConversationKeysLandOnTheirOwnFields(t *testing.T) {
 	env := minimalEnv()
 	env["CONVERSATION_WINDOW_RESET_SECONDS"] = "45"
 	env["WHATSAPP_ORDER_CHOICE_IDLE_HOURS"] = "12"
+	env["WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS"] = "36"
 	env["CONVERSATION_WINDOW_MAX_SECONDS"] = "300"
 	env["CONVERSATION_CONTEXT_MESSAGES"] = "7"
 	env["CONVERSATION_TICKER_SECONDS"] = "11"
@@ -1881,7 +1882,7 @@ func TestLoad_ConversationKeysLandOnTheirOwnFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() = %v, want no error", err)
 	}
-	want := ConversationConfig{OrderChoiceIdle: 12 * time.Hour, WindowReset: 45 * time.Second, WindowMax: 300 * time.Second,
+	want := ConversationConfig{OrderChoiceIdle: 12 * time.Hour, OrderChoiceExpiry: 36 * time.Hour, WindowReset: 45 * time.Second, WindowMax: 300 * time.Second,
 		ContextMessages: 7, TickerInterval: 11 * time.Second, MaxAttempts: 5,
 		ProcessingTimeout: 13 * time.Second, SweepBatchSize: 17,
 		AutoAcceptMinConfidencePercent: 93, AcceptReviewMinConfidencePercent: 71, AutoAcceptMaxWords: 6}
@@ -1960,5 +1961,18 @@ func TestLoad_OpenAILanguageModelRequiresItsOwnKey(t *testing.T) {
 	adapter := cfg.AI.OpenAIGeneration()
 	if adapter.APIKey != "test-openai-key" || adapter.Model != "gpt-4.1-mini" {
 		t.Fatalf("OpenAI config = %+v", adapter)
+	}
+}
+
+func TestLoad_OrderChoiceExpiryMustBePositive(t *testing.T) {
+	for _, value := range []string{"0", "-1", "twenty-four"} {
+		t.Run(value, func(t *testing.T) {
+			env := minimalEnv()
+			env["WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS"] = value
+			setEnv(t, env)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "WHATSAPP_ORDER_CHOICE_EXPIRY_HOURS") {
+				t.Fatalf("Load() = %v", err)
+			}
+		})
 	}
 }

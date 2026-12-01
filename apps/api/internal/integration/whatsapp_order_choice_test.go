@@ -70,11 +70,13 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 		{"previous audio", "1", domain.QuoteStatusAccepted, "audio/ogg; codecs=opus", false},
 		{"previous photo", "1", domain.QuoteStatusSent, "image/jpeg", false},
 		{"previous PDF", "1", domain.QuoteStatusSent, "application/pdf", false},
-		{"new audio", "2", domain.QuoteStatusAccepted, "audio/ogg", false},
-		{"recent audio", "1", domain.QuoteStatusAccepted, "audio/ogg", true},
+		{"new audio", "2, gracias", domain.QuoteStatusAccepted, "audio/ogg", false},
+		{"recent audio", "1", domain.QuoteStatusSent, "audio/ogg", true},
+		{"accepted recent file", "1", domain.QuoteStatusAccepted, "audio/ogg", true},
 		{"recent photo", "1", domain.QuoteStatusSent, "image/jpeg", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			asks := !tc.recent || tc.status == domain.QuoteStatusAccepted
 			e := newEnv(t)
 			ctx := context.Background()
 			account, branch := e.seedAccount(t, "Order choice")
@@ -85,7 +87,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 			}
 			previous := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: tc.status, sentAgo: sentAgo, expiresIn: 24 * time.Hour})
 			if tc.recent {
-				e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: domain.QuoteStatusSent, sentAgo: 2 * time.Hour, expiresIn: 24 * time.Hour})
+				e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: tc.status, sentAgo: 2 * time.Hour, expiresIn: 24 * time.Hour})
 			}
 			base, _ := url.Parse("https://files.test")
 			objects, err := storage.NewLocalStorage(t.TempDir(), base, storage.NewURLSigner([]byte("order-choice-test-secret-at-least-32-chars"), nil))
@@ -98,8 +100,8 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 			cfg := config.RFQConfig{IntakeWindowIdle: 90 * time.Second, IntakeWindowMax: 5 * time.Minute, SplitOrderWindow: time.Hour}
 			intake := services.NewWhatsAppIntakeWindow(e.db, windows, rfqRepo, attachments, objects, cfg, nil, log)
 			conversations := services.NewConversationService(quoteRepo, repository.NewQuoteSendRepository(), repository.NewQuoteMessageRepository(), repository.NewMessageBatchRepository(), config.ConversationConfig{WindowReset: time.Minute, WindowMax: 5 * time.Minute})
-			messenger := &orderChoiceMessenger{fail: !tc.recent}
-			choices := services.NewWhatsAppOrderChoices(e.db, repository.NewWhatsAppOrderChoiceRepository(), intake, conversations, messenger, 6*time.Hour)
+			messenger := &orderChoiceMessenger{fail: asks}
+			choices := services.NewWhatsAppOrderChoices(e.db, repository.NewWhatsAppOrderChoiceRepository(), intake, conversations, messenger, 6*time.Hour, 24*time.Hour)
 			body := "Quiero 2 bolsas de cemento"
 			unit := "bolsa"
 			extractor := quantityContentExtractor{stagedExtractor{kind: domain.RFQMessageOrder, lines: []domain.ExtractedRFQLine{{RequestedDescription: body, Quantity: decimal.NewFromInt(2), Unit: &unit, Source: domain.QuantitySourceExplicit, QuantityRationale: "Explicit quantity"}}}}
@@ -119,10 +121,10 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				message.Media = &domain.InboundMedia{ProviderID: "original-media", MediaType: tc.mediaType, Kind: kind}
 			}
 			err = inbound.Ingest(ctx, []domain.InboundTextMessage{message})
-			if tc.recent && err != nil {
+			if !asks && err != nil {
 				t.Fatal(err)
 			}
-			if !tc.recent && err == nil {
+			if asks && err == nil {
 				t.Fatal("want failed prompt retained for retry")
 			}
 			var retry sync.WaitGroup
@@ -137,7 +139,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 			}
 			retry.Wait()
 			wantPrompts := 1
-			if tc.recent {
+			if !asks {
 				wantPrompts = 0
 			}
 			if len(messenger.messages) != wantPrompts || (wantPrompts == 1 && !strings.Contains(messenger.messages[0].Body, "Respondé 1")) {
@@ -156,10 +158,10 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				e.mustCleanup(t, `DELETE FROM rfq_attachment WHERE account_id=$1`, account)
 			})
 			claimed, err := attachments.ClaimPendingByRFQ(ctx, e.db.CrossAccount(), 10, time.Minute, time.Now())
-			if err != nil || (!tc.recent && len(claimed) != 0) {
+			if err != nil || (asks && len(claimed) != 0) {
 				t.Fatalf("waiting material claimed = %d, %v", len(claimed), err)
 			}
-			if tc.recent && len(claimed) > 0 {
+			if !asks && len(claimed) > 0 {
 				if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq_attachment SET processing_status='PENDING',processing_started_at=NULL WHERE account_id=$1 AND rfq_id=$2`, account, held); err != nil {
 					t.Fatal(err)
 				}
@@ -183,14 +185,14 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				t.Fatal(err)
 			}
 			reply := whatsAppReply(channel, "choice-answer", conversationSender, tc.reply)
-			if !tc.recent {
+			if asks {
 				for range 2 {
 					if err := inbound.Ingest(ctx, []domain.InboundTextMessage{reply}); err != nil {
 						t.Fatal(err)
 					}
 				}
 			}
-			if tc.reply == "2" || tc.reply == "otro pedido" {
+			if strings.HasPrefix(tc.reply, "2") || tc.reply == "otro pedido" {
 				extra := whatsAppReply(channel, "more-new-material", conversationSender, "Para entregar el lunes")
 				if err := inbound.Ingest(ctx, []domain.InboundTextMessage{extra}); err != nil {
 					t.Fatal(err)
@@ -229,7 +231,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 					t.Fatal(err)
 				}
 				wantOthers := 0
-				if tc.recent {
+				if !asks {
 					wantOthers = 1
 				}
 				if others != wantOthers {
@@ -261,7 +263,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				t.Fatal("answer repeated the prompt")
 			}
 			for _, retry := range []domain.InboundTextMessage{message, reply} {
-				if tc.recent && retry.ExternalMessageID == reply.ExternalMessageID {
+				if !asks && retry.ExternalMessageID == reply.ExternalMessageID {
 					continue
 				}
 				if err := inbound.Ingest(ctx, []domain.InboundTextMessage{retry}); err != nil {
@@ -277,19 +279,25 @@ func TestWhatsAppOrderChoice_UsesLastInboundAndHonorsExplicitIntent(t *testing.T
 		name, body string
 		silence    time.Duration
 		ask        bool
+		status     domain.QuoteStatus
+		reader     bool
 	}{
-		{"recent customer activity", "Quiero 2 bolsas de cemento", 5*time.Hour + 59*time.Minute, false},
-		{"six hour boundary", "Quiero 2 bolsas de cemento", 6 * time.Hour, true},
-		{"explicit new", "Quiero hacer un pedido nuevo: 2 bolsas de cemento", 7 * time.Hour, false},
-		{"delivery question", "¿Cuándo llega el pedido?", 7 * time.Hour, false},
-		{"gratitude", "Gracias", 7 * time.Hour, false},
+		{"accepted free wording without reader", "Perfecto, ahora necesito 30 hierros del 8", time.Minute, true, domain.QuoteStatusAccepted, false},
+		{"accepted recent without reader", "Quiero 2 bolsas de cemento", 5*time.Hour + 59*time.Minute, true, domain.QuoteStatusAccepted, false},
+		{"accepted recent with reader", "Quiero 2 bolsas de cemento", 5*time.Hour + 59*time.Minute, false, domain.QuoteStatusAccepted, true},
+		{"accepted old with reader", "Quiero 2 bolsas de cemento", 7 * time.Hour, false, domain.QuoteStatusAccepted, true},
+		{"sent recent customer activity", "Quiero 2 bolsas de cemento", 5*time.Hour + 59*time.Minute, false, domain.QuoteStatusSent, false},
+		{"six hour boundary", "Quiero 2 bolsas de cemento", 6 * time.Hour, true, domain.QuoteStatusSent, false},
+		{"explicit new", "Quiero hacer un pedido nuevo: 2 bolsas de cemento", 7 * time.Hour, false, domain.QuoteStatusAccepted, false},
+		{"delivery question", "¿Cuándo llega el pedido?", 7 * time.Hour, false, domain.QuoteStatusAccepted, false},
+		{"gratitude", "Gracias", 7 * time.Hour, false, domain.QuoteStatusAccepted, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
 			ctx := context.Background()
 			account, branch := e.seedAccount(t, "Choice clock")
 			channel := e.seedWhatsAppInbox(t, account, branch)
-			previous := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: domain.QuoteStatusAccepted, sentAgo: 8 * time.Hour, expiresIn: 24 * time.Hour})
+			previous := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel, destination: "+" + conversationSender, status: tc.status, sentAgo: 8 * time.Hour, expiresIn: 24 * time.Hour})
 			var previousRFQ uuid.UUID
 			if err := e.db.CrossAccount().QueryRow(ctx, `SELECT rfq_id FROM quote WHERE id=$1`, previous).Scan(&previousRFQ); err != nil {
 				t.Fatal(err)
@@ -312,8 +320,11 @@ func TestWhatsAppOrderChoice_UsesLastInboundAndHonorsExplicitIntent(t *testing.T
 			log := slog.New(slog.NewTextHandler(io.Discard, nil))
 			intake := services.NewWhatsAppIntakeWindow(e.db, windows, repository.NewRFQRepository(), attachments, objects, config.RFQConfig{IntakeWindowIdle: time.Minute, IntakeWindowMax: 5 * time.Minute, SplitOrderWindow: time.Hour}, nil, log)
 			conversations := services.NewConversationService(repository.NewQuoteRepository(), repository.NewQuoteSendRepository(), repository.NewQuoteMessageRepository(), repository.NewMessageBatchRepository(), config.ConversationConfig{})
+			if tc.reader {
+				conversations.WithAcceptedReading()
+			}
 			messenger := &orderChoiceMessenger{}
-			choices := services.NewWhatsAppOrderChoices(e.db, repository.NewWhatsAppOrderChoiceRepository(), intake, conversations, messenger, 6*time.Hour)
+			choices := services.NewWhatsAppOrderChoices(e.db, repository.NewWhatsAppOrderChoiceRepository(), intake, conversations, messenger, 6*time.Hour, 24*time.Hour)
 			inbound := services.NewWhatsAppInboundService(e.db, services.NewInboundRoutingService(e.db, repository.NewChannelRepository()), messages, nil, &recordingInboundRFQs{}, nil, log).WithIntakeWindow(intake).WithConversations(conversations).WithOrderChoices(choices)
 			if err := inbound.Ingest(ctx, []domain.InboundTextMessage{whatsAppReply(channel, "new-material", conversationSender, tc.body)}); err != nil {
 				t.Fatal(err)
