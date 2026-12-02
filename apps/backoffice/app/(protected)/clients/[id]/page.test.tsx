@@ -15,7 +15,7 @@ vi.mock('next-intl/server', () => ({
 vi.mock('@/lib/i18n/formatters-server', () => ({
   getFormatters: vi.fn(async () => ({ dateNumeric: String, currency: String })),
 }));
-vi.mock('@/lib/auth/session', () => ({ getSession: async () => null }));
+vi.mock('@/lib/auth/session', () => ({ getSession: vi.fn(async () => null) }));
 vi.mock('@/lib/api/account', () => ({ getAccount: vi.fn() }));
 vi.mock('@/lib/api/clients', () => ({
   getClient: vi.fn(),
@@ -46,6 +46,9 @@ vi.mock('@/app/(protected)/clients/[id]/_components/client-name-editor', () => (
 vi.mock('@/app/(protected)/clients/[id]/_components/client-merge-dialog', () => ({
   ClientMergeDialog: () => <div data-testid="merge-dialog" />,
 }));
+vi.mock('@/app/(protected)/clients/[id]/_components/client-delete-dialog', () => ({
+  ClientDeleteDialog: () => <button data-testid="delete-dialog" />,
+}));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   notFound: vi.fn(() => {
@@ -58,6 +61,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 
 const { getAccount } = await import('@/lib/api/account');
 const { getClient, getClientFiscal, getClientTags } = await import('@/lib/api/clients');
+const { getSession } = await import('@/lib/auth/session');
 const { default: ClientProfilePage } = await import('./page');
 
 async function renderPage() {
@@ -66,6 +70,7 @@ async function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getSession).mockResolvedValue(null);
   vi.mocked(getClient).mockResolvedValue({
     client: { id: 'c1', name: 'Obra Norte', phone: null, email: null },
     registered: false,
@@ -177,6 +182,29 @@ describe('ClientProfilePage seller actions', () => {
 
     expect(view.getByTestId('name-editor').dataset.registered).toBe('false');
     expect(view.getByTestId('merge-dialog')).toBeTruthy();
+  });
+
+  it('places profile actions after the contact notes', async () => {
+    const view = await renderPage();
+
+    expect(
+      view.getByTestId('notes-editor').compareDocumentPosition(view.getByTestId('merge-dialog')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it.each([
+    { role: 'ADMIN', registered: false, offered: true },
+    { role: 'ADMIN', registered: true, offered: false },
+    { role: 'SELLER', registered: false, offered: false },
+  ])('offers deletion=$offered for $role with registered=$registered', async (scenario) => {
+    vi.mocked(getSession).mockResolvedValue({ role: scenario.role } as never);
+    const profile = await getClient('c1');
+    vi.mocked(getClient).mockResolvedValue({ ...profile, registered: scenario.registered });
+
+    const view = await renderPage();
+
+    expect(view.queryByTestId('delete-dialog') !== null).toBe(scenario.offered);
   });
 
   // A registered profile's name is its customer's; a seller can still merge another profile into it.

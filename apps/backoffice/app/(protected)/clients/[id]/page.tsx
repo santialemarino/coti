@@ -7,6 +7,7 @@ import {
   Badge,
   Card,
   CardContent,
+  CardFooter,
   CardHeader,
   CardTitle,
   InlineLink,
@@ -21,6 +22,7 @@ import {
 } from '@repo/ui/components';
 import { PageHeader } from '@/app/(protected)/_components/page-header';
 import { PageShell } from '@/app/(protected)/_components/page-shell';
+import { ClientDeleteDialog } from '@/app/(protected)/clients/[id]/_components/client-delete-dialog';
 import { ClientFiscalForm } from '@/app/(protected)/clients/[id]/_components/client-fiscal-form';
 import { ClientMergeDialog } from '@/app/(protected)/clients/[id]/_components/client-merge-dialog';
 import { ClientNameEditor } from '@/app/(protected)/clients/[id]/_components/client-name-editor';
@@ -44,7 +46,6 @@ import { getSession } from '@/lib/auth/session';
 import { ADMIN_ROLE } from '@/lib/constants/auth';
 import { getFormatters } from '@/lib/i18n/formatters-server';
 import { generatePageMetadata } from '@/lib/utils/page';
-import { ClientDeleteDialog } from './_components/client-delete-dialog';
 
 const INVOICE_STATUS_TONE: Record<
   SaleInvoiceStatus,
@@ -115,17 +116,6 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
           </CardHeader>
           <CardContent className="flex flex-col gap-y-4">
             <ClientNameEditor clientId={id} name={profile.client.name} registered={registered} />
-            <div className="flex flex-wrap gap-2">
-              <ClientRegistrationLink
-                clientId={id}
-                phone={profile.client.phone}
-                email={profile.client.email}
-              />
-              <ClientMergeDialog clientId={id} name={name} taxId={profile.client.taxId ?? null} />
-              {session?.role === ADMIN_ROLE && !registered ? (
-                <ClientDeleteDialog clientId={id} name={name} />
-              ) : null}
-            </div>
             <div className="flex items-start gap-x-3">
               <PhoneIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
               <div className="flex flex-col gap-y-0.5">
@@ -150,6 +140,22 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
             </div>
             <ClientNotesEditor clientId={id} name={name} notes={profile.client.notes} />
           </CardContent>
+          <CardFooter className="flex flex-wrap pt-4 gap-2 border-t border-border">
+            <ClientRegistrationLink
+              clientId={id}
+              phone={profile.client.phone}
+              email={profile.client.email}
+            />
+            <ClientMergeDialog clientId={id} name={name} taxId={profile.client.taxId ?? null} />
+            {session?.role === ADMIN_ROLE && !registered ? (
+              <ClientDeleteDialog
+                clientId={id}
+                name={name}
+                variant="ghost"
+                className="ml-auto hover:bg-danger-subtle hover:text-danger-foreground active:bg-danger-border focus-visible:border-danger focus-visible:ring-danger/40 text-danger-foreground"
+              />
+            ) : null}
+          </CardFooter>
         </Card>
 
         <ClientTagEditor

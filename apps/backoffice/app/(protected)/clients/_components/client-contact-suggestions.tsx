@@ -94,7 +94,8 @@ function ScopedSuggestions({ compact = false, initialItems }: ClientContactSugge
         <Skeleton className="w-full h-16" />
       </div>
     );
-  if (compact && items.length === 0) return <EmptyState icon={UsersIcon} title={t('empty')} />;
+  if (compact && items.length === 0)
+    return <EmptyState icon={UsersIcon} title={t('empty')} size="inline" />;
   if (compact)
     return (
       <div className="flex flex-col px-6 pb-6 gap-y-3">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { Trash2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -11,7 +11,19 @@ import { ROUTES } from '@/config/routes';
 import { deleteClient } from '@/lib/api/clients-client';
 import { errorCodeOf } from '@/lib/api/errors';
 
-export function ClientDeleteDialog({ clientId, name }: { clientId: string; name: string }) {
+interface ClientDeleteDialogProps {
+  clientId: string;
+  name: string;
+  variant?: ComponentProps<typeof Button>['variant'];
+  className?: string;
+}
+
+export function ClientDeleteDialog({
+  clientId,
+  name,
+  variant = 'outline',
+  className,
+}: ClientDeleteDialogProps) {
   const router = useRouter();
   const t = useTranslations('clients.delete');
   const [open, setOpen] = useState(false);
@@ -34,7 +46,7 @@ export function ClientDeleteDialog({ clientId, name }: { clientId: string; name:
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant={variant} size="sm" className={className} onClick={() => setOpen(true)}>
         <Trash2Icon aria-hidden="true" className="size-4" />
         {t('title')}
       </Button>
