@@ -407,7 +407,9 @@ A table is the densest thing in the product, so every column has to earn its wid
   column of 32px buttons.
 - **An empty table is `TableEmptyRow`, an empty panel is `EmptyState`.** "Nothing here" arrives as a
   designed block in one place and a bare sentence in another exactly when a screen is built in two
-  sittings; there is one component so it cannot.
+  sittings; there is one component so it cannot. Use `lg` when the whole pane is empty. Use
+  `sm` for a table, a fixed-size box, or a card whose only content is that list. Use `inline`
+  when the empty content is one section within a card, dialog, sidebar or expandable panel.
 
 ## Icons
 
