@@ -139,6 +139,7 @@ interface TimelinePanelProps {
   title: string;
   icon: typeof HistoryIcon;
   count: number;
+  expanded: boolean;
   children: React.ReactNode;
 }
 
@@ -147,7 +148,21 @@ interface TimelinePanelProps {
  * now?" — that is the rail, and the header's badge. Open by default they doubled the height of the
  * screen with material a seller reads once a week.
  */
-function TimelinePanel({ title, icon: Icon, count, children }: TimelinePanelProps) {
+function TimelinePanel({ title, icon: Icon, count, expanded, children }: TimelinePanelProps) {
+  if (expanded) {
+    return (
+      <section className="flex min-w-0 flex-col gap-y-3">
+        <h4 className="flex items-center gap-x-2 text-paragraph-sm-medium">
+          <Icon aria-hidden="true" className="size-4 text-foreground-muted" />
+          {title}
+          <Badge tone="neutral" size="sm">
+            {count}
+          </Badge>
+        </h4>
+        {children}
+      </section>
+    );
+  }
   return (
     <Collapsible className="min-w-0">
       <CollapsibleTrigger className="group/panel flex w-full items-center gap-x-2 py-1 rounded-md outline-none text-paragraph-sm-medium text-foreground transition-colors duration-200 ease-out-soft hover:text-primary focus-visible:text-primary">
@@ -168,9 +183,10 @@ function TimelinePanel({ title, icon: Icon, count, children }: TimelinePanelProp
 
 interface RfqStatusTimelineProps {
   detail: RfqDetailResponse;
+  embedded?: boolean;
 }
 
-export function RfqStatusTimeline({ detail }: RfqStatusTimelineProps) {
+export function RfqStatusTimeline({ detail, embedded = false }: RfqStatusTimelineProps) {
   const t = useTranslations('rfqs');
   const fmt = useFormatters();
   const { rfq } = detail;
@@ -208,6 +224,7 @@ export function RfqStatusTimeline({ detail }: RfqStatusTimelineProps) {
 
       <div className="grid gap-x-6 gap-y-2 lg:grid-cols-2">
         <TimelinePanel
+          expanded={embedded}
           title={t('detail.timeline.statusHistory')}
           icon={HistoryIcon}
           count={events.length}
@@ -245,6 +262,7 @@ export function RfqStatusTimeline({ detail }: RfqStatusTimelineProps) {
         </TimelinePanel>
 
         <TimelinePanel
+          expanded={embedded}
           title={t('detail.timeline.deliveries')}
           icon={SendIcon}
           count={deliveries.length}

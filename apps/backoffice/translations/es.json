@@ -1355,6 +1355,7 @@
     },
     "originalRequest": {
       "refreshing": "Actualizando enlaces…",
+      "attachmentCount": "{count, plural, =0 {Mensaje} one {# archivo} other {# archivos}}",
       "title": "Pedido original",
       "files": "Archivos recibidos",
       "download": "Descargar",
@@ -2215,6 +2216,16 @@
           "QUOTE_ALREADY_INVOICED": "Esta venta está facturada y no se puede reactivar. Para cambiarla, anulá la factura con una nota de crédito desde la tarjeta de la factura.",
           "QUOTE_ALREADY_PAID": "Esta venta está cobrada y no se puede reactivar. Desmarcá el cobro en «Cierre de la venta» y volvé a intentar."
         }
+      },
+      "sections": {
+        "label": "Detalles del pedido",
+        "client": "Cliente",
+        "conversation": "Conversación con el cliente",
+        "conversationSummary": "{count, plural, one {# mensaje del cliente} other {# mensajes del cliente}}",
+        "unread": "Sin leer",
+        "history": "Historial",
+        "historySummary": "{count, plural, one {# envío} other {# envíos}}",
+        "rejections": "{count, plural, one {# rechazo} other {# rechazos}}"
       },
       "publicRequest": {
         "title": "Datos del solicitante",
