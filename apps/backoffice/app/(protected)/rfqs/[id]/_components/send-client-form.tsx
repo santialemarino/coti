@@ -29,7 +29,12 @@ import {
 } from '@repo/ui/components';
 import { SendClientSummary } from '@/app/(protected)/rfqs/[id]/_components/send-client-summary';
 import { PhoneInput } from '@/components/phone-input';
-import type { Client, ClientMatch, QuoteClientAssociation } from '@/lib/api/client-profiles';
+import {
+  clientDisplayName,
+  type Client,
+  type ClientMatch,
+  type QuoteClientAssociation,
+} from '@/lib/api/client-profiles';
 import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
 import type { SendClientSelection } from '@/lib/api/rfqs';
 
@@ -60,6 +65,7 @@ export function SendClientForm({
 }: SendClientFormProps) {
   const t = useTranslations('rfqs.detail.send');
   const phoneCopy = useTranslations('common.phone');
+  const tClients = useTranslations('clients');
   const [newOpen, setNewOpen] = useState(false);
   const [newConfirmed, setNewConfirmed] = useState(false);
   const [context, setContext] = useState<QuoteClientAssociation | null>(null);
@@ -174,11 +180,11 @@ export function SendClientForm({
     setFailed(false);
     setRefreshing(true);
     if (loadAttempt === 0) setContext(null);
-    Promise.all([
-      getQuoteClientAssociation(quoteId, branchId),
-      readOnly ? Promise.resolve([]) : getClientDirectory(branchId),
-    ])
-      .then(([association, clients]) => {
+    getQuoteClientAssociation(quoteId, branchId)
+      .then(async (association) => {
+        if (!active) return;
+        const clients =
+          !readOnly && !association.currentClient ? await getClientDirectory(branchId) : [];
         if (!active) return;
         const candidates = [
           ...(association.currentClient ? [association.currentClient] : []),
@@ -281,11 +287,7 @@ export function SendClientForm({
                     disabled={disabled || refreshing}
                     options={directory.map((item) => ({
                       value: item.client.id,
-                      label:
-                        item.client.name ||
-                        item.client.email ||
-                        item.client.phone ||
-                        t('clientTitle'),
+                      label: clientDisplayName(item.client, tClients('unnamed')),
                     }))}
                   />
                 </FormControl>

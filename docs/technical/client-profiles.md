@@ -694,3 +694,13 @@ by the existing merge API. The client-detail page keeps its navigation after mer
 
 When no client is associated, contact suggestions precede the directory and a sole suggestion is
 preselected. Sellers may choose another profile or create one even when suggestions exist.
+
+The initial delivery preset loads alongside the association when the quotation already identifies
+its client, or when a later delivery mode keeps that client. The directory is fetched only after
+an association without a current client is resolved and a first send needs a picker. An unchanged
+initial association reuses its in-flight preset; completing or merging a profile invalidates that
+preset and reloads it before send is enabled. Responses from earlier dialog openings are ignored.
+
+Single-destination clear actions keep their slot when empty, leave keyboard navigation while
+hidden, and return focus to the input after clearing. The add-another action keeps its line when
+the current destination is incomplete, so typing does not resize the dialog.

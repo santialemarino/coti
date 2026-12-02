@@ -26,6 +26,7 @@ import {
   Spinner,
   Textarea,
 } from '@repo/ui/components';
+import { cn } from '@repo/ui/lib';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { SendClientForm } from '@/app/(protected)/rfqs/[id]/_components/send-client-form';
 import { PhoneInput } from '@/components/phone-input';
@@ -123,6 +124,8 @@ export function SendQuoteDialog({
   const [editing, setEditing] = useState(false);
   const touched = useRef(false);
   const presetRequest = useRef(0);
+  const presetKey = useRef<string | null>(null);
+  const associationResolved = useRef(false);
   const templateRequest = useRef(0);
   const sendAttempt = useRef<{ payload: string; key: string } | null>(null);
   const followup = mode === 'FOLLOWUP';
@@ -169,10 +172,24 @@ export function SendQuoteDialog({
   );
 
   // The client chosen in the dialog decides a first send's preset; later modes keep the quote's.
-  const chosenClientId = mode === 'FIRST' ? (clientSelection?.clientId ?? null) : null;
+  const chosenClientId =
+    mode === 'FIRST' ? (clientSelection?.clientId ?? detail.quote?.client_id ?? null) : null;
+  const knownClient = mode !== 'FIRST' || !!detail.quote?.client_id;
   const ready = clientReady && preset !== null && !loadingTemplate;
   useEffect(() => {
-    if (!open || !quoteId || !clientReady) return;
+    if (!open || !quoteId) return;
+    if (!clientReady && (associationResolved.current || !knownClient)) {
+      if (associationResolved.current) {
+        ++presetRequest.current;
+        presetKey.current = null;
+        setPreset(null);
+      }
+      return;
+    }
+    if (clientReady) associationResolved.current = true;
+    const key = JSON.stringify([quoteId, branchId, mode, chosenClientId]);
+    if (presetKey.current === key) return;
+    presetKey.current = key;
     const request = ++presetRequest.current;
     touched.current = false;
     setPreset(null);
@@ -187,7 +204,7 @@ export function SendQuoteDialog({
         toast.error(message(errorCodeOf(error)));
         setOpen(false);
       });
-  }, [open, quoteId, branchId, mode, chosenClientId, clientReady, message]);
+  }, [open, quoteId, branchId, mode, chosenClientId, knownClient, clientReady, message]);
 
   useEffect(() => {
     if (!preset || touched.current) return;
@@ -205,6 +222,8 @@ export function SendQuoteDialog({
     const request = ++templateRequest.current;
     if (next) {
       touched.current = false;
+      associationResolved.current = false;
+      presetKey.current = null;
       sendAttempt.current = null;
       setClientSelection(null);
       setClientReady(false);
@@ -454,6 +473,8 @@ function DestinationField({
   const multiple = options.length > 1 || values.length > 1;
   const available = [...new Set([...values, ...options])];
   const Icon = whatsapp ? MessageCircleIcon : MailIcon;
+  const filled = Boolean(values[0]);
+  const canAdd = values.length > 0 && values.every(valid);
   const landlineNotice = {
     message: tPhone('landline'),
     action: (mobile: string) => tPhone('useMobile', { number: mobile }),
@@ -527,13 +548,21 @@ function DestinationField({
                   />
                 )}
               </div>
-              {values[0] ? (
-                <RowActionButton
-                  icon={XIcon}
-                  label={t('removeRecipient')}
-                  onClick={() => remove(values[0]!)}
-                />
-              ) : null}
+              <RowActionButton
+                icon={XIcon}
+                label={t('removeRecipient')}
+                tabIndex={filled ? 0 : -1}
+                aria-hidden={filled ? undefined : true}
+                className={cn(
+                  'transition-[color,background-color,opacity,scale] duration-150 ease-out-soft',
+                  filled ? 'scale-100 opacity-100' : 'pointer-events-none scale-75 opacity-0',
+                )}
+                onClick={() => {
+                  if (!filled) return;
+                  remove(values[0]!);
+                  document.getElementById(id)?.focus();
+                }}
+              />
             </div>
           )}
           {multiple && values.length > 0 ? (
@@ -585,16 +614,18 @@ function DestinationField({
                 {t('add')}
               </Button>
             </div>
-          ) : values.length > 0 && values.every(valid) ? (
+          ) : (
             <Button
               variant="ghost"
               size="sm"
-              className="self-start"
-              onClick={() => setAdding(true)}
+              className={cn('self-start', !canAdd && 'invisible')}
+              tabIndex={canAdd ? 0 : -1}
+              aria-hidden={canAdd ? undefined : true}
+              onClick={() => canAdd && setAdding(true)}
             >
               {t(whatsapp ? 'addPhone' : 'addEmail')}
             </Button>
-          ) : null}
+          )}
         </>
       )}
     </div>
