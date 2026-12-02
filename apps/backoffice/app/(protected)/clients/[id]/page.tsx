@@ -22,6 +22,7 @@ import {
 import { PageHeader } from '@/app/(protected)/_components/page-header';
 import { PageShell } from '@/app/(protected)/_components/page-shell';
 import { ClientActionsMenu } from '@/app/(protected)/clients/[id]/_components/client-actions-menu';
+import { ClientCompletion } from '@/app/(protected)/clients/[id]/_components/client-completion';
 import { ClientFiscalForm } from '@/app/(protected)/clients/[id]/_components/client-fiscal-form';
 import { ClientNameEditor } from '@/app/(protected)/clients/[id]/_components/client-name-editor';
 import { ClientTagEditor } from '@/app/(protected)/clients/[id]/_components/client-tag-editor';
@@ -111,12 +112,23 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
                 name={name}
                 phone={profile.client.phone}
                 email={profile.client.email}
-                canDelete={session?.role === ADMIN_ROLE && !registered}
+                canDelete={
+                  session?.role === ADMIN_ROLE && !registered && profile.deletable === true
+                }
               />
             </>
           }
         />
       </div>
+
+      {!registered ? (
+        <ClientCompletion
+          namePending={profile.namePending}
+          hasEmail={Boolean(profile.client.email)}
+          hasPhone={Boolean(profile.client.phone)}
+          editNameId="client-name-edit"
+        />
+      ) : null}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
@@ -126,7 +138,12 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
               <CardTitle>{t('profile.contactTitle')}</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-y-4">
-              <ClientNameEditor clientId={id} name={profile.client.name} registered={registered} />
+              <ClientNameEditor
+                clientId={id}
+                name={profile.client.name}
+                registered={registered}
+                editButtonId="client-name-edit"
+              />
               <div className="flex items-start gap-x-3">
                 <PhoneIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
                 <div className="flex flex-col gap-y-0.5">
