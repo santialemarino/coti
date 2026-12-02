@@ -652,7 +652,7 @@ describe('RfqItemsTable price input', () => {
 
     const view = renderItems();
     const price = view.getByDisplayValue('780,00');
-    expect(price.parentElement?.textContent).toContain('$');
+    expect(price.closest('[data-slot=input-container]')?.textContent).toContain('$');
 
     fireEvent.change(price, { target: { value: '132.467,89' } });
     fireEvent.blur(price);
@@ -898,7 +898,7 @@ describe('RfqItemsTable quantity', () => {
     const view = renderItems(BRANCH_ID, 'SENT');
 
     const quantity = view.getAllByRole('cell').find((cell) => cell.textContent?.startsWith('500'));
-    expect(quantity?.textContent).toBe('500 u.');
+    expect(quantity?.textContent).toBe('500,00 u.');
     expect(quantity?.querySelector('abbr')?.title).toBe('unidad');
     expect(view.queryByRole('columnheader', { name: 'Unidad' })).toBeNull();
   });
@@ -912,13 +912,14 @@ describe('RfqItemsTable quantity', () => {
     expect(container?.querySelector('abbr')?.title).toBe('unidad');
   });
 
-  // The column widens to its longest figure, so neither the number nor the unit is ever cut.
   it('sizes the quantity column to its longest figure', () => {
     const view = renderItems(BRANCH_ID, 'DRAFT');
 
-    const heading = view.getByRole('columnheader', { name: copy.detail.items.columns.quantity });
-    // "500" and "u." with the space between: six characters.
-    expect(heading.style.minWidth).toBe('calc(6ch + 3.5rem)');
+    const input = view.getByRole('textbox', { name: copy.detail.items.columns.quantity });
+    const field = input.closest('[data-slot=input-container]');
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe(input.value);
+    fireEvent.change(input, { target: { value: '123.456.789.012,50' } });
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe('123.456.789.012,50');
   });
 });
 
