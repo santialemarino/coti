@@ -33,6 +33,7 @@ interface QuoteLifecycleActionsProps {
   quoteId: string;
   branchId: string;
   status: string;
+  expiredSent?: boolean;
   onChanged: () => Promise<void>;
 }
 
@@ -40,6 +41,7 @@ export function QuoteLifecycleActions({
   quoteId,
   branchId,
   status,
+  expiredSent = false,
   onChanged,
 }: QuoteLifecycleActionsProps) {
   const t = useTranslations('rfqs.detail.lifecycle');
@@ -87,6 +89,12 @@ export function QuoteLifecycleActions({
   // cut the dialog that caused it off mid-exit.
   return (
     <>
+      {expiredSent ? (
+        <Button type="button" onClick={() => setReactivateOpen(true)}>
+          <RotateCcwIcon />
+          {t('reactivate.expired.button')}
+        </Button>
+      ) : null}
       {canClose ? (
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => setClosure('REJECTED')}>
@@ -121,8 +129,24 @@ export function QuoteLifecycleActions({
         }}
       />
 
+      <ConfirmDialog
+        open={reactivateOpen && expiredSent}
+        onOpenChange={(open) => !open && !reactivating && setReactivateOpen(false)}
+        entity={quoteId}
+        pending={reactivating !== null}
+        title={t('reactivate.expired.button')}
+        description={() => t('reactivate.expired.description')}
+        onConfirm={() => handleReactivate('EDIT')}
+        tone="default"
+        labels={{
+          confirm: t('reactivate.expired.confirm'),
+          pending: t('reactivate.expired.pending'),
+          cancel: tCommon('actions.cancel'),
+        }}
+      />
+
       <Dialog
-        open={reactivateOpen}
+        open={reactivateOpen && !expiredSent}
         onOpenChange={(open) => !reactivating && setReactivateOpen(open)}
       >
         <DialogContent className="sm:max-w-lg" closeOnClickOutside={!reactivating}>

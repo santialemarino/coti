@@ -399,7 +399,7 @@
     "QUOTE_ARCHIVED": "La cotización está archivada y no se puede modificar.",
     "QUOTE_NOT_DRAFT": "La cotización ya no está en un estado que permita esa acción.",
     "QUOTE_NOT_SENT": "La cotización no está esperando una respuesta del cliente.",
-    "QUOTE_NOT_REACTIVATABLE": "La cotización ya no está cerrada o su versión cambió. Actualizá la pantalla.",
+    "QUOTE_NOT_REACTIVATABLE": "La cotización ya no se puede reactivar desde este estado. Actualizá la pantalla.",
     "NO_AI_CHANGES": "Este borrador ya no tiene cambios de la IA para descartar. Actualizá la pantalla.",
     "BATCH_NOT_RETRYABLE": "Estos mensajes ya no se pueden reintentar: la cotización cambió de estado o ya están en la cola.",
     "DISCOUNT_NOT_APPLICABLE": "Esa promoción ya no aplica a esta cotización, así que no se puede restaurar.",
@@ -1654,6 +1654,10 @@
         "none": "Sin datos"
       },
       "callouts": {
+        "orderChoice": {
+          "title": "Coti le preguntó al cliente si es un pedido nuevo",
+          "description": "Le escribió {time} y espera que conteste 1 o 2. Si no responde antes del {expires}, sigue como pedido nuevo."
+        },
         "appendedOrder": {
           "title": "Se sumaron mensajes que llegaron después",
           "description": "El cliente escribió de nuevo cuando el pedido ya estaba generado, y sus líneas se agregaron acá.",
@@ -2061,6 +2065,7 @@
         "clearRecipients": "Quitar selección"
       },
       "quoteCard": {
+        "expired": "El enlace de esta cotización venció.",
         "title": "Cotización {reference}",
         "version": "Versión {version}",
         "numberPending": "sin número",
@@ -2180,6 +2185,12 @@
         },
         "reactivate": {
           "button": "Reactivar cotización",
+          "expired": {
+            "button": "Reactivar con precios de hoy",
+            "description": "Se va a crear una versión para revisar con los precios actuales de la sucursal.",
+            "confirm": "Reactivar",
+            "pending": "Reactivando…"
+          },
           "title": "Reactivar cotización",
           "description": "Elegí si querés reenviar la misma versión o preparar una nueva.",
           "resend": {

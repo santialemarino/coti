@@ -212,6 +212,12 @@ export interface RfqDetailResponse {
   learned_items?: Record<string, number>;
   // When a later WhatsApp message joined this order after it was drafted; the seller can split it out.
   intake_appended_at?: string;
+  order_choice?: {
+    status: 'WAITING';
+    prompt_sent_at: string;
+    expires_at: string;
+    other_quote_number: number;
+  };
 }
 
 export interface SplitOrderResponse {

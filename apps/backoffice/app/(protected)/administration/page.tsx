@@ -109,7 +109,9 @@ export default async function AdministrationPage({
       {pending ? (
         <PendingInvoicesTable key={page} sales={pending.items} showBranch={showBranch} />
       ) : !history || history.items.length === 0 ? (
-        <EmptyState icon={ReceiptTextIcon} title={t(showBranch ? 'emptyAll' : 'empty')} />
+        <Card>
+          <EmptyState icon={ReceiptTextIcon} title={t(showBranch ? 'emptyAll' : 'empty')} />
+        </Card>
       ) : (
         <Card className="py-0 gap-y-0 overflow-hidden">
           <Table>

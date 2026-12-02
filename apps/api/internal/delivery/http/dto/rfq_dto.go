@@ -189,12 +189,21 @@ type SplitAppendedResponse struct {
 	RFQID uuid.UUID `json:"rfq_id"`
 }
 
+// RFQOrderChoiceResponse describes a delivered WhatsApp question awaiting a reply.
+type RFQOrderChoiceResponse struct {
+	Status           string    `json:"status"`
+	PromptSentAt     time.Time `json:"prompt_sent_at"`
+	ExpiresAt        time.Time `json:"expires_at"`
+	OtherQuoteNumber int64     `json:"other_quote_number"`
+}
+
 // RfqDetailResponse is returned by GET /v1/rfqs/{rfqId}. It includes the RFQ
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
-	SplitFrom        *SplitOrderResponse `json:"split_from,omitempty"`
-	IntakeAppendedAt *time.Time          `json:"intake_appended_at,omitempty"`
+	OrderChoice      *RFQOrderChoiceResponse `json:"order_choice,omitempty"`
+	SplitFrom        *SplitOrderResponse     `json:"split_from,omitempty"`
+	IntakeAppendedAt *time.Time              `json:"intake_appended_at,omitempty"`
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
 	BoughtProductIDs []uuid.UUID `json:"bought_product_ids,omitempty"`
 	// LearnedItems maps a line id to the seller corrections that taught the learned synonym it is

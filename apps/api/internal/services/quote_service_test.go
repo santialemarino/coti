@@ -1091,14 +1091,40 @@ func TestQuoteService_ReactivateForEditing_CreatesARepricedMutableVersion(t *tes
 	}
 }
 
+func TestQuoteService_Reactivate_ExpiredSentUsesExistingModes(t *testing.T) {
+	t.Parallel()
+	expires := time.Now().Add(-time.Hour)
+	for _, tc := range []struct {
+		mode   domain.QuoteReactivationMode
+		status domain.QuoteStatus
+	}{
+		{domain.QuoteReactivationResend, domain.QuoteStatusQuoted},
+		{domain.QuoteReactivationEdit, domain.QuoteStatusChangeRequested},
+	} {
+		versionID := uuid.New()
+		quote := &domain.Quote{ID: uuid.New(), CurrentVersionID: &versionID, CurrentStatus: domain.QuoteStatusSent, ExpiresAt: &expires}
+		f := quoteFixtureAt(quote)
+		f.quotes.version = &domain.QuoteVersion{ID: versionID, QuoteID: quote.ID, VersionNumber: 1, Currency: "ARS", IsImmutable: true}
+		moved, err := f.service.Reactivate(context.Background(), f.tenant, quote.ID, tc.mode)
+		if err != nil || moved.CurrentStatus != tc.status {
+			t.Fatalf("%s reactivate = %v, %v, want %s", tc.mode, moved, err, tc.status)
+		}
+		if got := len(f.quotes.createdVersions); (tc.mode == domain.QuoteReactivationEdit) != (got == 1) {
+			t.Fatalf("%s created %d versions", tc.mode, got)
+		}
+	}
+}
+
 func TestQuoteService_Reactivate_RefusesAnOpenOrInconsistentQuote(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
 		status    domain.QuoteStatus
 		immutable bool
+		expiresAt *time.Time
 	}{
-		{name: "still sent", status: domain.QuoteStatusSent, immutable: true},
+		{name: "sent without an expiry", status: domain.QuoteStatusSent, immutable: true},
+		{name: "live sent offer", status: domain.QuoteStatusSent, immutable: true, expiresAt: func() *time.Time { at := time.Now().Add(time.Hour); return &at }()},
 		{name: "closed with mutable version", status: domain.QuoteStatusAccepted, immutable: false},
 	}
 	for _, tc := range tests {
@@ -1106,7 +1132,7 @@ func TestQuoteService_Reactivate_RefusesAnOpenOrInconsistentQuote(t *testing.T) 
 			t.Parallel()
 			versionID := uuid.New()
 			quote := &domain.Quote{ID: uuid.New(), CurrentVersionID: &versionID,
-				CurrentStatus: tc.status}
+				CurrentStatus: tc.status, ExpiresAt: tc.expiresAt}
 			f := quoteFixtureAt(quote)
 			f.quotes.version = &domain.QuoteVersion{ID: versionID, QuoteID: quote.ID,
 				VersionNumber: 1, IsImmutable: tc.immutable}

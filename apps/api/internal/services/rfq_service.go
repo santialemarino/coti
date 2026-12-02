@@ -479,6 +479,15 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 		}
 
 		detail.Quote = quote
+		if s.orderChoices != nil && quote.ArchivedAt == nil {
+			choiceTenant := tenant
+			choiceTenant.BranchID = quote.BranchID
+			choice, choiceErr := s.orderChoices.store.PendingPromptForQuote(ctx, q, choiceTenant, quote.ID, s.orderChoices.now())
+			if choiceErr != nil {
+				return choiceErr
+			}
+			detail.OrderChoice = choice
+		}
 
 		quoteChanges, quoteChangesErr := s.quotes.ListStatusChanges(ctx, q, tenant.AccountID,
 			quote.BranchID, quote.ID)

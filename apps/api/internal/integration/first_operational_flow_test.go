@@ -234,6 +234,21 @@ func TestFirstOperationalFlow_RejectedQuoteReactivatesWithAnEditableVersion(t *t
 	}
 }
 
+func TestFirstOperationalFlow_ExpiredQuoteReactivatesWithAnEditableVersion(t *testing.T) {
+	e := newEnv(t)
+	run := firstOperationalFlow(t, e, "Expired quote reactivation")
+	if _, err := e.db.CrossAccount().Exec(context.Background(),
+		`UPDATE quote SET expires_at = now() - interval '1 minute' WHERE account_id = $1 AND id = $2`,
+		run.draft.Quote.AccountID, run.draft.Quote.ID); err != nil {
+		t.Fatalf("expire sent quote: %v", err)
+	}
+	reactivated := reactivateThroughAPI(t, e, run, domain.QuoteReactivationEdit)
+	if reactivated.CurrentStatus != string(domain.QuoteStatusChangeRequested) ||
+		reactivated.CurrentVersionID == nil || *reactivated.CurrentVersionID == run.draft.Version.ID {
+		t.Fatalf("reactivated quote = %+v, want CHANGE_REQUESTED with a fresh version", reactivated)
+	}
+}
+
 func reactivateThroughAPI(t *testing.T, e *env, run flowRun,
 	mode domain.QuoteReactivationMode) reactivatedQuote {
 	t.Helper()

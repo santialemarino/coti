@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CircleCheckIcon, CircleIcon } from 'lucide-react';
+import { CircleCheckIcon, CircleIcon, PackageOpenIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import {
@@ -9,6 +9,7 @@ import {
   Card,
   CardHeader,
   CardTitle,
+  EmptyState,
   Table,
   TableBody,
   TableCell,
@@ -119,7 +120,11 @@ export function QuoteItems({
   }, [basePricing, disabled, selections, selectionPreviews, setPreviewReady, token]);
 
   if (items.length === 0) {
-    return <p className="text-paragraph text-foreground-muted">{t('empty')}</p>;
+    return (
+      <Card>
+        <EmptyState icon={PackageOpenIcon} size="sm" title={t('empty')} />
+      </Card>
+    );
   }
 
   const quantityOf = (item: QuoteItem) => fmt.value(Number(item.quantity));

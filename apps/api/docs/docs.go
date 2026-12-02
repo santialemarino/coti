@@ -10213,7 +10213,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
+                "description": "Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10223,7 +10223,7 @@ const docTemplate = `{
                 "tags": [
                     "quotes"
                 ],
-                "summary": "Reactivate a closed quote",
+                "summary": "Reactivate a closed or expired quote",
                 "parameters": [
                     {
                         "type": "string",
@@ -17263,6 +17263,23 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.RFQOrderChoiceResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "other_quote_number": {
+                    "type": "integer"
+                },
+                "prompt_sent_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RFQResponse": {
             "type": "object",
             "properties": {
@@ -17580,6 +17597,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.RFQNameSuggestionResponse"
                         }
                     ]
+                },
+                "order_choice": {
+                    "$ref": "#/definitions/dto.RFQOrderChoiceResponse"
                 },
                 "original_text": {
                     "type": "string"

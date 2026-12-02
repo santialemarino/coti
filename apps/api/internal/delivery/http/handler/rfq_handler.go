@@ -895,6 +895,12 @@ func toRfqDetailResponse(
 		BoughtProductIDs:     detail.BoughtProductIDs,
 		LearnedItems:         detail.LearnedItems,
 	}
+	if choice := detail.OrderChoice; choice != nil && choice.PromptSentAt != nil {
+		resp.OrderChoice = &dto.RFQOrderChoiceResponse{
+			Status: string(choice.Status), PromptSentAt: *choice.PromptSentAt, ExpiresAt: choice.ExpiresAt,
+			OtherQuoteNumber: choice.QuoteNumber,
+		}
+	}
 	if suggestion := detail.NameSuggestion; suggestion != nil {
 		resp.NameSuggestion = &dto.RFQNameSuggestionResponse{Name: suggestion.Name,
 			TwinClientID: suggestion.TwinClientID}

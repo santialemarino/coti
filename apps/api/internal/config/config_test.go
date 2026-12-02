@@ -59,7 +59,7 @@ func setEnv(t *testing.T, vars map[string]string) {
 		"CATALOG_IMPORT_MAX_BYTES",
 		"PRICE_IMPORT_MAX_BYTES",
 		"JOB_TIMEOUT_MINUTES",
-		"QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS", "QUOTE_AUTO_ARCHIVE_CLOSED_DAYS",
+		"QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS", "QUOTE_AUTO_ARCHIVE_CLOSED_DAYS", "QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS",
 		"QUOTE_AUTO_ARCHIVE_BATCH_SIZE",
 		"QUOTE_FOLLOWUP_SELLER_IDLE_DAYS", "QUOTE_FOLLOWUP_CUSTOMER_SILENT_DAYS",
 		"QUOTE_FOLLOWUP_BATCH_SIZE",
@@ -877,6 +877,11 @@ func TestLoad_Invalid(t *testing.T) {
 			name:    "a quote archived the moment it stops moving",
 			mutate:  func(e map[string]string) { e["QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS"] = "0" },
 			wantSub: "QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS must be greater than zero",
+		},
+		{
+			name:    "negative expired offer archive days",
+			mutate:  func(e map[string]string) { e["QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS"] = "-1" },
+			wantSub: "QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS must be zero or greater",
 		},
 		{
 			name:    "a closed sale archived the moment it closes",

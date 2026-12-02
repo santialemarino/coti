@@ -369,6 +369,25 @@ it('refreshes a received order without a quote when AI generation finishes', asy
   }
 });
 
+it('displays a delivered WhatsApp prompt only while it can still be answered', () => {
+  const detail = makeDetail('SENT');
+  detail.order_choice = {
+    status: 'WAITING',
+    other_quote_number: 7,
+    prompt_sent_at: '2000-01-01T00:00:00Z',
+    expires_at: '2100-01-01T00:00:00Z',
+  };
+  const view = renderView(detail);
+  const title = copy.detail.callouts.orderChoice.title;
+  expect(view.getByText(title)).toBeTruthy();
+  const expired = {
+    ...detail,
+    order_choice: { ...detail.order_choice, expires_at: '2000-01-02T00:00:00Z' },
+  };
+  view.rerender(viewTree(expired));
+  expect(view.queryByText(title)).toBeNull();
+});
+
 describe('RfqDetailView tracking', () => {
   /*
    * The records fold away: the rail answers "where is this order", and these two answer "how did it

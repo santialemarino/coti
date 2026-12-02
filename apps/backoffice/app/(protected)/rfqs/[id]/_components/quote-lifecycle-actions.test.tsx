@@ -16,17 +16,22 @@ const QUOTE_ID = '20000000-0000-4000-8000-000000000002';
 const BRANCH_ID = 'b0000000-0000-4000-8000-000000000001';
 const copy = messages.rfqs.detail.lifecycle;
 
-function renderActions(status: string, onChanged = vi.fn().mockResolvedValue(undefined)) {
-  return { onChanged, view: render(actionsTree(status, onChanged)) };
+function renderActions(
+  status: string,
+  onChanged = vi.fn().mockResolvedValue(undefined),
+  expiredSent = false,
+) {
+  return { onChanged, view: render(actionsTree(status, onChanged, expiredSent)) };
 }
 
-function actionsTree(status: string, onChanged: () => Promise<void>) {
+function actionsTree(status: string, onChanged: () => Promise<void>, expiredSent = false) {
   return (
     <NextIntlClientProvider locale="es" messages={messages}>
       <QuoteLifecycleActions
         quoteId={QUOTE_ID}
         branchId={BRANCH_ID}
         status={status}
+        expiredSent={expiredSent}
         onChanged={onChanged}
       />
     </NextIntlClientProvider>
@@ -40,6 +45,14 @@ beforeEach(() => {
 });
 
 describe('QuoteLifecycleActions', () => {
+  it('asks the seller to confirm repricing an expired quote', async () => {
+    const { view } = renderActions('SENT', undefined, true);
+    fireEvent.click(view.getByRole('button', { name: copy.reactivate.expired.button }));
+    expect(reactivateQuote).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: copy.reactivate.expired.confirm }));
+    await waitFor(() => expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'EDIT'));
+  });
+
   it('lets the seller record an acceptance received outside Coti', async () => {
     const { view, onChanged } = renderActions('SENT');
 

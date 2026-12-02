@@ -3317,6 +3317,17 @@ definitions:
         type: string
         x-nullable: true
     type: object
+  dto.RFQOrderChoiceResponse:
+    properties:
+      expires_at:
+        type: string
+      other_quote_number:
+        type: integer
+      prompt_sent_at:
+        type: string
+      status:
+        type: string
+    type: object
   dto.RFQResponse:
     properties:
       branch_id:
@@ -3533,6 +3544,8 @@ definitions:
         - $ref: '#/definitions/dto.RFQNameSuggestionResponse'
         description: NameSuggestion is present only while the order's declared name
           is worth offering the seller.
+      order_choice:
+        $ref: '#/definitions/dto.RFQOrderChoiceResponse'
       original_text:
         type: string
       public_attachments:
@@ -11275,7 +11288,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT
+        Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT
         creates a repriced mutable version for seller review. Records the transition.
       parameters:
       - description: Active branch
@@ -11323,7 +11336,7 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Reactivate a closed quote
+      summary: Reactivate a closed or expired quote
       tags:
       - quotes
   /v1/quotes/{quoteId}/recommendations/fill:

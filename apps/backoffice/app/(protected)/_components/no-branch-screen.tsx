@@ -9,7 +9,7 @@ export function NoBranchScreen() {
 
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16 bg-body-background">
-      <EmptyState icon={StoreIcon} title={t('title')} description={t('description')} />
+      <EmptyState size="lg" icon={StoreIcon} title={t('title')} description={t('description')} />
     </main>
   );
 }

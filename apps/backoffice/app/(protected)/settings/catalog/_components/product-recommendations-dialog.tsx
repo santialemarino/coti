@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
+import { PackageOpenIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -14,6 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  EmptyState,
   SearchInput,
   Spinner,
 } from '@repo/ui/components';
@@ -245,7 +247,7 @@ function RecommendationSlot({
             </span>
           </>
         ) : (
-          <span className="text-paragraph-sm text-foreground-muted">{t('empty')}</span>
+          <EmptyState icon={PackageOpenIcon} size="inline" title={t('empty')} />
         )}
       </div>
       <div className="flex shrink-0 gap-x-2">

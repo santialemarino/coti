@@ -339,6 +339,9 @@ export function Patterns() {
 
       <Section title="EmptyState" hint="Donde iría el contenido cuando no hay ninguno.">
         <Card className="w-80">
+          <EmptyState icon={PackageIcon} size="inline" title="Sin alternativas" />
+        </Card>
+        <Card className="w-80">
           <EmptyState
             icon={PackageIcon}
             title="Todavía no hay pedidos"
