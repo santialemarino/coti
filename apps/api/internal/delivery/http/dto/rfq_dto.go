@@ -227,7 +227,7 @@ type RfqDetailResponse struct {
 // twin_client_id is another profile already carrying the name, to merge with instead of renaming.
 type RFQNameSuggestionResponse struct {
 	Name         string     `json:"name"`
-	TwinClientID *uuid.UUID `json:"twin_client_id"`
+	TwinClientID *uuid.UUID `json:"twin_client_id" extensions:"x-nullable"`
 }
 
 // ClientActionResponse is one customer response the quote's versions received. version_number

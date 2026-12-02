@@ -21,6 +21,9 @@ import (
 // selectors an AddDiscount/UpdateDiscount/DeleteDiscount test never touches answer
 // zero values so the stub satisfies the whole interface at once.
 type stubDiscountRFQService struct {
+	dismissTenant   domain.Tenant
+	dismissRFQID    uuid.UUID
+	dismissErr      error
 	created         *domain.QuoteDiscount
 	updated         *domain.QuoteDiscount
 	createdTenant   domain.Tenant
@@ -365,8 +368,9 @@ func (s *stubDiscountRFQService) SetFailedArchived(context.Context, domain.Tenan
 	return nil
 }
 
-func (s *stubDiscountRFQService) DismissNameSuggestion(context.Context, domain.Tenant, uuid.UUID) error {
-	return nil
+func (s *stubDiscountRFQService) DismissNameSuggestion(_ context.Context, tenant domain.Tenant, rfqID uuid.UUID) error {
+	s.dismissTenant, s.dismissRFQID = tenant, rfqID
+	return s.dismissErr
 }
 
 func (s *stubDiscountRFQService) SplitAppended(context.Context, domain.Tenant, uuid.UUID) (*domain.RFQ, error) {

@@ -359,7 +359,8 @@ eligibility is checked on read. The order detail returns it as `name_suggestion`
 profile has no customer account, its `REQUEST_NAME` question is not `COMPLETED`, and the name
 differs from the current one ignoring case and accents; `twin_client_id`
 names another live profile of the account already carrying it, to merge with instead of renaming.
-`POST /v1/rfqs/{rfqId}/name-suggestion/dismiss` sets `declared_customer_name_dismissed_at`, and a
+`POST /v1/rfqs/{rfqId}/name-suggestion/dismiss` reads the order as the caller sees it (a seller only
+reaches their own or unassigned orders) and sets `declared_customer_name_dismissed_at`, and a
 later read of the order never brings it back. With AI off or a failed extraction there is no
 suggestion and the reply rule above is unchanged. The value is never logged.
 

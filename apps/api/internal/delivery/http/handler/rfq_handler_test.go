@@ -802,3 +802,29 @@ func (s *stubRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.U
 func (s *stubRFQService) MarkContacted(context.Context, domain.Tenant, uuid.UUID) error {
 	return nil
 }
+
+func TestRfqHandler_DismissNameSuggestion_ScopesToTheTenantAndMapsNotFound(t *testing.T) {
+	tenant := rfqSetSellerTenant()
+	rfqID := uuid.New()
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{{nil, http.StatusNoContent}, {domain.ErrNotFound, http.StatusNotFound}} {
+		service := &stubDiscountRFQService{dismissErr: tc.err}
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Params = gin.Params{{Key: "rfqId", Value: rfqID.String()}}
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/rfqs/"+rfqID.String()+"/name-suggestion/dismiss", nil)
+		middleware.SetTenant(c, tenant)
+
+		NewRfqHandler(service, testHighConfidence).DismissNameSuggestion(c)
+		c.Writer.WriteHeaderNow()
+
+		if recorder.Code != tc.want {
+			t.Errorf("service error %v: status %d, want %d", tc.err, recorder.Code, tc.want)
+		}
+		if !equalTenant(service.dismissTenant, tenant) || service.dismissRFQID != rfqID {
+			t.Errorf("service got tenant %+v rfq %v, want the caller's tenant and the path's order", service.dismissTenant, service.dismissRFQID)
+		}
+	}
+}

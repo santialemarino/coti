@@ -3315,6 +3315,7 @@ definitions:
         type: string
       twin_client_id:
         type: string
+        x-nullable: true
     type: object
   dto.RFQResponse:
     properties:

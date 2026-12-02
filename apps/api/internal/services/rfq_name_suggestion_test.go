@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -76,5 +77,17 @@ func TestRFQService_DismissNameSuggestion_UsesTheActiveBranch(t *testing.T) {
 	}
 	if err := service.DismissNameSuggestion(context.Background(), rfqTenant(), rfqID); err != nil || len(store.dismissed) != 1 {
 		t.Errorf("dismiss = %v with %d writes, want one scoped write", err, len(store.dismissed))
+	}
+}
+
+func TestRFQService_DismissNameSuggestion_RefusesAnOrderTheCallerCannotSee(t *testing.T) {
+	h := newRFQHarness(nil)
+	h.rfqs.rfqByIDErr = domain.ErrNotFound
+	store := &nameSuggestionRFQs{fakeRFQs: h.rfqs, db: h.db}
+	service := NewRFQService(h.db, store, h.quotes, h.sends, h.generations, h.channels,
+		&fakeSellerReach{serves: true}, h.extractor, h.matcher, nil, testRFQConfig())
+	err := service.DismissNameSuggestion(context.Background(), rfqTenant(), uuid.New())
+	if !errors.Is(err, domain.ErrNotFound) || len(store.dismissed) != 0 {
+		t.Errorf("dismiss = %v with %d writes, want ErrNotFound and none: another seller's order is out of reach", err, len(store.dismissed))
 	}
 }

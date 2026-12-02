@@ -17258,7 +17258,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "twin_client_id": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },

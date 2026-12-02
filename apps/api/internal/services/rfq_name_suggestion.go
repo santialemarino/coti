@@ -27,6 +27,10 @@ func (s *RFQService) DismissNameSuggestion(ctx context.Context, tenant domain.Te
 		return domain.ErrNotFound
 	}
 	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		// The order is read as the caller sees it, so a seller cannot reach another seller's order.
+		if _, err := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv); err != nil {
+			return err
+		}
 		return store.DismissNameSuggestion(ctx, q, tenant.AccountID, tenant.BranchID, rfqID)
 	})
 }
