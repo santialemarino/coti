@@ -81,7 +81,7 @@ func (h *RfqHandler) List(c *gin.Context) {
 // Create records a manual RFQ.
 //
 //	@Summary		Create a manual RFQ
-//	@Description	Records a counter or phone order.
+//	@Description	Records a counter or phone order and, when requested, archives the failed order it replaces.
 //	@Tags			rfqs
 //	@Accept			json
 //	@Produce		json
@@ -92,6 +92,7 @@ func (h *RfqHandler) List(c *gin.Context) {
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
+//	@Failure		409			{object}	dto.ErrorResponse
 //	@Failure		422			{object}	dto.ErrorResponse
 //	@Router			/v1/rfqs [post]
 func (h *RfqHandler) Create(c *gin.Context) {
@@ -106,11 +107,12 @@ func (h *RfqHandler) Create(c *gin.Context) {
 	}
 
 	in := domain.NewRfq{
-		RawText:     body.RawText,
-		WorkType:    body.WorkType,
-		ClientLabel: body.ClientLabel,
-		SellerID:    body.SellerID,
-		Items:       make([]domain.NewRfqItem, 0, len(body.Items)),
+		ReplacesFailedRFQID: body.ReplacesFailedRFQID,
+		RawText:             body.RawText,
+		WorkType:            body.WorkType,
+		ClientLabel:         body.ClientLabel,
+		SellerID:            body.SellerID,
+		Items:               make([]domain.NewRfqItem, 0, len(body.Items)),
 	}
 	for _, item := range body.Items {
 		quantity, err := decimal.NewFromString(item.Quantity)

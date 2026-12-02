@@ -11032,7 +11032,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records a counter or phone order.",
+                "description": "Records a counter or phone order and, when requested, archives the failed order it replaces.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11082,6 +11082,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -14499,6 +14505,9 @@ const docTemplate = `{
                     }
                 },
                 "raw_text": {
+                    "type": "string"
+                },
+                "replaces_failed_rfq_id": {
                     "type": "string"
                 },
                 "seller_id": {

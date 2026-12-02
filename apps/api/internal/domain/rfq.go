@@ -66,11 +66,12 @@ type NewRFQ struct {
 // NewRfq is the input for a manual entry: free text, structured lines, or both. At
 // least one must be present, enforced by the service.
 type NewRfq struct {
-	RawText     *string
-	WorkType    *string
-	ClientLabel *string
-	SellerID    *uuid.UUID
-	Items       []NewRfqItem
+	ReplacesFailedRFQID *uuid.UUID
+	RawText             *string
+	WorkType            *string
+	ClientLabel         *string
+	SellerID            *uuid.UUID
+	Items               []NewRfqItem
 }
 
 // NewRfqItem is one structured line the seller typed. Quantity is a decimal carried

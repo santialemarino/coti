@@ -9,11 +9,13 @@ import { toast } from 'sonner';
 
 import {
   AnimatedHeight,
+  Button,
   Callout,
   ConfirmDialog,
   HeightPresence,
   PendingButton,
 } from '@repo/ui/components';
+import { CreateRfqDialog } from '@/app/(protected)/rfqs/_components/create-rfq-dialog';
 import { followupDue } from '@/app/(protected)/rfqs/_components/followup-badge';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { ComboSuggestions } from '@/app/(protected)/rfqs/[id]/_components/combo-suggestions';
@@ -90,11 +92,12 @@ export function RfqDetailView({
 }: RfqDetailViewProps) {
   const router = useRouter();
   const now = useNow();
+  const [replacementOpen, setReplacementOpen] = useState(false);
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
   const message = useApiErrorMessage('rfqs.detail.items');
-  const { records = [], updateRecord } = useRfqList();
+  const { records = [], updateRecord, reload } = useRfqList();
   const reduced = useReducedMotion();
   const [detail, setDetail] = useState(initialDetail);
   const [items, setItems] = useState<QuoteItemResponse[]>(initialDetail.items);
@@ -365,6 +368,33 @@ export function RfqDetailView({
           }
         >
           {t('detail.callouts.archived.description')}
+        </Callout>
+      ) : null}
+
+      {rfqStatus === 'FAILED' && !archived && !quoteId ? (
+        <Callout
+          tone="danger"
+          title={t('detail.callouts.failed.title')}
+          action={
+            <Button onClick={() => setReplacementOpen(true)}>
+              {t('detail.callouts.failed.manual')}
+            </Button>
+          }
+        >
+          {t('detail.callouts.failed.description')}
+          {replacementOpen ? (
+            <CreateRfqDialog
+              open={replacementOpen}
+              onOpenChange={setReplacementOpen}
+              activeBranchId={branchId}
+              failedSource={{ id: detail.rfq.id, clientLabel: detail.rfq.client ?? undefined }}
+              onCreated={(rfqId) => {
+                if (!rfqId) return;
+                void reload();
+                router.push(ROUTES.rfqsDetail(rfqId));
+              }}
+            />
+          ) : null}
         </Callout>
       ) : null}
 

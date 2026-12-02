@@ -9,11 +9,12 @@ import (
 // CreateRfqRequest is the body for POST /v1/rfqs. raw_text and items are both
 // optional, but at least one must be present.
 type CreateRfqRequest struct {
-	RawText     *string                `json:"raw_text"`
-	WorkType    *string                `json:"work_type"`
-	ClientLabel *string                `json:"client_label"`
-	SellerID    *uuid.UUID             `json:"seller_id"`
-	Items       []CreateRfqItemRequest `json:"items" binding:"omitempty,dive"`
+	ReplacesFailedRFQID *uuid.UUID             `json:"replaces_failed_rfq_id,omitempty"`
+	RawText             *string                `json:"raw_text"`
+	WorkType            *string                `json:"work_type"`
+	ClientLabel         *string                `json:"client_label"`
+	SellerID            *uuid.UUID             `json:"seller_id"`
+	Items               []CreateRfqItemRequest `json:"items" binding:"omitempty,dive"`
 }
 
 // CreateRfqItemRequest is one structured line of a manual entry.
