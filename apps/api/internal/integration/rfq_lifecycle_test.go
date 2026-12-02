@@ -158,6 +158,57 @@ func TestRfq_CreateAndList(t *testing.T) {
 	}
 }
 
+func TestRfq_CreateManualReplacementArchivesOnlyOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	account, branch := e.seedAccount(t, "Manual replacement")
+	admin := e.seedUser(t, account, domain.UserRoleAdmin)
+	token := e.tokenFor(t, admin)
+	seedManualEntryChannel(t, e, account, branch)
+	source := e.seedRFQ(t, account, branch)
+	if _, err := e.db.CrossAccount().Exec(ctx,
+		`UPDATE rfq SET status = 'FAILED' WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
+		account, branch, source); err != nil {
+		t.Fatal(err)
+	}
+	submit := func(body map[string]any) *httptest.ResponseRecorder {
+		return e.do(t, request{method: http.MethodPost, path: "/v1/rfqs", token: token, branch: branch.String(), body: body})
+	}
+	archived := func() bool {
+		var value bool
+		if err := e.db.CrossAccount().QueryRow(ctx,
+			`SELECT archived_at IS NOT NULL FROM rfq WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
+			account, branch, source).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	response := submit(map[string]any{"replaces_failed_rfq_id": source})
+	if response.Code != http.StatusUnprocessableEntity || archived() {
+		t.Fatalf("invalid replacement = %d (%s); want 422 and an active original", response.Code, response.Body)
+	}
+	body := map[string]any{"replaces_failed_rfq_id": source, "raw_text": "10 cement bags"}
+	response = submit(body)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create replacement = %d: %s", response.Code, response.Body)
+	}
+	var created struct {
+		Rfq struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"rfq"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	e.dropDraft(t, created.Rfq.ID)
+	if created.Rfq.ID == uuid.Nil || created.Rfq.ID == source || !archived() {
+		t.Fatalf("replacement %v did not archive the original %v", created.Rfq.ID, source)
+	}
+	if response = submit(body); response.Code != http.StatusConflict {
+		t.Fatalf("repeat replacement = %d, want 409: %s", response.Code, response.Body)
+	}
+}
+
 func TestRfq_CreateManualAddsConfiguredAlternatives(t *testing.T) {
 	e := newEnv(t)
 	accountID, branchID := e.seedAccount(t, "Manual recommendations")

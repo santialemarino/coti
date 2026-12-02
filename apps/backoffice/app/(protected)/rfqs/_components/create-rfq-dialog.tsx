@@ -18,7 +18,8 @@ import { RfqManualView } from '@/app/(protected)/rfqs/_components/rfq-manual-vie
 interface CreateRfqDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: () => void;
+  onCreated: (rfqId?: string) => void;
+  failedSource?: { id: string; clientLabel?: string };
   activeBranchId: string | null;
 }
 
@@ -36,6 +37,7 @@ export function CreateRfqDialog({
   onOpenChange,
   onCreated,
   activeBranchId,
+  failedSource,
 }: CreateRfqDialogProps) {
   const t = useTranslations('rfqs.create');
   const [step, setStep] = useState<Step>('choose');
@@ -59,19 +61,23 @@ export function CreateRfqDialog({
     setDirty(false);
   }, []);
 
+  const currentStep = failedSource ? 'manual' : step;
   const copy = {
     choose: { title: t('title'), description: t('description') },
     import: { title: t('importOption.title'), description: t('importOption.description') },
-    manual: { title: t('manualOption.title'), description: t('manualOption.description') },
-  }[step];
+    manual: {
+      title: t('manualOption.title'),
+      description: t(failedSource ? 'manual.replaceFailedDescription' : 'manualOption.description'),
+    },
+  }[currentStep];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
           'sm:max-w-lg',
-          step === 'manual' && 'sm:max-w-3xl',
-          step === 'import' && 'sm:max-w-xl',
+          currentStep === 'manual' && 'sm:max-w-3xl',
+          currentStep === 'import' && 'sm:max-w-xl',
         )}
         closeOnClickOutside={!dirty}
       >
@@ -80,7 +86,7 @@ export function CreateRfqDialog({
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
 
-        {step === 'choose' ? (
+        {currentStep === 'choose' ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <button type="button" className={OPTION_CLASSES} onClick={() => setStep('import')}>
               <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
@@ -103,7 +109,7 @@ export function CreateRfqDialog({
           </div>
         ) : null}
 
-        {step === 'import' ? (
+        {currentStep === 'import' ? (
           <RfqImportView
             onBack={goBack}
             onClose={() => onOpenChange(false)}
@@ -113,9 +119,10 @@ export function CreateRfqDialog({
           />
         ) : null}
 
-        {step === 'manual' ? (
+        {currentStep === 'manual' ? (
           <RfqManualView
-            onBack={goBack}
+            failedSource={failedSource}
+            onBack={failedSource ? () => onOpenChange(false) : goBack}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
             activeBranchId={activeBranchId}

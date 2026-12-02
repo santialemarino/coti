@@ -12,6 +12,10 @@ transaction. Mixed currencies and unresolved lines keep the normal `DRAFT` flow.
 the same deterministic pricing and discount sweep as manual material acceptance. The version
 remains editable and the seller reviews and sends it explicitly; valuation never publishes it.
 
+When a seller creates a manual order from a failed read, the create request carries the source
+RFQ ID. The transaction archives that order in the same branch and records a new RFQ and its
+draft quote. An archived source conflicts with another replacement request.
+
 Manual material approval requires every line to have a positive quantity. Missing quantities
 remain zero with the extractor's rationale; package sizes and dimensions are not quantities.
 `accept-materials` returns HTTP 422 with `QUOTE_ITEM_QUANTITY_MISSING` before applying prices
