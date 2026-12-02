@@ -430,6 +430,9 @@ jobs:
     instance_size_slug: apps-s-1vcpu-1gb
     run_command: /api/bin/scheduled-job --job quote-auto-archive
     envs:
+      - key: QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS
+        scope: RUN_TIME
+        value: '7'
       - key: ENV
         scope: RUN_TIME
         value: production
