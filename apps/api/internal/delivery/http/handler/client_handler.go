@@ -13,6 +13,7 @@ import (
 
 // ClientService is the client profile surface the handler needs.
 type ClientService interface {
+	DeleteClient(context.Context, domain.Tenant, uuid.UUID) error
 	UpdateNotes(context.Context, domain.Tenant, uuid.UUID, string) (*domain.Client, error)
 	ListTagRules(context.Context, domain.Tenant) ([]domain.ClientTagRule, error)
 	UpdateTagRule(context.Context, domain.Tenant, domain.ClientTagRule) error
@@ -307,6 +308,32 @@ func (h *ClientHandler) ReplaceTags(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, dto.ClientTagListResponse{Items: toClientTagResponses(tags)})
+}
+
+// Delete removes an unused client profile.
+// @Summary Delete a client profile
+// @Tags clients
+// @Security BearerAuth
+// @Param clientId path string true "Client id"
+// @Success 204
+// @Failure 403 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Failure 409 {object} dto.ErrorResponse
+// @Router /v1/clients/{clientId} [delete]
+func (h *ClientHandler) Delete(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	clientID, ok := pathUUID(c, "clientId")
+	if !ok {
+		return
+	}
+	if err := h.clients.DeleteClient(c.Request.Context(), tenant, clientID); err != nil {
+		Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func toClientResponse(client domain.Client) dto.ClientResponse {

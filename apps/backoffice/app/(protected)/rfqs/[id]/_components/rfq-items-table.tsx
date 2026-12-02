@@ -943,10 +943,13 @@ export function RfqItemsTable({
                         <RowActionButton
                           type="button"
                           icon={InfoIcon}
+                          tooltipClassName="max-w-[min(26rem,calc(100vw-2rem))] text-pretty"
                           label={t('detail.items.quantityRationale', {
                             reason: item.quantity_rationale,
                           })}
                         />
+                      ) : canEditProducts ? (
+                        <span aria-hidden="true" className="size-8 shrink-0" />
                       ) : null}
                       {canEditProducts ? (
                         <AmountInput
@@ -1266,6 +1269,7 @@ export function RfqItemsTable({
                         ) : (
                           <EmptyState
                             icon={PackageOpenIcon}
+                            size="inline"
                             title={t('detail.items.alternatives.empty')}
                           />
                         )}

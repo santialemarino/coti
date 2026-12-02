@@ -375,6 +375,7 @@
   "errors": {
     "NOT_FOUND": "No encontramos lo que buscabas.",
     "CONFLICT": "Ese dato ya está en uso.",
+    "CONTACT_IN_USE": "Ese teléfono o correo pertenece a otra ficha.",
     "INVALID_INPUT": "No pudimos procesar los datos enviados.",
     "INVALID_BODY": "Los datos enviados no son válidos. Revisá el formulario.",
     "UNAUTHENTICATED": "Tu sesión expiró. Volvé a iniciar sesión.",
@@ -471,6 +472,16 @@
       "description": "Revisión de la cotización del pedido."
     },
     "clients": {
+      "delete": {
+        "title": "Eliminar cliente",
+        "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
+        "confirm": "Eliminar",
+        "cancel": "Cancelar",
+        "pending": "Eliminando…",
+        "success": "Eliminaste la ficha del cliente.",
+        "conflict": "La ficha tiene historial asociado y no se puede eliminar.",
+        "error": "No pudimos eliminar la ficha."
+      },
       "title": "Clientes",
       "description": "Listado y detalle de clientes del corralón."
     },
@@ -1732,8 +1743,15 @@
           "description": "Revisá el mensaje y elegí los destinatarios antes de enviarlo."
         },
         "replyAcceptance": {
-          "unconfirmedTitle": "Aceptada por WhatsApp · a confirmar",
-          "unconfirmed": "El cliente aceptó respondiendo el mensaje, pero falta una condición para darla por segura. Confirmala para cobrar y facturar, o deshacela si no era una aceptación.",
+          "holds": {
+            "BELOW_AUTOMATIC_CONFIDENCE": "La lectura de la respuesta no alcanzó la confianza necesaria.",
+            "PARTIAL_OR_ALTERNATIVE": "La respuesta puede referirse a una parte o a una alternativa.",
+            "ALTERNATIVES_OFFERED": "La cotización incluye alternativas para elegir.",
+            "WORDING": "El mensaje no expresa una confirmación explícita.",
+            "AUTO_ACCEPT_OFF": "La confirmación automática está desactivada en esta sucursal."
+          },
+          "unconfirmedTitle": "Revisá la respuesta de WhatsApp",
+          "unconfirmed": "La respuesta parece una aceptación. Confirmala si el cliente aceptó esta versión de la cotización.",
           "confirmedTitle": "Aceptada por WhatsApp",
           "confirmed": "El cliente aceptó respondiendo el mensaje. Podés deshacerla mientras la venta no esté cobrada ni facturada.",
           "confirm": "Confirmar",
@@ -2016,6 +2034,7 @@
           "CHANNEL_ALREADY_USED": "Esta versión ya salió por ese medio. Elegí otro o usá «Reenviar».",
           "QUOTE_NOT_SENT": "La cotización ya no está esperando respuesta del cliente. Actualizá la pantalla.",
           "DELIVERY_UNAVAILABLE": "No pudimos entregar la cotización por ningún canal. Revisá la configuración de envío o intentá más tarde.",
+          "CONTACT_IN_USE": "Un destinatario pertenece a otra ficha. Revisá el cliente y los datos de envío.",
           "CONFLICT": "La cotización cambió mientras la enviabas. Actualizá la pantalla y revisala antes de enviar.",
           "QUOTE_NOT_SENDABLE": "Esta versión ya no es la aprobada. Actualizá la pantalla y volvé a intentar.",
           "QUOTE_ARCHIVED": "Esta cotización está archivada. Desarchivala antes de enviarla.",
@@ -2042,6 +2061,9 @@
         "clientContactRequired": "Ingresá al menos un teléfono o un correo.",
         "clientUse": "Usar este cliente",
         "selectedRecipients": "{count} destinatarios",
+        "loadingDestinations": "Cargando destinos…",
+        "removeRecipient": "Quitar destinatario",
+        "removeNamedRecipient": "Quitar {value}",
         "clearRecipients": "Quitar selección"
       },
       "quoteCard": {
@@ -2247,6 +2269,7 @@
     "description": "Perfiles asociados a ventas aceptadas y su historial comercial.",
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
+    "provisionalProfile": "Ficha provisional",
     "unnamed": "Cliente sin nombre",
     "noPhone": "Sin teléfono",
     "noSales": "Sin ventas",
@@ -2316,7 +2339,7 @@
       "saved": "Guardamos los tags del cliente.",
       "errors": {
         "INVALID_BODY": "Ingresá un nombre válido para el tag.",
-        "INVALID_INPUT": "Usá un nombre de 1 a 128 caracteres distinto de Recurrente y Abandonador.",
+        "INVALID_INPUT": "Usá un nombre de 1 a 128 caracteres distinto de las etiquetas automáticas.",
         "NOT_FOUND": "El cliente o uno de los tags ya no existe. Actualizá la pantalla.",
         "INTERNAL": "No pudimos guardar los tags. Intentá de nuevo."
       }
@@ -2716,7 +2739,7 @@
         "description": "Clientes que alcanzan el mínimo de cotizaciones aceptadas."
       },
       "ABANDONER": {
-        "name": "Abandonador",
+        "name": "Sin compras",
         "description": "Clientes sin compras que alcanzan el mínimo de cotizaciones rechazadas o archivadas."
       }
     },

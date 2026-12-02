@@ -45,7 +45,7 @@ const (
 
 	// Decision 79: the same fixed text goes to every unknown sender, so it reveals no profile data.
 	contactNamePrompt = "Gracias por escribirnos. " + contactNameAsk
-	contactNameAsk    = "Para registrar tus pedidos a tu nombre, respondé solo con tu nombre y apellido."
+	contactNameAsk    = "Para registrar tus pedidos a tu nombre, respondé con «Nombre y apellido:» seguido de tu nombre completo."
 	// Decision 94: the fixed receipt acknowledgement, once per order; a new sender gets it with the name question.
 	orderAcknowledgement         = "Recibimos tu mensaje, un vendedor te responde a la brevedad."
 	orderAcknowledgementWithName = orderAcknowledgement + " " + contactNameAsk

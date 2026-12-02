@@ -165,6 +165,23 @@ func TestContactNameReply_WhatsAppQuoteReplyStaysInTheConversation(t *testing.T)
 	}
 }
 
+func TestContactNameReply_ExplicitNameAfterAQuoteCompletesOnlyTheProfile(t *testing.T) {
+	e := newEnv(t)
+	box := e.nameReplyInbox(t, "Late explicit contact name", true)
+	sender := "+5491155550198"
+	box.send(t, sender, "10 ladrillos")
+	quoteID := e.seedSentQuote(t, sentQuote{accountID: box.account, branchID: box.branch, channel: box.channel,
+		destination: sender, status: domain.QuoteStatusSent, expiresIn: 24 * time.Hour})
+	box.send(t, sender, "Nombre y apellido: Juan Pérez")
+	box.send(t, sender, "Confirmo")
+	messages, _ := e.conversationOf(t, quoteID)
+	if messages != 1 || box.rfqs.created() != 1 || e.promptStatus(t, box.account, sender) != "COMPLETED" ||
+		e.contactName(t, box.account, sender) != "Juan Pérez" {
+		t.Fatalf("late name: conversation=%d rfqs=%d status=%s name=%q", messages, box.rfqs.created(),
+			e.promptStatus(t, box.account, sender), e.contactName(t, box.account, sender))
+	}
+}
+
 func TestContactNameReply_WhatsAppNameIsRefusedAfterAQuoteOrForACatalogWord(t *testing.T) {
 	e := newEnv(t)
 	box := e.nameReplyInbox(t, "Name reply refusals", true)

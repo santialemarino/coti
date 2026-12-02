@@ -16,6 +16,7 @@ import (
 )
 
 type quoteClientConfirmer interface {
+	ValidateDestinations(context.Context, repository.Querier, domain.Tenant, domain.Quote, domain.QuoteDeliveryInput) error
 	ValidateForSend(context.Context, repository.Querier, domain.Tenant, domain.Quote, *domain.AssociateQuoteClientInput) error
 	ConfirmForSend(context.Context, repository.Querier, domain.Tenant, domain.Quote, *domain.AssociateQuoteClientInput) error
 }
@@ -79,7 +80,7 @@ func (s *ClientService) ValidateForSend(ctx context.Context, q repository.Querie
 			return err
 		}
 		if len(matches) > 0 {
-			return fmt.Errorf("%w: select the existing contact profile", domain.ErrConflict)
+			return domain.WithCode(domain.CodeContactInUse, domain.ErrConflict)
 		}
 	}
 	tags, err := s.tags.GetByIDs(ctx, q, tenant.AccountID, in.TagIDs)
@@ -92,10 +93,31 @@ func (s *ClientService) ValidateForSend(ctx context.Context, q repository.Querie
 	return nil
 }
 
+// ValidateDestinations prevents disclosure to a verified contact on a different profile.
+func (s *ClientService) ValidateDestinations(ctx context.Context, q repository.Querier, tenant domain.Tenant, quote domain.Quote, in domain.QuoteDeliveryInput) error {
+	clientID := quote.ClientID
+	if in.ClientAssociation != nil {
+		clientID = in.ClientAssociation.ClientID
+	}
+	conflict, err := s.clients.DestinationsBelongToAnotherClient(ctx, q, tenant.AccountID, clientID, deliveryPhones(in), deliveryEmails(in))
+	if err != nil {
+		return err
+	}
+	if conflict {
+		return domain.WithCode(domain.CodeContactInUse, domain.ErrConflict)
+	}
+	return nil
+}
+
 // ConfirmForSend links both records only inside the successful publication transaction.
 func (s *ClientService) ConfirmForSend(ctx context.Context, q repository.Querier, tenant domain.Tenant, quote domain.Quote, in *domain.AssociateQuoteClientInput) error {
 	if err := normalizeSendClient(in); err != nil {
 		return err
+	}
+	if in != nil && in.New != nil {
+		if err := s.clients.LockNewClientContacts(ctx, q, tenant.AccountID, *in.New); err != nil {
+			return err
+		}
 	}
 	if err := s.ValidateForSend(ctx, q, tenant, quote, in); err != nil {
 		return err

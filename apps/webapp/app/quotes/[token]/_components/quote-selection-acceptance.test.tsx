@@ -77,7 +77,7 @@ describe('quote selection acceptance', () => {
       view.getAllByRole('button', { name: `Elegir ${quote.items[0]!.alternatives[0]!.name}` })[0]!,
     );
 
-    expect(view.getByText(messages.quote.recalculating)).toBeTruthy();
+    expect(view.getByRole('status', { name: messages.quote.recalculating })).toBeTruthy();
     expect(view.getByText(/350,00/)).toBeTruthy();
     const accept = view.getByRole('button', {
       name: messages.quote.actions.acceptLabel,

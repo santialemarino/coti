@@ -15,6 +15,7 @@ interface RowActionButtonProps extends Omit<
   /* Both the tooltip body and the accessible name — an icon-only control needs a real name. */
   label: string;
   tone?: 'default' | 'danger';
+  tooltipClassName?: string;
 }
 
 /*
@@ -26,7 +27,7 @@ interface RowActionButtonProps extends Omit<
  * explain the absence instead.
  */
 const RowActionButton = React.forwardRef<HTMLButtonElement, RowActionButtonProps>(
-  ({ icon: Icon, label, tone = 'default', className, ...props }, ref) => (
+  ({ icon: Icon, label, tone = 'default', className, tooltipClassName, ...props }, ref) => (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
@@ -46,7 +47,7 @@ const RowActionButton = React.forwardRef<HTMLButtonElement, RowActionButtonProps
           <Icon aria-hidden="true" className="size-4" />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent className={tooltipClassName}>{label}</TooltipContent>
     </Tooltip>
   ),
 );

@@ -40,6 +40,8 @@ interface SendClientFormProps {
   // A send after the first one keeps the quote's client: it is shown, never chosen.
   readOnly?: boolean;
   hideTags?: boolean;
+  onReadyChange?: (ready: boolean) => void;
+  loadingDestinations?: boolean;
   onContactsChange?: (contacts: { phones: string[]; emails: string[] }) => void;
   onChange: (selection: SendClientSelection | null) => void;
 }
@@ -51,6 +53,8 @@ export function SendClientForm({
   locked = false,
   readOnly = false,
   hideTags = false,
+  onReadyChange,
+  loadingDestinations = false,
   onChange,
   onContactsChange,
 }: SendClientFormProps) {
@@ -155,13 +159,20 @@ export function SendClientForm({
   }, [serializedContacts, onContactsChange, context]);
 
   useEffect(() => {
+    onReadyChange?.(context !== null);
+  }, [context, onReadyChange]);
+
+  useEffect(() => {
     onChange(JSON.parse(serialized) as SendClientSelection | null);
   }, [serialized, onChange]);
   useEffect(() => {
     let active = true;
     setFailed(false);
     setContext(null);
-    Promise.all([getQuoteClientAssociation(quoteId, branchId), getClientDirectory(branchId)])
+    Promise.all([
+      getQuoteClientAssociation(quoteId, branchId),
+      readOnly ? Promise.resolve([]) : getClientDirectory(branchId),
+    ])
       .then(([association, clients]) => {
         if (!active) return;
         const candidates = [
@@ -170,7 +181,11 @@ export function SendClientForm({
           ...clients,
         ];
         const unique = [...new Map(candidates.map((item) => [item.client.id, item])).values()];
-        const initial = association.currentClient;
+        const initial =
+          association.currentClient ??
+          (!readOnly && association.suggestions.length === 1
+            ? association.suggestions[0]
+            : undefined);
         const taxId = initial?.client.taxId || '';
         setDirectory(unique);
         setContext(association);
@@ -193,7 +208,7 @@ export function SendClientForm({
     return () => {
       active = false;
     };
-  }, [quoteId, branchId, form, loadAttempt, t]);
+  }, [quoteId, branchId, form, loadAttempt, readOnly, t]);
 
   function selectClient(id: string) {
     const match = directory.find((item) => item.client.id === id);
@@ -208,14 +223,14 @@ export function SendClientForm({
         {t('clientRetry')}
       </Button>
     );
-  if (!context)
+  if (!context || loadingDestinations)
     return (
       <div
         role="status"
         className="flex items-center gap-x-2 text-paragraph-sm text-foreground-muted"
       >
         <Spinner size="sm" />
-        {t('clientLoading')}
+        {t(context ? 'loadingDestinations' : 'clientLoading')}
       </div>
     );
   return (
@@ -224,7 +239,7 @@ export function SendClientForm({
         disabled={disabled}
         className="flex min-w-0 flex-col pb-4 gap-y-4 border-b border-border"
       >
-        <legend className="mb-3 text-paragraph-sm-medium">{t('clientTitle')}</legend>
+        <legend className="sr-only">{t('clientTitle')}</legend>
         {fixedClient ? (
           <p className="text-paragraph-sm-medium text-foreground">
             {(context.currentClient || selected)?.client.name ||
@@ -233,43 +248,7 @@ export function SendClientForm({
           </p>
         ) : readOnly ? (
           <p className="text-paragraph-sm text-foreground-muted">{t('clientNone')}</p>
-        ) : (
-          <div className="flex items-center justify-between gap-2">
-            {values.mode === 'new' && newConfirmed ? (
-              <p className="text-paragraph-sm-medium">
-                {values.name?.trim() || values.phone || values.email}
-              </p>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center gap-x-2">
-              {values.mode === 'new' && newConfirmed ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setNewConfirmed(false);
-                    form.setValue('mode', 'existing', { shouldValidate: true });
-                  }}
-                  disabled={disabled}
-                >
-                  {t('clientChooseExisting')}
-                </Button>
-              ) : null}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  form.setValue('mode', 'new');
-                  setNewOpen(true);
-                }}
-                disabled={disabled}
-              >
-                {t(values.mode === 'new' && newConfirmed ? 'clientEdit' : 'clientNew')}
-              </Button>
-            </div>
-          </div>
-        )}
+        ) : null}
         {values.mode === 'existing' && !fixedClient && !readOnly ? (
           <FormField
             control={form.control}
@@ -297,6 +276,37 @@ export function SendClientForm({
               </FormItem>
             )}
           />
+        ) : null}
+        {!fixedClient && !readOnly && !context.currentClient && context.suggestions.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {values.mode === 'new' && newConfirmed ? (
+              <>
+                <p className="text-paragraph-sm-medium">
+                  {values.name?.trim() || values.phone || values.email}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setNewConfirmed(false);
+                    form.setValue('mode', 'existing', { shouldValidate: true });
+                  }}
+                >
+                  {t('clientChooseExisting')}
+                </Button>
+              </>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                form.setValue('mode', 'new');
+                setNewOpen(true);
+              }}
+            >
+              {t(values.mode === 'new' && newConfirmed ? 'clientEdit' : 'clientNew')}
+            </Button>
+          </div>
         ) : null}
         <Dialog
           open={newOpen}

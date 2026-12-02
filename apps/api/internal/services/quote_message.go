@@ -14,6 +14,7 @@ import (
 
 // contactLikeName matches a name that is only a phone number.
 var contactLikeName = regexp.MustCompile(`^\+?[0-9 ()-]+$`)
+var legacyNamePhoneSuffix = regexp.MustCompile(` \(\+?[0-9]{8,15}\)$`)
 
 // quoteMessageMaxItems is how many lines a quote message lists before «y N más».
 const quoteMessageMaxItems = 8
@@ -41,12 +42,12 @@ type quoteMessageContent struct {
 
 func newQuoteMessageContent(payload domain.QuoteRepresentationPayload, validUntil *time.Time) quoteMessageContent {
 	content := quoteMessageContent{Greeting: "Hola.",
-		Intro: payload.Supplier.Name + " te envía la cotización de tu pedido:",
+		Intro: "Te enviamos la cotización de tu pedido:",
 		Total: "Total: " + formatCommercialMoney(payload.Currency, payload.Total),
 	}
 	// A profile named after its phone or email is not greeted by it.
 	if payload.Customer.Name != nil {
-		name := strings.TrimSpace(*payload.Customer.Name)
+		name := strings.TrimSpace(legacyNamePhoneSuffix.ReplaceAllString(strings.TrimSpace(*payload.Customer.Name), ""))
 		if name != "" && !strings.Contains(name, "@") && !contactLikeName.MatchString(name) {
 			content.Greeting = "Hola, " + name + "."
 		}
@@ -100,7 +101,7 @@ func buildQuoteWhatsAppMessage(payload domain.QuoteRepresentationPayload, validU
 	}
 	b.WriteString(content.Total + "\n" + content.Validity + "\n\n")
 	if stage == quoteMessageInvitation {
-		b.WriteString("Para aceptarla y seguir tus pedidos online, creá tu cuenta en " +
+		b.WriteString("Si querés consultar tus cotizaciones y seguir tus pedidos en línea, creá tu cuenta en " +
 			payload.Supplier.Name + ":\n" + domain.QuotePublicURLPlaceholder +
 			"\n\nTambién podés responder este mensaje para confirmarla o pedir cambios.")
 		return b.String()
@@ -143,7 +144,7 @@ func buildQuoteEmail(payload domain.QuoteRepresentationPayload, validUntil *time
 	email.Closing = []string{summary}
 	if stage == quoteMessageInvitation {
 		email.Closing = append(email.Closing,
-			"Para aceptarla y seguir tus pedidos online, creá tu cuenta en "+payload.Supplier.Name+
+			"Si querés consultar tus cotizaciones y seguir tus pedidos en línea, creá tu cuenta en "+payload.Supplier.Name+
 				". También podés responder este correo para confirmarla o pedir cambios.")
 		email.ActionLabel = "Crear mi cuenta"
 	}

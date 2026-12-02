@@ -173,6 +173,8 @@ type HandlerDecisionNote struct {
 
 // HandlerDecisionReview is a handler run as the conversation panel shows it.
 type HandlerDecisionReview struct {
+	AcceptanceHolds []ReplyAcceptanceHold
+	ReplyAcceptance *ReplyAcceptance
 	VersionID       uuid.UUID
 	Interpretation  string
 	Outcome         HandlerOutcome

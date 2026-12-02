@@ -40,8 +40,11 @@ import { getClient, getClientFiscal, getClientTags } from '@/lib/api/clients';
 import { ApiError, errorCodeOf } from '@/lib/api/errors';
 import type { ClientFiscal } from '@/lib/api/invoicing';
 import { formatRfqReference } from '@/lib/api/rfqs';
+import { getSession } from '@/lib/auth/session';
+import { ADMIN_ROLE } from '@/lib/constants/auth';
 import { getFormatters } from '@/lib/i18n/formatters-server';
 import { generatePageMetadata } from '@/lib/utils/page';
+import { ClientDeleteDialog } from './_components/client-delete-dialog';
 
 const INVOICE_STATUS_TONE: Record<
   SaleInvoiceStatus,
@@ -63,7 +66,7 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
   let availableTags: ClientTag[];
   let fiscal: ClientFiscal | null;
   // A client's fiscal data only serves invoicing with Coti, so it is not even read while that is off.
-  const account = await getAccount();
+  const [account, session] = await Promise.all([getAccount(), getSession()]);
   try {
     [profile, availableTags, fiscal] = await Promise.all([
       getClient(id),
@@ -91,7 +94,16 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
         <PageHeader
           title={name}
           description={t(fiscal ? 'profile.description' : 'profile.descriptionWithoutFiscal')}
-          actions={<Badge tone="success">{t('salesCount', { total: profile.sales.length })}</Badge>}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {!registered &&
+              (profile.client.originChannel === 'WHATSAPP' ||
+                profile.client.originChannel === 'EMAIL') ? (
+                <Badge tone="neutral">{t('provisionalProfile')}</Badge>
+              ) : null}
+              <Badge tone="success">{t('salesCount', { total: profile.sales.length })}</Badge>
+            </div>
+          }
         />
       </div>
 
@@ -110,6 +122,9 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
                 email={profile.client.email}
               />
               <ClientMergeDialog clientId={id} name={name} taxId={profile.client.taxId ?? null} />
+              {session?.role === ADMIN_ROLE && !registered ? (
+                <ClientDeleteDialog clientId={id} name={name} />
+              ) : null}
             </div>
             <div className="flex items-start gap-x-3">
               <PhoneIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />

@@ -287,15 +287,30 @@ func (s *WhatsAppInboundService) ingestOne(
 				ProviderReceivedAt: message.ProviderReceivedAt,
 			}
 			hints := channelClientData(message.Body, message.SenderLabel)
+			if hints.DisplayName != nil {
+				name := strings.TrimSuffix(*hints.DisplayName, " ("+message.SenderID+")")
+				hints.DisplayName = &name
+			}
+			var pending *domain.PendingNameRequest
+			var name string
 			var joined *domain.QuoteMessage
 			var err error
-			if s.choices != nil {
+			resolver, canResolveName := s.contacts.(inboundNameReplyResolver)
+			nameEligible := canResolveName && !message.ConversationOnly && message.Media == nil && !requestsNewOrder(message.Body)
+			explicitName := nameEligible && explicitlyNamesContact(message.Body)
+			if explicitName {
+				pending, name, err = resolver.NameReply(ctx, q, route, domain.ChannelTypeWhatsApp, "+"+strings.TrimPrefix(message.SenderID, "+"), message.Body)
+				if err != nil {
+					return err
+				}
+			}
+			if pending == nil && s.choices != nil {
 				choice, err = s.choices.admit(ctx, q, route, message)
 				if err != nil {
 					return err
 				}
 			}
-			if choice == nil {
+			if pending == nil && choice == nil {
 				joined, err = s.joinConversation(ctx, q, route, message)
 			}
 			if err != nil {
@@ -304,10 +319,7 @@ func (s *WhatsAppInboundService) ingestOne(
 			if joined == nil && message.ConversationOnly {
 				return errInboundNoConversation
 			}
-			var pending *domain.PendingNameRequest
-			var name string
-			if resolver, ok := s.contacts.(inboundNameReplyResolver); ok && joined == nil && choice == nil &&
-				message.Media == nil && !requestsNewOrder(message.Body) {
+			if nameEligible && !explicitName && joined == nil && choice == nil {
 				pending, name, err = resolver.NameReply(ctx, q, route, domain.ChannelTypeWhatsApp, "+"+strings.TrimPrefix(message.SenderID, "+"), message.Body)
 				if err != nil {
 					return err

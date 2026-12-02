@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { isValidPhoneNumber } from 'libphonenumber-js/min';
-import { MailIcon, MessageCircleIcon, RefreshCwIcon, SendIcon } from 'lucide-react';
+import { MailIcon, MessageCircleIcon, RefreshCwIcon, SendIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -22,6 +22,8 @@ import {
   Label,
   MultiCombobox,
   PendingButton,
+  RowActionButton,
+  Spinner,
   Textarea,
 } from '@repo/ui/components';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
@@ -103,6 +105,8 @@ export function SendQuoteDialog({
   const message = useApiErrorMessage('rfqs.detail.send');
   const { isAdmin } = useRfqList();
   const [open, setOpen] = useState(false);
+  const [clientReady, setClientReady] = useState(false);
+  const [initialPresetReady, setInitialPresetReady] = useState(false);
   const [clientSelection, setClientSelection] = useState<SendClientSelection | null>(null);
   const [contacts, setContacts] = useState<Contacts>({ phones: [], emails: [] });
   const [preset, setPreset] = useState<QuoteDeliveryPreset | null>(null);
@@ -119,6 +123,7 @@ export function SendQuoteDialog({
   const [editing, setEditing] = useState(false);
   const touched = useRef(false);
   const presetRequest = useRef(0);
+  const templateRequest = useRef(0);
   const sendAttempt = useRef<{ payload: string; key: string } | null>(null);
   const followup = mode === 'FOLLOWUP';
   const quoteId = detail.quote?.id ?? null;
@@ -127,8 +132,8 @@ export function SendQuoteDialog({
   const blockedWhatsApp = usedPhones.length > 0;
   const blockedEmail = usedEmails.length > 0;
   const allUsed = mode === 'OTHER_MEDIUM' && blockedWhatsApp && blockedEmail;
-  const phoneOptions = [...new Set([...selection.phones, ...contacts.phones])];
-  const emailOptions = [...new Set([...selection.emails, ...contacts.emails])];
+  const phoneOptions = [...new Set([...contacts.phones, ...(preset?.phones ?? [])])];
+  const emailOptions = [...new Set([...contacts.emails, ...(preset?.emails ?? [])])];
   const canSend =
     !!quoteId &&
     preset !== null &&
@@ -164,20 +169,24 @@ export function SendQuoteDialog({
 
   // The client chosen in the dialog decides a first send's preset; later modes keep the quote's.
   const chosenClientId = mode === 'FIRST' ? (clientSelection?.clientId ?? null) : null;
+  const ready = clientReady && preset !== null && !loadingTemplate;
   useEffect(() => {
-    if (!open || !quoteId) return;
+    if (!open || !quoteId || !clientReady) return;
     const request = ++presetRequest.current;
+    touched.current = false;
     setPreset(null);
     fetchDeliveryPreset(quoteId, branchId, mode, chosenClientId)
       .then((next) => {
-        if (request === presetRequest.current) setPreset(next);
+        if (request !== presetRequest.current) return;
+        setPreset(next);
+        setInitialPresetReady(true);
       })
       .catch((error) => {
         if (request !== presetRequest.current) return;
         toast.error(message(errorCodeOf(error)));
         setOpen(false);
       });
-  }, [open, quoteId, branchId, mode, chosenClientId, message]);
+  }, [open, quoteId, branchId, mode, chosenClientId, clientReady, message]);
 
   useEffect(() => {
     if (!preset || touched.current) return;
@@ -191,10 +200,14 @@ export function SendQuoteDialog({
 
   function handleOpenChange(next: boolean) {
     if (sending) return;
+    ++presetRequest.current;
+    const request = ++templateRequest.current;
     if (next) {
       touched.current = false;
       sendAttempt.current = null;
       setClientSelection(null);
+      setClientReady(false);
+      setInitialPresetReady(false);
       setPreset(null);
       setDraft('');
       setEditing(false);
@@ -204,14 +217,18 @@ export function SendQuoteDialog({
         setLoadingTemplate(true);
         void draftQuoteFollowup(quoteId, branchId)
           .then((result) => {
+            if (request !== templateRequest.current) return;
             setDraft(result.message);
             setTemplateConfigured(result.templateConfigured === true);
           })
           .catch((error) => {
+            if (request !== templateRequest.current) return;
             toast.error(message(errorCodeOf(error)));
             setOpen(false);
           })
-          .finally(() => setLoadingTemplate(false));
+          .finally(() => {
+            if (request === templateRequest.current) setLoadingTemplate(false);
+          });
       }
     }
     setOpen(next);
@@ -294,77 +311,84 @@ export function SendQuoteDialog({
                 readOnly={mode !== 'FIRST'}
                 hideTags={mode !== 'FIRST'}
                 onChange={setClientSelection}
+                onReadyChange={setClientReady}
+                loadingDestinations={!initialPresetReady || loadingTemplate}
                 onContactsChange={adoptContacts}
               />
             ) : null}
-            {followup ? (
-              <div className="flex flex-col gap-y-3">
-                {editing ? (
-                  <Textarea
-                    aria-label={tf('draft.label')}
-                    maxLength={2000}
-                    value={draft}
-                    disabled={sending || loadingTemplate}
-                    onChange={(e) => setDraft(e.target.value)}
-                  />
-                ) : (
-                  <p className="whitespace-pre-wrap text-paragraph-sm">
-                    {loadingTemplate ? tf('loading') : draft}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={sending || loadingTemplate}
-                    onClick={() => setEditing((v) => !v)}
-                  >
-                    {tf(editing ? 'doneEditing' : 'edit')}
-                  </Button>
-                  <CopyButton
-                    value={draft}
-                    labels={{ copy: tf('draft.copy'), copied: tf('draft.copied') }}
-                    onCopyError={() => toast.error(tf('draft.copyFailed'))}
-                  />
-                  {!templateConfigured && isAdmin ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={ROUTES.accountSettings + '#followup-template'}>
-                        {tf('configure')}
-                      </Link>
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
+            {clientReady && initialPresetReady && !ready && !loadingTemplate ? (
+              <Spinner size="sm" label={t('loadingDestinations')} />
             ) : null}
-            {allUsed ? <Callout tone="info">{t('allUsed')}</Callout> : null}
-            <fieldset disabled={sending || preset === null} className="flex flex-col gap-y-4">
-              <DestinationField
-                kind="whatsapp"
-                checked={selection.whatsapp}
-                values={selection.phones}
-                options={phoneOptions}
-                used={usedPhones}
-                onCheckedChange={(whatsapp) => update({ whatsapp })}
-                onValuesChange={(phones) => update({ phones })}
-              />
-              <DestinationField
-                kind="email"
-                checked={selection.email}
-                values={selection.emails}
-                options={emailOptions}
-                used={usedEmails}
-                onCheckedChange={(email) => update({ email })}
-                onValuesChange={(emails) => update({ emails })}
-              />
-              {selection.email && branchMissesEmail ? (
-                <SetupNotice issue="BRANCH_EMAIL" isAdmin={isAdmin} />
+            <div className={ready ? 'flex flex-col gap-y-4' : 'hidden'}>
+              {followup ? (
+                <div className="flex flex-col gap-y-3">
+                  {editing ? (
+                    <Textarea
+                      aria-label={tf('draft.label')}
+                      maxLength={2000}
+                      value={draft}
+                      disabled={sending || loadingTemplate}
+                      onChange={(e) => setDraft(e.target.value)}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap text-paragraph-sm">
+                      {loadingTemplate ? tf('loading') : draft}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={sending || loadingTemplate}
+                      onClick={() => setEditing((v) => !v)}
+                    >
+                      {tf(editing ? 'doneEditing' : 'edit')}
+                    </Button>
+                    <CopyButton
+                      value={draft}
+                      labels={{ copy: tf('draft.copy'), copied: tf('draft.copied') }}
+                      onCopyError={() => toast.error(tf('draft.copyFailed'))}
+                    />
+                    {!templateConfigured && isAdmin ? (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={ROUTES.accountSettings + '#followup-template'}>
+                          {tf('configure')}
+                        </Link>
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
-              {preset && preset.source !== 'NONE' && mode !== 'OTHER_MEDIUM' ? (
-                <p className="text-paragraph-xs text-foreground-muted">
-                  {t(`presetSource.${preset.source}`)}
-                </p>
-              ) : null}
-            </fieldset>
+              {allUsed ? <Callout tone="info">{t('allUsed')}</Callout> : null}
+              <fieldset disabled={sending || preset === null} className="flex flex-col gap-y-4">
+                <DestinationField
+                  kind="whatsapp"
+                  checked={selection.whatsapp}
+                  values={selection.phones}
+                  options={phoneOptions}
+                  used={usedPhones}
+                  onCheckedChange={(whatsapp) => update({ whatsapp })}
+                  onValuesChange={(phones) => update({ phones })}
+                />
+                <DestinationField
+                  kind="email"
+                  checked={selection.email}
+                  values={selection.emails}
+                  options={emailOptions}
+                  used={usedEmails}
+                  onCheckedChange={(email) => update({ email })}
+                  onValuesChange={(emails) => update({ emails })}
+                />
+                {selection.email && branchMissesEmail ? (
+                  <SetupNotice issue="BRANCH_EMAIL" isAdmin={isAdmin} />
+                ) : null}
+                {preset && preset.source !== 'NONE' && mode !== 'OTHER_MEDIUM' ? (
+                  <p className="text-paragraph-xs text-foreground-muted">
+                    {t(`presetSource.${preset.source}`)}
+                  </p>
+                ) : null}
+              </fieldset>
+            </div>
             {!followup ? (
               <div className="flex items-center justify-between p-3 bg-sunken rounded-lg text-paragraph-sm">
                 <span>{formatRfqReference(detail.rfq.quote_number) ?? t('numberPending')}</span>
@@ -426,12 +450,19 @@ function DestinationField({
   const label = t(whatsapp ? 'phoneLabel' : 'emailLabel');
   const valid = (value: string) =>
     whatsapp ? isValidPhoneNumber(value) : EMAIL_PATTERN.test(value.trim());
-  const multiple = options.length > 1;
+  const multiple = options.length > 1 || values.length > 1;
+  const available = [...new Set([...values, ...options])];
   const Icon = whatsapp ? MessageCircleIcon : MailIcon;
   const landlineNotice = {
     message: tPhone('landline'),
     action: (mobile: string) => tPhone('useMobile', { number: mobile }),
   };
+
+  function remove(value: string) {
+    const remaining = values.filter((selected) => selected !== value);
+    onValuesChange(remaining);
+    if (remaining.length === 0) onCheckedChange(false);
+  }
 
   function add() {
     const value = draft.trim();
@@ -464,36 +495,66 @@ function DestinationField({
               id={id}
               values={values}
               onValuesChange={onValuesChange}
-              options={options.map((value) => ({ value, label: value }))}
+              options={available.map((value) => ({ value, label: value }))}
               placeholder={label}
               summaryLabel={(count) => t('selectedRecipients', { count })}
               clearLabel={t('clearRecipients')}
               aria-label={label}
             />
-          ) : whatsapp ? (
-            <PhoneInput
-              id={id}
-              value={values[0] ?? ''}
-              onChange={(v) => onValuesChange(v ? [v] : [])}
-              aria-label={label}
-              countryLabel={tPhone('country')}
-              countrySearchPlaceholder={tPhone('countrySearch')}
-              countryEmptyLabel={tPhone('countryEmpty')}
-              landlineNotice={landlineNotice}
-            />
           ) : (
-            <Input
-              id={id}
-              type="email"
-              value={values[0] ?? ''}
-              onChange={(e) => onValuesChange(e.target.value ? [e.target.value] : [])}
-              aria-label={label}
-              placeholder={t('emailPlaceholder')}
-            />
+            <div className="flex items-start gap-x-2">
+              <div className="min-w-0 flex-1">
+                {whatsapp ? (
+                  <PhoneInput
+                    id={id}
+                    value={values[0] ?? ''}
+                    onChange={(v) => onValuesChange(v ? [v] : [])}
+                    aria-label={label}
+                    countryLabel={tPhone('country')}
+                    countrySearchPlaceholder={tPhone('countrySearch')}
+                    countryEmptyLabel={tPhone('countryEmpty')}
+                    landlineNotice={landlineNotice}
+                  />
+                ) : (
+                  <Input
+                    id={id}
+                    type="email"
+                    value={values[0] ?? ''}
+                    onChange={(e) => onValuesChange(e.target.value ? [e.target.value] : [])}
+                    aria-label={label}
+                    placeholder={t('emailPlaceholder')}
+                  />
+                )}
+              </div>
+              {values[0] ? (
+                <RowActionButton
+                  icon={XIcon}
+                  label={t('removeRecipient')}
+                  onClick={() => remove(values[0]!)}
+                />
+              ) : null}
+            </div>
           )}
+          {multiple && values.length > 0 ? (
+            <ul className="flex flex-wrap gap-1">
+              {values.map((value) => (
+                <li
+                  key={value}
+                  className="flex min-w-0 items-center gap-x-1 rounded-md bg-sunken pl-2"
+                >
+                  <span className="min-w-0 wrap-anywhere text-paragraph-xs">{value}</span>
+                  <RowActionButton
+                    icon={XIcon}
+                    label={t('removeNamedRecipient', { value })}
+                    onClick={() => remove(value)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {multiple ? (
             <p className="text-paragraph-xs text-foreground-muted">
-              {t('onlySelected', { selected: values.length, total: options.length })}
+              {t('onlySelected', { selected: values.length, total: available.length })}
             </p>
           ) : null}
           {adding ? (

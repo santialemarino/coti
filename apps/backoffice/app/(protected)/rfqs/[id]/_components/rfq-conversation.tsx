@@ -50,6 +50,7 @@ interface MessageListProps {
 function MessageList({ messages }: MessageListProps) {
   const fmt = useFormatters();
   const t = useTranslations('rfqs.detail.conversation');
+  const tChannel = useTranslations('rfqs.channels');
 
   return (
     <ul className="flex flex-col gap-y-2">
@@ -66,7 +67,11 @@ function MessageList({ messages }: MessageListProps) {
           >
             <MetaList
               className="text-paragraph-xs"
-              items={[fromSeller ? t('seller') : t('customer'), fmt.timestamp(message.received_at)]}
+              items={[
+                fromSeller ? t('seller') : t('customer'),
+                message.channel ? tChannel(message.channel.toLowerCase()) : null,
+                fmt.timestamp(message.received_at),
+              ]}
             />
             <p className="text-paragraph-sm text-foreground whitespace-pre-line wrap-anywhere">
               {message.body.replaceAll(QUOTE_LINK_PLACEHOLDER, t('quoteLink'))}

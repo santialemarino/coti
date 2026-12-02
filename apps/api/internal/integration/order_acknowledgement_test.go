@@ -14,7 +14,7 @@ import (
 
 const (
 	acknowledgement         = "Recibimos tu mensaje, un vendedor te responde a la brevedad."
-	acknowledgementWithName = acknowledgement + " Para registrar tus pedidos a tu nombre, respondé solo con tu nombre y apellido."
+	acknowledgementWithName = acknowledgement + " Para registrar tus pedidos a tu nombre, respondé con «Nombre y apellido:» seguido de tu nombre completo."
 )
 
 func (b *nameReplyInbox) deliver(t *testing.T, externalID, sender, body string) {
