@@ -2213,6 +2213,34 @@
           "QUOTE_ALREADY_PAID": "Esta venta está cobrada y no se puede reactivar. Desmarcá el cobro en «Cierre de la venta» y volvé a intentar."
         }
       },
+      "summary": {
+        "noClient": "Sin cliente asociado",
+        "moreActions": "Más acciones",
+        "archive": "Archivar pedido",
+        "total": "Total",
+        "materials": "Materiales",
+        "lines": "{count, plural, one {# línea · {review} para revisar} other {# líneas · {review} para revisar}}",
+        "version": "Versión",
+        "validity": "Vigencia",
+        "expiry": {
+          "date": "Vence el {date}",
+          "today": "Vence hoy",
+          "tomorrow": "Vence mañana",
+          "expired": "Venció el {date}"
+        },
+        "time": {
+          "arrived": "Llegó",
+          "sent": "Enviada",
+          "changed": "Pidió cambios",
+          "accepted": "Aceptada",
+          "rejected": "Rechazada",
+          "paid": "Cobrada"
+        },
+        "opened": "Vista",
+        "unopened": "Sin abrir",
+        "branch": "Sucursal",
+        "seller": "Vendedor"
+      },
       "sections": {
         "label": "Detalles del pedido",
         "client": "Cliente",

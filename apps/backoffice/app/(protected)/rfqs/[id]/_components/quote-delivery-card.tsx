@@ -29,6 +29,7 @@ interface QuoteDeliveryCardProps {
   onSent: () => Promise<void>;
   /* Whether the order's branch has no mailbox for a customer's reply to reach. */
   branchMissesEmail?: boolean;
+  showSummary?: boolean;
 }
 
 /*
@@ -40,6 +41,7 @@ export function QuoteDeliveryCard({
   detail,
   onSent,
   branchMissesEmail = false,
+  showSummary = true,
 }: QuoteDeliveryCardProps) {
   const t = useTranslations('rfqs.detail.quoteCard');
   const { isAdmin } = useRfqList();
@@ -59,21 +61,31 @@ export function QuoteDeliveryCard({
       delivery.public_url,
   );
 
+  const lifecycleVisible =
+    canAct &&
+    (quote.current_status === 'SENT' ||
+      quote.current_status === 'ACCEPTED' ||
+      quote.current_status === 'REJECTED');
+  if (!showSummary && !liveDelivery && !lifecycleVisible && !(canSendQuote && branchMissesEmail))
+    return null;
+
   return (
     <Card>
-      <CardHeader>
-        <div className="flex items-start justify-between gap-x-4">
-          <div className="flex min-w-0 flex-col gap-y-1">
-            <CardTitle>
-              {t('title', {
-                reference: formatRfqReference(detail.rfq.quote_number) ?? t('numberPending'),
-              })}
-            </CardTitle>
-            <CardDescription>{t('version', { version: version.version_number })}</CardDescription>
+      {showSummary ? (
+        <CardHeader>
+          <div className="flex items-start justify-between gap-x-4">
+            <div className="flex min-w-0 flex-col gap-y-1">
+              <CardTitle>
+                {t('title', {
+                  reference: formatRfqReference(detail.rfq.quote_number) ?? t('numberPending'),
+                })}
+              </CardTitle>
+              <CardDescription>{t('version', { version: version.version_number })}</CardDescription>
+            </div>
+            <RfqStatusBadge status={normalizeRfqStatus(quote.current_status)} size="sm" />
           </div>
-          <RfqStatusBadge status={normalizeRfqStatus(quote.current_status)} size="sm" />
-        </div>
-      </CardHeader>
+        </CardHeader>
+      ) : null}
       {canSendQuote && branchMissesEmail ? (
         <CardContent>
           <SetupNotice issue="BRANCH_EMAIL" isAdmin={isAdmin} />
@@ -106,9 +118,9 @@ export function QuoteDeliveryCard({
               </>
             ) : null}
           </div>
-        ) : (
+        ) : showSummary ? (
           <p className="text-paragraph-sm text-foreground-muted">{t('unavailable')}</p>
-        )}
+        ) : null}
         {canAct ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <QuoteLifecycleActions

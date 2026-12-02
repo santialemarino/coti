@@ -93,6 +93,7 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
             </Suspense>
           ) : null
         }
+        multiBranch={branches.length > 1}
         branchMissesEmail={!!branch && missesBranchEmail(branch)}
         invoicingEnabled={account.invoicingEnabled}
         invoiceOnPayment={account.invoiceOnPayment}

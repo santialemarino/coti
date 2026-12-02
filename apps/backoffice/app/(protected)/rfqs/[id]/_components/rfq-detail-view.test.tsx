@@ -33,7 +33,7 @@ vi.mock('./rfq-items-table', () => ({ RfqItemsTable: vi.fn(() => null) }));
 vi.mock('@/app/(protected)/rfqs/[id]/_components/combo-suggestions', () => ({
   ComboSuggestions: () => null,
 }));
-vi.mock('./rfq-detail-header', () => ({ RfqDetailHeader: () => null }));
+vi.mock('./rfq-summary', () => ({ RfqSummary: () => null }));
 vi.mock('./invoice-card', () => ({
   InvoiceCard: ({ readOnly }: { readOnly?: boolean }) => (
     <div data-testid="invoice-card" data-read-only={String(Boolean(readOnly))} />
