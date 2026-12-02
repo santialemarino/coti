@@ -79,6 +79,24 @@ func (r *ClientContactRepository) ClaimNameRequest(ctx context.Context, q Querie
 	return &id, err
 }
 
+// ConversationSender reads the latest provider message behind the given conversation messages,
+// on a WhatsApp or email channel of the branch; nil when none came through one.
+func (r *ClientContactRepository) ConversationSender(ctx context.Context, q Querier, accountID, branchID uuid.UUID, messageIDs []uuid.UUID) (*domain.ConversationSender, error) {
+	var sender domain.ConversationSender
+	err := q.QueryRow(ctx, `SELECT m.channel_id, c.type, m.sender_id, COALESCE(m.email_message_id,''), COALESCE(m.payload->>'subject','')
+ FROM inbound_channel_message m JOIN channel c ON c.account_id=m.account_id AND c.branch_id=m.branch_id AND c.id=m.channel_id
+ WHERE m.account_id=$1 AND m.branch_id=$2 AND m.quote_message_id=ANY($3) AND c.type IN ('WHATSAPP','EMAIL')
+ ORDER BY m.provider_received_at DESC, m.id DESC LIMIT 1`, accountID, branchID, messageIDs).
+		Scan(&sender.ChannelID, &sender.ChannelType, &sender.SenderID, &sender.EmailMessageID, &sender.Subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sender, nil
+}
+
 // ClaimOrderAcknowledgement marks an order of the branch as acknowledged and reports whether this
 // call was the one that did, so the acknowledgement goes out at most once.
 func (r *ClientContactRepository) ClaimOrderAcknowledgement(ctx context.Context, q Querier, route domain.InboundChannelRoute, rfqID uuid.UUID) (bool, error) {

@@ -310,7 +310,10 @@ Every message that opens an order also gets the fixed receipt acknowledgement (d
 «Recibimos tu mensaje, un vendedor te responde a la brevedad.», by the same channel. When the name
 question is due too, both go as one message. `rfq.acknowledged_at` is claimed before sending, so a
 retried delivery never repeats it; a reply to a quote, a name reply, a message that is not an order
-and automated mail get none. By email it threads like the name prompt.
+and automated mail get none. By email it threads like the name prompt. An order the conversation
+handler opens from a reply it reads as a separate order (an accepted sale's customer asking for more)
+gets the same acknowledgement once that order exists, sent to the sender of the batch's latest
+message; a failed send is logged and never re-runs the batch.
 
 By email the prompt answers as the supplier: it goes through the platform mailer (the only address the
 provider lets Coti send as) with the supplier's name as the sender name, the customer's own subject answered ("Re: <subject>", or
