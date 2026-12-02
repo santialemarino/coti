@@ -13,22 +13,37 @@ import (
 )
 
 type fakeClientProfiles struct {
-	requestContact domain.ClientContactHints
-	clients        map[uuid.UUID]domain.Client
-	matches        []domain.Client
-	created        *domain.NewClient
-	findPhone      *string
-	findEmail      *string
-	summaries      []domain.ClientSummary
-	acceptedSales  []domain.ClientSale
-	registered     bool
-	matched        []contactMatch
+	requestContact    domain.ClientContactHints
+	clients           map[uuid.UUID]domain.Client
+	matches           []domain.Client
+	created           *domain.NewClient
+	findPhone         *string
+	findEmail         *string
+	summaries         []domain.ClientSummary
+	acceptedSales     []domain.ClientSale
+	registered        bool
+	namePending       bool
+	registeredIDs     map[uuid.UUID]bool
+	registrationReads int
+	registrationIDs   []uuid.UUID
+	registrationErr   error
+	matched           []contactMatch
 }
 
 type contactMatch struct {
 	source uuid.UUID
 	kind   domain.ChannelType
 	value  string
+}
+
+func (f *fakeClientProfiles) IsNamePending(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.namePending, nil
+}
+
+func (f *fakeClientProfiles) RegisteredIDs(_ context.Context, _ repository.Querier, _ uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	f.registrationReads++
+	f.registrationIDs = append([]uuid.UUID(nil), ids...)
+	return f.registeredIDs, f.registrationErr
 }
 
 func (f *fakeClientProfiles) IsRegistered(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error) {
@@ -461,6 +476,46 @@ func TestClientService_GetClient_ReportsCustomerAccount(t *testing.T) {
 		}
 		if profile.Registered != registered {
 			t.Fatalf("a CUIT profile with account=%v reads registered=%v", registered, profile.Registered)
+		}
+	}
+}
+
+func TestClientService_GetQuoteAssociation_RegistrationIsBatched(t *testing.T) {
+	h := newClientServiceHarness()
+	currentID, candidateID := uuid.New(), uuid.New()
+	h.clients.clients[currentID] = domain.Client{ID: currentID, AccountID: testAccountID}
+	h.quotes.quote.ClientID = &currentID
+	h.clients.matches = []domain.Client{{ID: currentID, AccountID: testAccountID}, {ID: candidateID, AccountID: testAccountID}}
+	h.clients.registeredIDs = map[uuid.UUID]bool{currentID: true, candidateID: false}
+	association, err := h.service.GetQuoteAssociation(context.Background(), branchTenant(), testQuoteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if association.CurrentClient == nil || !association.CurrentClient.Registered || len(association.Suggestions) != 1 || association.Suggestions[0].Registered {
+		t.Fatalf("registration flags = %#v", association)
+	}
+	if h.clients.registrationReads != 1 || len(h.clients.registrationIDs) != 2 {
+		t.Fatalf("registration reads = %d, ids = %v", h.clients.registrationReads, h.clients.registrationIDs)
+	}
+}
+
+func TestClientService_GetQuoteAssociation_RegistrationFailure(t *testing.T) {
+	h := newClientServiceHarness()
+	want := errors.New("registration read failed")
+	h.clients.matches = []domain.Client{{ID: uuid.New(), AccountID: testAccountID}}
+	h.clients.registrationErr = want
+	if _, err := h.service.GetQuoteAssociation(context.Background(), branchTenant(), testQuoteID); !errors.Is(err, want) {
+		t.Fatalf("error = %v, want %v", err, want)
+	}
+}
+
+func TestClientService_GetClient_ReportsPendingName(t *testing.T) {
+	h := newClientServiceHarness()
+	h.clients.namePending = true
+	for id := range h.clients.clients {
+		profile, err := h.service.GetClient(context.Background(), branchTenant(), id)
+		if err != nil || !profile.NamePending {
+			t.Fatalf("profile = %#v, error = %v", profile, err)
 		}
 	}
 }

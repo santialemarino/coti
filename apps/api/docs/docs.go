@@ -13394,6 +13394,9 @@ const docTemplate = `{
                 "client": {
                     "$ref": "#/definitions/dto.ClientResponse"
                 },
+                "registered": {
+                    "type": "boolean"
+                },
                 "tags": {
                     "type": "array",
                     "items": {
@@ -13446,6 +13449,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dto.ClientTagResponse"
                     }
+                },
+                "name_pending": {
+                    "type": "boolean"
                 },
                 "registered": {
                     "description": "Registered is true when a customer account manages the profile; no seller renames or merges it.",
@@ -13566,6 +13572,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "name_pending": {
+                    "type": "boolean"
+                },
                 "notes": {
                     "type": "string"
                 },
@@ -13574,6 +13583,9 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
+                },
+                "registered": {
+                    "type": "boolean"
                 },
                 "tags": {
                     "type": "array",

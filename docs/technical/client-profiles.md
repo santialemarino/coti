@@ -2,10 +2,10 @@
 
 ## Identity and required data
 
-A supplier has one active commercial profile per CUIT/CUIL. A provisional profile has no fiscal
-identifier; its verified phone or email identifies its channel history. There is no provisional
-boolean. New profiles require at least one phone or email; one the seller leaves unnamed takes the
-name the request carried (a WhatsApp profile name), else its phone, else its email. Seller-created profiles
+A supplier has one active commercial profile per CUIT/CUIL. Profiles created from unknown senders
+begin without a fiscal identifier; their verified phone or email identifies their channel history.
+There is no stored provisional boolean. New profiles require at least one phone or email; one the
+seller leaves unnamed takes the name the request carried (a WhatsApp profile name), else its phone, else its email. Seller-created profiles
 and unknown channel senders never receive a CUIT from seller input or message declarations.
 
 A contact is verified only by proof: the channel a message arrived from (`source` CHANNEL, or a
@@ -18,6 +18,12 @@ history to another.
 
 A **registered** profile is one with a customer account: an active `customer_identity` holding its
 CUIT. A CUIT alone, such as one recorded on a legacy profile, does not make a profile registered.
+
+Client lists and quotation-association matches expose `registered` using that definition. Lists
+and individual profiles also expose `name_pending`: at least one non-retired contact has an account-
+scoped `REQUEST_NAME` outbox entry whose status is not `COMPLETED`. Pending, sending, sent and failed
+requests all count; a completed request or retired contact does not. These flags are derived on read.
+Quotation associations read candidate registration in one batch, including the current client.
 
 Phones are stored in E.164 by `domain.CanonicalPhone`, which writes a ten-digit Argentine number
 (area 11, 2xx or 3xx) in the `+549` form WhatsApp reports, so `+54 11 …` and `+54 9 11 …` are one

@@ -27,6 +27,45 @@ func (r *ClientRepository) FindByTaxID(ctx context.Context, q Querier, accountID
 	return result, rows.Err()
 }
 
+// IsNamePending reports whether a live contact has an unfinished name request.
+func (r *ClientRepository) IsNamePending(ctx context.Context, q Querier, accountID, clientID uuid.UUID) (bool, error) {
+	var result bool
+	err := q.QueryRow(ctx, `SELECT `+namePending("c")+` FROM client c WHERE c.account_id=$1 AND c.id=$2 AND c.merged_into IS NULL`, accountID, clientID).Scan(&result)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, domain.ErrNotFound
+	}
+	return result, err
+}
+
+// RegisteredIDs returns registration status for live profiles in one account-scoped read.
+func (r *ClientRepository) RegisteredIDs(ctx context.Context, q Querier, accountID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	result := make(map[uuid.UUID]bool, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := q.Query(ctx, `SELECT c.id, `+registered("c")+` FROM client c WHERE c.account_id=$1 AND c.id=ANY($2::uuid[]) AND c.merged_into IS NULL`, accountID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var active bool
+		if err := rows.Scan(&id, &active); err != nil {
+			return nil, err
+		}
+		result[id] = active
+	}
+	return result, rows.Err()
+}
+
+func namePending(alias string) string {
+	return `EXISTS(SELECT 1 FROM client_contact cc JOIN client_contact_outbox o
+ ON o.account_id=cc.account_id AND o.kind=cc.kind AND o.value=cc.value
+ AND o.purpose='REQUEST_NAME' AND o.status<>'COMPLETED'
+ WHERE cc.account_id=` + alias + `.account_id AND cc.client_id=` + alias + `.id AND cc.retired_at IS NULL)`
+}
+
 // DestinationsBelongToAnotherClient checks account-level contact associations for the recipient values.
 func (r *ClientRepository) DestinationsBelongToAnotherClient(ctx context.Context, q Querier, accountID uuid.UUID, clientID *uuid.UUID, phones, emails []string) (bool, error) {
 	var conflict bool

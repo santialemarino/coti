@@ -28,7 +28,8 @@ func (r *ClientRepository) ListSummaries(
 	rows, err := q.Query(ctx, `SELECT client.id, client.account_id, client.name, client.phone,
 		client.email, client.origin_channel, client.notes, client.tax_id, client.created_at, client.updated_at,
 		count(quote.id)::integer,
-		max(COALESCE(accepted.accepted_at, quote.updated_at))
+		max(COALESCE(accepted.accepted_at, quote.updated_at)),
+		`+registered("client")+`, `+namePending("client")+`
 		FROM client
 		LEFT JOIN quote ON quote.account_id = client.account_id
 		  AND quote.client_id = client.id
@@ -57,7 +58,7 @@ func (r *ClientRepository) ListSummaries(
 		var origin *string
 		if err := rows.Scan(&summary.ID, &summary.AccountID, &summary.Name, &summary.Phone,
 			&summary.Email, &origin, &summary.Notes, &summary.TaxID, &summary.CreatedAt, &summary.UpdatedAt,
-			&summary.AcceptedQuoteCount, &summary.LastAcceptedAt); err != nil {
+			&summary.AcceptedQuoteCount, &summary.LastAcceptedAt, &summary.Registered, &summary.NamePending); err != nil {
 			return nil, err
 		}
 		setClientOrigin(&summary.Client, origin)
