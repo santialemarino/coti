@@ -17,10 +17,10 @@ import {
 import { followupDue } from '@/app/(protected)/rfqs/_components/followup-badge';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { ComboSuggestions } from '@/app/(protected)/rfqs/[id]/_components/combo-suggestions';
-import { PublicRequestCard } from '@/app/(protected)/rfqs/[id]/_components/public-request-card';
 import { SendQuoteDialog } from '@/app/(protected)/rfqs/[id]/_components/send-quote-dialog';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
+import { useNow } from '@/hooks/use-now';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
 import { errorCodeOf } from '@/lib/api/errors';
 import type { InvoicePreview } from '@/lib/api/invoicing';
@@ -40,16 +40,16 @@ import { useFormatters } from '@/lib/i18n/formatters';
 import { AcceptSentVersionButton } from './accept-sent-version-button';
 import { AppendedOrderCallout } from './appended-order-callout';
 import { CustomerReplyCallout } from './customer-reply-callout';
+import { detailStateOf } from './detail-state';
 import { FollowupCallout } from './followup-callout';
 import { InvoiceCard } from './invoice-card';
 import { QuoteDeliveryCard } from './quote-delivery-card';
 import { ReplyAcceptanceCallout } from './reply-acceptance-callout';
 import { RfqChangeRequestCard } from './rfq-change-request-card';
-import { RfqConversation } from './rfq-conversation';
 import { RfqDetailHeader } from './rfq-detail-header';
 import { RfqItemsTable } from './rfq-items-table';
 import { RfqOriginalRequest } from './rfq-original-request';
-import { RfqStatusTimeline } from './rfq-status-timeline';
+import { RfqReference } from './rfq-reference';
 import { SaleClosureCard } from './sale-closure-card';
 import { SplitOrderCallout } from './split-order-callout';
 
@@ -86,6 +86,7 @@ export function RfqDetailView({
   invoiceOnPayment = false,
 }: RfqDetailViewProps) {
   const router = useRouter();
+  const now = useNow();
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
@@ -117,19 +118,21 @@ export function RfqDetailView({
   const quoteStatus = detail.quote?.current_status ?? null;
   // Business status the seller sees: DRAFT (an internal quote_state) reads as GENERATED here.
   // A requested revision remains a mutable draft until the seller accepts its materials.
-  const rfqStatus = normalizeRfqStatus(detail.rfq.status);
-  // Every edit on an archived quote is refused until it is unarchived, so the screen offers none.
-  const archived = detail.rfq.archived_at != null;
+  const state = detailStateOf(
+    detail,
+    now,
+    initialAttachments?.files.some((file) => file.type === 'IMAGE' || file.type === 'AUDIO') ??
+      false,
+  );
+  const {
+    status: rfqStatus,
+    archived,
+    isCustomerChangeRequest,
+    replyUndoable,
+    sentVersion,
+  } = state;
   const isDraft = !archived && (quoteStatus === 'DRAFT' || quoteStatus === 'CHANGE_REQUESTED');
   const latestClientAction = detail.client_actions?.at(-1);
-  // A customer's messages reach the draft through the conversation handler, which leaves a note.
-  const handlerNote = detail.changes_requested?.handler;
-  const isCustomerChangeRequest =
-    quoteStatus === 'CHANGE_REQUESTED' &&
-    detail.version !== null &&
-    (handlerNote != null ||
-      (latestClientAction?.type === 'REQUEST_CHANGE' &&
-        latestClientAction.version_number === detail.version.version_number - 1));
   const canDiscardAIChanges = !archived && detail.conversation?.can_discard_ai_changes === true;
   const followupOrigin = rfqStatus === 'SENT' ? 'customer' : 'seller';
   // Raising the flag is not activity and any later write clears it, so a flagged quote's
@@ -142,20 +145,6 @@ export function RfqDetailView({
   );
   const reference = formatRfqReference(detail.rfq.quote_number) ?? t('list.numberPending');
   const { acceptanceUnconfirmed = false, customerReply } = mapListItem(detail.rfq);
-  // An acceptance read from a reply can be undone while nothing has closed the sale; the API checks
-  // the send too and answers QUOTE_ACCEPTANCE_NOT_UNDOABLE when it has expired.
-  const replyUndoable =
-    detail.accepted_by_reply === true &&
-    !detail.rfq.paid_at &&
-    !detail.rfq.invoiced &&
-    !detail.rfq.invoice_pending &&
-    !detail.rfq.invoice_waived_at;
-  // The version the customer received: the one before an open draft, or the current one.
-  const sentVersion = detail.version
-    ? detail.version.is_immutable
-      ? detail.version.version_number
-      : detail.version.version_number - 1
-    : 0;
   const statusKey = `${rfqStatus}:${quoteStatus}`;
   const shownStatusKey = useRef(statusKey);
 
@@ -379,26 +368,17 @@ export function RfqDetailView({
         <AppendedOrderCallout splitting={splitting} onSplit={handleSplitAppended} />
       ) : null}
 
-      <RfqStatusTimeline detail={detail} />
-
-      {detail.publicRequest ? <PublicRequestCard request={detail.publicRequest} /> : null}
-      <RfqOriginalRequest
-        key={detail.rfq.id}
-        initialAttachments={initialAttachments}
-        status={rfqStatus}
-        defaultOpen={
-          rfqStatus === 'RECEIVED' ||
-          rfqStatus === 'FAILED' ||
-          items.length === 0 ||
-          (rfqStatus === 'GENERATED' &&
-            initialAttachments?.files.some(
-              (file) => file.type === 'IMAGE' || file.type === 'AUDIO',
-            ))
-        }
-        rfqId={detail.rfq.id}
-        branchId={branchId}
-        text={detail.publicRequest?.originalText || detail.originalText}
-      />
+      {state.originalOnSurface ? (
+        <RfqOriginalRequest
+          key={detail.rfq.id}
+          rfqId={detail.rfq.id}
+          branchId={branchId}
+          initialAttachments={initialAttachments}
+          status={rfqStatus}
+          defaultOpen
+          text={detail.publicRequest?.originalText || detail.originalText}
+        />
+      ) : null}
 
       <HeightPresence show={Boolean(showFollowup)}>
         {showFollowup ? (
@@ -493,36 +473,11 @@ export function RfqDetailView({
         )}
       </HeightPresence>
 
-      {detail.client_actions
-        ?.filter((action) => action.type === 'REJECT')
-        .map((action) => (
-          <Callout
-            key={action.id}
-            tone="info"
-            title={
-              action.reopened_at
-                ? t('detail.callouts.rejected.historyReopened', {
-                    version: action.version_number,
-                    date: fmt.timestamp(action.created_at),
-                    reopened: fmt.timestamp(action.reopened_at),
-                  })
-                : t('detail.callouts.rejected.history', {
-                    version: action.version_number,
-                    date: fmt.timestamp(action.created_at),
-                  })
-            }
-          >
-            <p className="whitespace-pre-wrap break-words">
-              {action.comment || t('detail.callouts.rejected.noReason')}
-            </p>
-          </Callout>
-        ))}
-
       {rfqStatus === 'CHANGE_REQUESTED' && quoteId && detail.changes_requested ? (
         <RfqChangeRequestCard
           diff={detail.changes_requested}
-          variant={isCustomerChangeRequest ? 'customer-request' : 'seller-revision'}
           conversation={detail.conversation}
+          variant={isCustomerChangeRequest ? 'customer-request' : 'seller-revision'}
           quoteId={quoteId}
           branchId={branchId}
           canDiscard={canDiscardAIChanges}
@@ -545,15 +500,6 @@ export function RfqDetailView({
                 : t('detail.callouts.sellerRevision.description')}
             </Callout>
           )}
-          {quoteId && detail.conversation ? (
-            <RfqConversation
-              conversation={detail.conversation}
-              quoteId={quoteId}
-              branchId={branchId}
-              onChanged={refreshDetail}
-              accepted={rfqStatus === 'ACCEPTED'}
-            />
-          ) : null}
         </>
       )}
 
@@ -649,7 +595,16 @@ export function RfqDetailView({
           ) : null}
         </div>
       )}
-      {clientId && initialDetail.quote?.client_id === clientId ? clientProfileSection : null}
+      <RfqReference
+        key={detail.rfq.id}
+        state={state}
+        detail={detail}
+        initialAttachments={initialAttachments}
+        clientProfile={
+          clientId && initialDetail.quote?.client_id === clientId ? clientProfileSection : null
+        }
+        onChanged={refreshDetail}
+      />
     </div>
   );
 }

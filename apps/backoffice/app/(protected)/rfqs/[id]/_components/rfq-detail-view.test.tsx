@@ -295,6 +295,9 @@ it('shows rejection feedback from its customer action, preserving prior versions
     },
   ];
   const view = renderView(detail);
+  expect(view.queryByText('Compré en otro proveedor.')).toBeNull();
+  expect(view.queryByText(/reabierta el/)).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
   expect(view.getByText('Compré en otro proveedor.')).toBeTruthy();
   expect(view.getAllByText(copy.detail.callouts.rejected.noReason).length).toBeGreaterThan(0);
   expect(view.queryByText('Internal seller note')).toBeNull();
@@ -377,9 +380,7 @@ describe('RfqDetailView tracking', () => {
 
     expect(view.queryByText(copy.detail.timeline.noDeliveries)).toBeNull();
 
-    fireEvent.click(
-      view.getByRole('button', { name: new RegExp(copy.detail.timeline.deliveries) }),
-    );
+    fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
 
     expect(view.getAllByText(copy.detail.timeline.noDeliveries)).toHaveLength(1);
   });
@@ -388,6 +389,8 @@ describe('RfqDetailView tracking', () => {
   it('lays the tracking rail out to run down a narrow screen', () => {
     const view = renderView(makeDetail('QUOTED'));
 
+    expect(view.container.querySelector('[data-slot="stepper"]')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
     expect(
       view.container.querySelector('[data-slot="stepper"]')?.getAttribute('data-orientation'),
     ).toBe('adaptive');

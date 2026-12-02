@@ -22,6 +22,7 @@ import {
 } from '@repo/ui/components';
 import { listRfqAttachments, type RfqAttachmentSnapshot } from '@/lib/api/rfq-attachments';
 import { ATTACHMENT_LINK_REFRESH_MINUTES } from '@/lib/config';
+import { DetailSection } from './detail-section';
 
 interface RfqOriginalRequestProps {
   rfqId: string;
@@ -30,6 +31,7 @@ interface RfqOriginalRequestProps {
   initialAttachments?: RfqAttachmentSnapshot | null;
   defaultOpen?: boolean;
   status?: string;
+  section?: boolean;
 }
 function safeURL(value: string): string | null {
   try {
@@ -46,6 +48,7 @@ export function RfqOriginalRequest({
   initialAttachments = null,
   defaultOpen = false,
   status,
+  section = false,
 }: RfqOriginalRequestProps) {
   const t = useTranslations('rfqs.originalRequest');
   const [loaded, setLoaded] = useState<RfqAttachmentSnapshot | null>(null);
@@ -114,6 +117,102 @@ export function RfqOriginalRequest({
     load();
   }
 
+  const content = (
+    <AnimatedHeight
+      trigger={snapshot ? `ready-${attachments.length}` : error ? 'error' : 'pending'}
+    >
+      <div className="flex flex-col gap-y-4" aria-busy={loading}>
+        {body ? <p className="whitespace-pre-wrap break-words text-paragraph-sm">{body}</p> : null}
+        {error ? (
+          <Callout
+            tone="danger"
+            action={
+              <Button variant="outline" size="sm" onClick={load}>
+                {t('retry')}
+              </Button>
+            }
+          >
+            {t('error')}
+          </Callout>
+        ) : null}
+        {snapshot && !error && !body && !attachments.length ? (
+          <EmptyState icon={InboxIcon} size="inline" title={t('unavailable')} />
+        ) : null}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {attachments.map((attachment) => {
+            const url = safeURL(attachment.url);
+            const name = attachment.name || t('unnamed');
+            return (
+              <div
+                key={attachment.id}
+                className={
+                  hasImageGrid && attachment.type === 'IMAGE'
+                    ? 'flex min-w-0 flex-col gap-y-3'
+                    : 'flex min-w-0 flex-col gap-y-3 sm:col-span-2'
+                }
+              >
+                <div className="flex items-center justify-between gap-x-2">
+                  <span className="min-w-0 text-paragraph-sm wrap-anywhere">{name}</span>
+                  {url ? (
+                    <Button asChild variant="outline" size="sm">
+                      <a href={url} target="_blank" rel="noopener noreferrer">
+                        {t('download')}
+                      </a>
+                    </Button>
+                  ) : null}
+                </div>
+                {attachment.status === 'FAILED' ? (
+                  <p className="text-paragraph-sm text-danger-foreground">{t('manualReview')}</p>
+                ) : null}
+                {url && attachment.type === 'IMAGE' ? (
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
+                  >
+                    <Image
+                      src={url}
+                      alt={name}
+                      width={1200}
+                      height={900}
+                      unoptimized
+                      className="h-64 w-full rounded-lg bg-sunken object-contain"
+                    />
+                  </a>
+                ) : null}
+                {url && attachment.type === 'AUDIO' ? (
+                  <audio
+                    src={url}
+                    controls
+                    preload="none"
+                    className="h-12 w-full"
+                    aria-label={name}
+                    onError={() => handleAudioError(attachment.id)}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </AnimatedHeight>
+  );
+
+  if (section) {
+    return (
+      <DetailSection
+        icon={InboxIcon}
+        title={t('title')}
+        summary={snapshot ? t('attachmentCount', { count: attachments.length }) : undefined}
+        open={open}
+        onOpenChange={handleOpenChange}
+      >
+        {content}
+      </DetailSection>
+    );
+  }
+
   return (
     <Card>
       <Collapsible open={open} onOpenChange={handleOpenChange}>
@@ -126,89 +225,7 @@ export function RfqOriginalRequest({
           </CollapsibleTrigger>
         </CardHeader>
         <CollapsibleContent>
-          <AnimatedHeight
-            trigger={snapshot ? `ready-${attachments.length}` : error ? 'error' : 'pending'}
-          >
-            <CardContent className="flex flex-col pt-4 gap-y-4" aria-busy={loading}>
-              {body ? (
-                <p className="whitespace-pre-wrap break-words text-paragraph-sm">{body}</p>
-              ) : null}
-              {error ? (
-                <Callout
-                  tone="danger"
-                  action={
-                    <Button variant="outline" size="sm" onClick={load}>
-                      {t('retry')}
-                    </Button>
-                  }
-                >
-                  {t('error')}
-                </Callout>
-              ) : null}
-              {snapshot && !error && !body && !attachments.length ? (
-                <EmptyState icon={InboxIcon} size="inline" title={t('unavailable')} />
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {attachments.map((attachment) => {
-                  const url = safeURL(attachment.url);
-                  const name = attachment.name || t('unnamed');
-                  return (
-                    <div
-                      key={attachment.id}
-                      className={
-                        hasImageGrid && attachment.type === 'IMAGE'
-                          ? 'flex min-w-0 flex-col gap-y-3'
-                          : 'flex min-w-0 flex-col gap-y-3 sm:col-span-2'
-                      }
-                    >
-                      <div className="flex items-center justify-between gap-x-2">
-                        <span className="min-w-0 text-paragraph-sm wrap-anywhere">{name}</span>
-                        {url ? (
-                          <Button asChild variant="outline" size="sm">
-                            <a href={url} target="_blank" rel="noopener noreferrer">
-                              {t('download')}
-                            </a>
-                          </Button>
-                        ) : null}
-                      </div>
-                      {attachment.status === 'FAILED' ? (
-                        <p className="text-paragraph-sm text-danger-foreground">
-                          {t('manualReview')}
-                        </p>
-                      ) : null}
-                      {url && attachment.type === 'IMAGE' ? (
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
-                        >
-                          <Image
-                            src={url}
-                            alt={name}
-                            width={1200}
-                            height={900}
-                            unoptimized
-                            className="h-64 w-full rounded-lg bg-sunken object-contain"
-                          />
-                        </a>
-                      ) : null}
-                      {url && attachment.type === 'AUDIO' ? (
-                        <audio
-                          src={url}
-                          controls
-                          preload="none"
-                          className="h-12 w-full"
-                          aria-label={name}
-                          onError={() => handleAudioError(attachment.id)}
-                        />
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </AnimatedHeight>
+          <CardContent className="pt-4">{content}</CardContent>
         </CollapsibleContent>
       </Collapsible>
     </Card>

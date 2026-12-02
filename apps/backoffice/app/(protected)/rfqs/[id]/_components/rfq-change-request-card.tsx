@@ -10,10 +10,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  DropdownChevron,
   Separator,
 } from '@repo/ui/components';
 import type {
@@ -28,6 +24,7 @@ import type {
 } from '@/lib/api/rfqs';
 import { useFormatters } from '@/lib/i18n/formatters';
 import { shortUnit } from '@/lib/utils/units';
+import { DetailSection } from './detail-section';
 import { HandlerRecipeNote } from './handler-recipe-note';
 import { RfqConversation } from './rfq-conversation';
 
@@ -285,27 +282,19 @@ export function RfqChangeRequestCard({
         </section>
 
         {conversation ? (
-          <Collapsible className="min-w-0">
-            <CollapsibleTrigger className="group/panel flex w-full items-center py-1 gap-x-2 rounded-md outline-none text-paragraph-sm-medium text-foreground transition-colors duration-200 ease-out-soft hover:text-primary focus-visible:text-primary">
-              <MessagesSquareIcon aria-hidden="true" className="size-4 text-foreground-muted" />
-              {t('conversation')}
-              <Badge tone="neutral" size="sm">
-                {t('rounds', { count: rounds })}
-              </Badge>
-              <DropdownChevron className="ml-auto group-data-[state=open]/panel:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="pt-3">
-                <RfqConversation
-                  conversation={conversation}
-                  quoteId={quoteId}
-                  branchId={branchId}
-                  onChanged={onChanged}
-                  embedded
-                />
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+          <DetailSection
+            icon={MessagesSquareIcon}
+            title={t('conversation')}
+            summary={t('rounds', { count: rounds })}
+          >
+            <RfqConversation
+              conversation={conversation}
+              quoteId={quoteId}
+              branchId={branchId}
+              onChanged={onChanged}
+              embedded
+            />
+          </DetailSection>
         ) : null}
       </CardContent>
     </Card>
