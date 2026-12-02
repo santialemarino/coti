@@ -2257,6 +2257,7 @@
         }
       },
       "combos": {
+        "refreshing": "Actualizando sugerencias…",
         "title": "Combos sugeridos",
         "description": "La cotización tiene parte de estos combos. Agregá lo que falta como líneas comunes; las promociones se recalculan solas.",
         "missing": "Falta:",

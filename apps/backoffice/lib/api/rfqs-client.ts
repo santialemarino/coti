@@ -753,7 +753,7 @@ interface ComboItemRaw {
   product_unit: string | null;
 }
 
-interface ComboSuggestionRaw {
+export interface ComboSuggestionRaw {
   combo_id: string;
   name: string;
   description: string | null;
@@ -799,13 +799,17 @@ export async function fetchComboSuggestions(
   });
   if (!response.ok) await throwApiError(response);
   const body = (await response.json()) as { items: ComboSuggestionRaw[] };
-  return body.items.map((raw) => ({
+  return body.items.map(mapComboSuggestion);
+}
+
+export function mapComboSuggestion(raw: ComboSuggestionRaw): ComboSuggestion {
+  return {
     comboId: raw.combo_id,
     name: raw.name,
     description: raw.description,
     present: raw.present.map(mapComboItem),
     missing: raw.missing.map(mapComboItem),
-  }));
+  };
 }
 
 // Adds a suggested combo's missing products as priced lines; returns the lines added.

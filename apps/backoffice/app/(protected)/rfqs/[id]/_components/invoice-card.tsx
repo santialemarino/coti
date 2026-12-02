@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import {
+  AnimatedHeight,
   Badge,
   Button,
   Callout,
@@ -81,6 +82,7 @@ interface InvoiceCardProps {
   onWaiverChanged: () => Promise<void>;
   // Bumped when something outside the card changed the invoice, so it reads it again.
   revision?: number;
+  initialPreview?: InvoicePreview | null;
 }
 
 /*
@@ -97,6 +99,7 @@ export function InvoiceCard({
   waiver,
   onWaiverChanged,
   revision = 0,
+  initialPreview = null,
 }: InvoiceCardProps) {
   const fmt = useFormatters();
   const t = useTranslations('invoicing.card');
@@ -104,7 +107,8 @@ export function InvoiceCard({
   const message = useApiErrorMessage('invoicing.card');
   const creditNoteMessage = useApiErrorMessage('invoicing.card.creditNote');
   const { isAdmin } = useRfqList();
-  const [preview, setPreview] = useState<InvoicePreview | null>(null);
+  const [preview, setPreview] = useState<InvoicePreview | null>(initialPreview);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   // ARCA's reasons from the attempt just made, until a reload carries them on the invoice itself.
   const [rejection, setRejection] = useState<string[]>([]);
@@ -118,6 +122,7 @@ export function InvoiceCard({
   // Only the newest read may land: a slower, older one would put back a receiver or a button
   // the seller has already moved past.
   const latestRead = useRef(0);
+  const serverClientId = useRef(clientId);
   const headingRef = useRef<HTMLDivElement>(null);
   const issueButtonRef = useRef<HTMLButtonElement>(null);
   const creditNoteButtonRef = useRef<HTMLButtonElement>(null);
@@ -126,6 +131,7 @@ export function InvoiceCard({
   const load = useCallback(
     async (initial: boolean) => {
       const read = ++latestRead.current;
+      setLoading(true);
       try {
         const result = await getInvoicePreview(quoteId, branchId);
         if (read !== latestRead.current) return;
@@ -135,6 +141,8 @@ export function InvoiceCard({
         if (read !== latestRead.current) return;
         if (initial) setLoadError(message(errorCodeOf(cause)));
         else toast.error(message(errorCodeOf(cause)));
+      } finally {
+        if (read === latestRead.current) setLoading(false);
       }
     },
     [branchId, message, quoteId],
@@ -143,11 +151,16 @@ export function InvoiceCard({
 
   // The client is part of what the invoice says, so a change of client is a new preview.
   useEffect(() => {
-    void load(true);
-  }, [clientId, load, revision]);
+    if (initialPreview && revision === 0 && serverClientId.current === clientId) {
+      setPreview(initialPreview);
+      return;
+    }
+    void load(!initialPreview);
+  }, [clientId, initialPreview, load, revision]);
 
   function markIssued(invoice: Invoice) {
     latestRead.current++;
+    setLoading(false);
     setRejection([]);
     setPreview((current) => (current ? { ...current, invoice, issues: [] } : current));
     // The button that opened the dialog is gone with the draft; focus lands on what replaced it.
@@ -225,184 +238,186 @@ export function InvoiceCard({
                 ? t('draftTitle', { type: preview.type })
                 : t('title')}
           </CardTitle>
+          {loading ? <Spinner size="xs" label={t('loading')} /> : null}
           {testInvoice ? <Badge tone="outline">{tInvoicing('testBadge')}</Badge> : null}
         </div>
         {preview && !issued && !waiver ? <CardDescription>{t('draftHint')}</CardDescription> : null}
         {testInvoice ? <CardDescription>{t('testNote')}</CardDescription> : null}
       </CardHeader>
-      <CardContent>
-        {loadError ? (
-          <Callout tone="danger">{loadError}</Callout>
-        ) : !preview ? (
-          <div className="flex items-center gap-x-2 text-paragraph-sm text-foreground-muted">
-            <Spinner size="sm" />
-            {t('loading')}
-          </div>
-        ) : issued ? (
-          <div className="flex flex-col gap-y-4">
-            {preview.creditedInvoice ? (
-              <CreditedInvoice invoice={preview.creditedInvoice} branchId={branchId} />
-            ) : null}
-            <IssuedInvoice
-              invoice={issued}
-              branchId={branchId}
-              rejection={creditNoteRejection}
-              onRecovered={() => void reload()}
-              // A credit note goes to the invoice's environment, which only a server set to it reaches.
-              creditable={issued.environment === preview.environment}
-              onCreditNote={() => setConfirmingCreditNote(true)}
-              creditNoting={creditNoting}
-              creditNoteButtonRef={creditNoteButtonRef}
-            />
-          </div>
-        ) : waiver && preview.invoice?.status !== 'PENDING' ? (
-          <Callout
-            tone="info"
-            title={t('waiver.title')}
-            action={
-              readOnly ? undefined : (
-                <PendingButton
-                  variant="outline"
-                  size="sm"
-                  pending={waiving}
-                  pendingLabel={t('waiver.undoing')}
-                  onClick={() => setWaived(false)}
-                >
-                  {t('waiver.undo')}
-                </PendingButton>
-              )
-            }
-          >
-            {t('waiver.body', { name: waiver.by ?? '', date: fmt.date(waiver.at) })}
-          </Callout>
-        ) : (
-          <div className="flex flex-col gap-y-4">
-            {preview.creditedInvoice ? (
-              <CreditedInvoice invoice={preview.creditedInvoice} branchId={branchId} />
-            ) : null}
-            {preview.otherEnvironmentInvoice ? (
-              <OtherEnvironmentInvoice
-                invoice={preview.otherEnvironmentInvoice}
+      <AnimatedHeight
+        trigger={issued ? 'issued' : loadError ? 'error' : preview ? 'ready' : 'pending'}
+      >
+        <CardContent aria-busy={loading}>
+          {loadError && !preview ? (
+            <Callout tone="danger">{loadError}</Callout>
+          ) : !preview ? null : issued ? (
+            <div className="flex flex-col gap-y-4">
+              {preview.creditedInvoice ? (
+                <CreditedInvoice invoice={preview.creditedInvoice} branchId={branchId} />
+              ) : null}
+              <IssuedInvoice
+                invoice={issued}
                 branchId={branchId}
+                rejection={creditNoteRejection}
+                onRecovered={() => void reload()}
+                // A credit note goes to the invoice's environment, which only a server set to it reaches.
+                creditable={issued.environment === preview.environment}
+                onCreditNote={() => setConfirmingCreditNote(true)}
+                creditNoting={creditNoting}
+                creditNoteButtonRef={creditNoteButtonRef}
               />
-            ) : null}
-            {preview.invoice?.status === 'PENDING' ? (
-              <Callout
-                tone="info"
-                title={t('pending.title')}
-                action={
-                  readOnly ? undefined : (
-                    <InvoiceRecoveryButton
-                      invoiceId={preview.invoice.id}
-                      branchId={branchId}
-                      onRecovered={() => void reload()}
-                    />
-                  )
-                }
-              >
-                {t('pending.body')}
-              </Callout>
-            ) : null}
-            <RejectionNotice
-              reasons={preview.invoice?.status === 'REJECTED' ? preview.invoice.issues : rejection}
-            />
-            {preview.issues.map((issue) =>
-              isSetupIssue(issue) ? (
-                <SetupNotice key={issue} issue={issue} isAdmin={isAdmin} tone="info" />
-              ) : (
+            </div>
+          ) : waiver && preview.invoice?.status !== 'PENDING' ? (
+            <Callout
+              tone="info"
+              title={t('waiver.title')}
+              action={
+                readOnly ? undefined : (
+                  <PendingButton
+                    variant="outline"
+                    size="sm"
+                    pending={waiving}
+                    pendingLabel={t('waiver.undoing')}
+                    onClick={() => setWaived(false)}
+                  >
+                    {t('waiver.undo')}
+                  </PendingButton>
+                )
+              }
+            >
+              {t('waiver.body', { name: waiver.by ?? '', date: fmt.date(waiver.at) })}
+            </Callout>
+          ) : (
+            <div className="flex flex-col gap-y-4">
+              {preview.creditedInvoice ? (
+                <CreditedInvoice invoice={preview.creditedInvoice} branchId={branchId} />
+              ) : null}
+              {preview.otherEnvironmentInvoice ? (
+                <OtherEnvironmentInvoice
+                  invoice={preview.otherEnvironmentInvoice}
+                  branchId={branchId}
+                />
+              ) : null}
+              {preview.invoice?.status === 'PENDING' ? (
                 <Callout
-                  key={issue}
                   tone="info"
-                  title={t(`issues.${issue}.title`)}
+                  title={t('pending.title')}
                   action={
-                    SIGNUP_ISSUES.has(issue) && preview.customerSignupUrl ? (
-                      <SignupLinkDialog url={preview.customerSignupUrl} />
-                    ) : undefined
+                    readOnly ? undefined : (
+                      <InvoiceRecoveryButton
+                        invoiceId={preview.invoice.id}
+                        branchId={branchId}
+                        onRecovered={() => void reload()}
+                      />
+                    )
                   }
                 >
-                  {t(`issues.${issue}.body`)}
-                  {RECEIVER_ISSUES.has(issue) && clientId === null ? ` ${t('noClient')}` : null}
-                  {SIGNUP_ISSUES.has(issue) && !preview.customerSignupUrl
-                    ? ` ${t('signup.noSite')}`
-                    : null}
+                  {t('pending.body')}
                 </Callout>
-              ),
-            )}
-            <IssuerFacts
-              cuit={preview.issuerCuit}
-              pointOfSale={preview.pointOfSale}
-              editable={isAdmin}
-            />
-            <ReceiverFacts receiver={preview.receiver} />
-            {clientId ? (
-              <div>
-                <Button asChild variant="outline">
-                  <Link href={ROUTES.clientDetail(clientId)}>{t('editClient')}</Link>
-                </Button>
-              </div>
-            ) : null}
-            <AmountsTable amounts={preview.amounts} currency={preview.currency} />
-
-            {!readOnly && preview.invoice?.status !== 'PENDING' ? (
-              <div className="flex flex-wrap justify-end gap-2">
-                <PendingButton
-                  variant="outline"
-                  pending={waiving}
-                  pendingLabel={t('waiver.pending')}
-                  onClick={() => setWaived(true)}
-                >
-                  {t('waiver.action')}
-                </PendingButton>
-                {preview.issues.length === 0 ? (
-                  <Button
-                    ref={issueButtonRef}
-                    disabled={waiving}
-                    onClick={() => setConfirming(true)}
+              ) : null}
+              <RejectionNotice
+                reasons={
+                  preview.invoice?.status === 'REJECTED' ? preview.invoice.issues : rejection
+                }
+              />
+              {preview.issues.map((issue) =>
+                isSetupIssue(issue) ? (
+                  <SetupNotice key={issue} issue={issue} isAdmin={isAdmin} tone="info" />
+                ) : (
+                  <Callout
+                    key={issue}
+                    tone="info"
+                    title={t(`issues.${issue}.title`)}
+                    action={
+                      SIGNUP_ISSUES.has(issue) && preview.customerSignupUrl ? (
+                        <SignupLinkDialog url={preview.customerSignupUrl} />
+                      ) : undefined
+                    }
                   >
-                    {t('issue', { type: preview.type })}
+                    {t(`issues.${issue}.body`)}
+                    {RECEIVER_ISSUES.has(issue) && clientId === null ? ` ${t('noClient')}` : null}
+                    {SIGNUP_ISSUES.has(issue) && !preview.customerSignupUrl
+                      ? ` ${t('signup.noSite')}`
+                      : null}
+                  </Callout>
+                ),
+              )}
+              <IssuerFacts
+                cuit={preview.issuerCuit}
+                pointOfSale={preview.pointOfSale}
+                editable={isAdmin}
+              />
+              <ReceiverFacts receiver={preview.receiver} />
+              {clientId ? (
+                <div>
+                  <Button asChild variant="outline">
+                    <Link href={ROUTES.clientDetail(clientId)}>{t('editClient')}</Link>
                   </Button>
-                ) : null}
-              </div>
-            ) : null}
+                </div>
+              ) : null}
+              <AmountsTable amounts={preview.amounts} currency={preview.currency} />
 
-            <IssueInvoiceDialog
-              open={confirming}
-              onOpenChange={setConfirming}
-              quoteId={quoteId}
-              branchId={branchId}
-              preview={preview}
-              onIssued={markIssued}
-              onFailed={issueFailed}
-              onCloseAutoFocus={(event) => returnFocus(event, issueButtonRef)}
+              {!readOnly && preview.invoice?.status !== 'PENDING' ? (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <PendingButton
+                    variant="outline"
+                    pending={waiving}
+                    pendingLabel={t('waiver.pending')}
+                    onClick={() => setWaived(true)}
+                  >
+                    {t('waiver.action')}
+                  </PendingButton>
+                  {preview.issues.length === 0 ? (
+                    <Button
+                      ref={issueButtonRef}
+                      disabled={waiving}
+                      onClick={() => setConfirming(true)}
+                    >
+                      {t('issue', { type: preview.type })}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <IssueInvoiceDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                quoteId={quoteId}
+                branchId={branchId}
+                preview={preview}
+                onIssued={markIssued}
+                onFailed={issueFailed}
+                onCloseAutoFocus={(event) => returnFocus(event, issueButtonRef)}
+              />
+            </div>
+          )}
+          {creditNoteTarget ? (
+            <ConfirmDialog
+              open={confirmingCreditNote}
+              onOpenChange={(open) => !creditNoting && setConfirmingCreditNote(open)}
+              entity={creditNoteTarget}
+              tone="danger"
+              title={t('creditNote.confirm.title', { type: creditNoteTarget.type })}
+              description={(shown) =>
+                t('creditNote.confirm.description', {
+                  type: shown.type,
+                  number: invoiceNumberOf(shown),
+                  receiver: shown.receiver.name || t('finalConsumer'),
+                  total: fmt.currency(shown.amounts.total, shown.currency),
+                })
+              }
+              onConfirm={() => creditNote(creditNoteTarget)}
+              onCloseAutoFocus={(event) => returnFocus(event, creditNoteButtonRef)}
+              pending={creditNoting}
+              labels={{
+                confirm: t('creditNote.confirm.confirm'),
+                pending: t('creditNote.confirm.confirming'),
+                cancel: t('creditNote.confirm.cancel'),
+              }}
             />
-          </div>
-        )}
-        {creditNoteTarget ? (
-          <ConfirmDialog
-            open={confirmingCreditNote}
-            onOpenChange={(open) => !creditNoting && setConfirmingCreditNote(open)}
-            entity={creditNoteTarget}
-            tone="danger"
-            title={t('creditNote.confirm.title', { type: creditNoteTarget.type })}
-            description={(shown) =>
-              t('creditNote.confirm.description', {
-                type: shown.type,
-                number: invoiceNumberOf(shown),
-                receiver: shown.receiver.name || t('finalConsumer'),
-                total: fmt.currency(shown.amounts.total, shown.currency),
-              })
-            }
-            onConfirm={() => creditNote(creditNoteTarget)}
-            onCloseAutoFocus={(event) => returnFocus(event, creditNoteButtonRef)}
-            pending={creditNoting}
-            labels={{
-              confirm: t('creditNote.confirm.confirm'),
-              pending: t('creditNote.confirm.confirming'),
-              cancel: t('creditNote.confirm.cancel'),
-            }}
-          />
-        ) : null}
-      </CardContent>
+          ) : null}
+        </CardContent>
+      </AnimatedHeight>
     </Card>
   );
 }
