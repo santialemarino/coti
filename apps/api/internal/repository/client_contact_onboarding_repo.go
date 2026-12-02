@@ -107,6 +107,13 @@ func (r *ClientContactRepository) ClaimOrderAcknowledgement(ctx context.Context,
 	return tag.RowsAffected() == 1, nil
 }
 
+// ReleaseOrderAcknowledgement clears the claim after a failed delivery.
+func (r *ClientContactRepository) ReleaseOrderAcknowledgement(ctx context.Context, q Querier, route domain.InboundChannelRoute, rfqID uuid.UUID) error {
+	_, err := q.Exec(ctx, `UPDATE rfq SET acknowledged_at = NULL
+    WHERE account_id = $1 AND branch_id = $2 AND id = $3`, route.AccountID, route.BranchID, rfqID)
+	return err
+}
+
 // FinishNameRequest retains the acknowledged delivery or leaves a failed prompt retryable.
 func (r *ClientContactRepository) FinishNameRequest(ctx context.Context, q Querier, route domain.InboundChannelRoute, id uuid.UUID, reference string, success bool) error {
 	status := "FAILED"

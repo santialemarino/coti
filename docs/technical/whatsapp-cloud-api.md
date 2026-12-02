@@ -219,8 +219,9 @@ read together; provider failures retain the existing reclaim delay.
 
 What the window gathered decides what follows:
 
-- **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
-  for an unknown sender, the name question), in one message. The acknowledgement refers to the entire order and is sent once.
+- The closed WhatsApp intake window earns one receipt before attachment processing starts. An unknown
+  sender gets the name question in the same reply. Unreadable files and non-orders receive the same
+  receipt because a seller still reviews their messages.
 - **No material and no file** (a greeting or a question) is filed as a message that is not an order,
   and the order the window opened is removed.
 - **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.
