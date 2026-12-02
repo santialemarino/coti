@@ -287,10 +287,6 @@ func (s *WhatsAppInboundService) ingestOne(
 				ProviderReceivedAt: message.ProviderReceivedAt,
 			}
 			hints := channelClientData(message.Body, message.SenderLabel)
-			if hints.DisplayName != nil {
-				name := strings.TrimSuffix(*hints.DisplayName, " ("+message.SenderID+")")
-				hints.DisplayName = &name
-			}
 			var pending *domain.PendingNameRequest
 			var name string
 			var joined *domain.QuoteMessage
