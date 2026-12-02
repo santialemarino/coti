@@ -31,7 +31,7 @@ vi.mock('@/lib/api/rfqs-client', () => ({
 // are stubbed out, with the send dialog left as a spy.
 vi.mock('./rfq-items-table', () => ({ RfqItemsTable: vi.fn(() => null) }));
 vi.mock('@/app/(protected)/rfqs/[id]/_components/combo-suggestions', () => ({
-  ComboSuggestions: () => null,
+  ComboSuggestions: () => <div data-testid="combo-suggestions" />,
 }));
 vi.mock('./rfq-detail-header', () => ({ RfqDetailHeader: () => null }));
 vi.mock('./invoice-card', () => ({
@@ -357,10 +357,12 @@ it('refreshes a received order without a quote when AI generation finishes', asy
     const generated = makeDetail('DRAFT', 'GENERATED');
     vi.mocked(fetchRfqDetail).mockResolvedValue(generated);
     renderView(pending);
+    expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].processing).toBe(true);
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(fetchRfqDetail).toHaveBeenCalledWith(RFQ_ID);
     expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].items).toEqual(generated.items);
     expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].quoteId).toBe(QUOTE_ID);
+    expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].processing).toBe(false);
     expect(screen.getByRole('button', { name: copy.detail.items.generate })).toBeTruthy();
   } finally {
     vi.useRealTimers();
@@ -737,7 +739,9 @@ describe('RfqDetailView quote generation', () => {
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(messages.errors.QUOTE_ITEM_QUANTITY_MISSING),
     );
-    expect(view.getByRole('button', { name: copy.detail.items.generate })).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(view.getByRole('button', { name: copy.detail.items.generate })).toBeTruthy(),
+    );
     expect(view.getByLabelText('record-status').textContent).toBe('GENERATED');
   });
 
@@ -872,4 +876,12 @@ describe('RfqDetailView after a transition', () => {
 
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
+});
+
+it('places the send action before late combo suggestions', () => {
+  vi.mocked(SendQuoteDialog).mockImplementationOnce(() => <button>Send quote</button>);
+  renderView(makeDetail('QUOTED'));
+  const send = screen.getByRole('button', { name: 'Send quote' });
+  const combos = screen.getByTestId('combo-suggestions');
+  expect(send.compareDocumentPosition(combos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

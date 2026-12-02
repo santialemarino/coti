@@ -559,6 +559,7 @@ export function RfqDetailView({
       )}
 
       <RfqItemsTable
+        processing={rfqStatus === 'RECEIVED'}
         quoteId={quoteId}
         quoteStatus={quoteStatus}
         branchId={branchId}
@@ -571,15 +572,6 @@ export function RfqDetailView({
         boughtProductIds={detail.bought_product_ids}
         learnedItems={detail.learned_items}
       />
-
-      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
-        <ComboSuggestions
-          quoteId={quoteId}
-          branchId={branchId}
-          items={items}
-          onAdded={refreshDetail}
-        />
-      ) : null}
 
       <ConfirmDialog
         open={discardOpen}
@@ -606,6 +598,15 @@ export function RfqDetailView({
             branchMissesEmail={branchMissesEmail}
           />
         </div>
+      ) : null}
+
+      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
+        <ComboSuggestions
+          quoteId={quoteId}
+          branchId={branchId}
+          items={items}
+          onAdded={refreshDetail}
+        />
       ) : null}
 
       {isDraft && quoteId && (

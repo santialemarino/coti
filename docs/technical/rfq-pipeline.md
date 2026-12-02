@@ -20,6 +20,18 @@ counts them beside the approval button. Saving positive quantities clears the wa
 allows approval; the backend remains authoritative when the seller clicks the button.
 Empty or non-positive quantity edits retain the stored quantity instead of defaulting to one.
 
+The backoffice distinguishes an empty `RECEIVED` order that is still being read from an empty
+quote. Quantity fields show localized decimals and display-only trade abbreviations while keeping
+the original unit in the abbreviation title. Quote edits show a recalculation spinner beside the
+total until both the write and the detail refresh finish; overlapping edits keep the indicator
+active until all have settled, including failures. Pricing remains the backend's responsibility.
+
+The page prepares original-request attachments on the server before rendering the detail. Opening
+the source panel renews links older than `NEXT_PUBLIC_ATTACHMENT_LINK_REFRESH_MINUTES` (default 10)
+without clearing the loaded files. A failed server read falls back to a retryable client read.
+Changing the order or branch resets the panel and invalidates older responses. The client profile
+streams separately, and combo suggestions follow the send action so their arrival does not displace it.
+
 Commercial units are normalized in the backend before quote items are persisted. Known aliases,
 case and Spanish phonetic equivalents of count units share a canonical singular form: `volsas`
 and `bolzas` become `bolsa`, `valdes` becomes `balde`, and `varras` becomes `barra`. The original
