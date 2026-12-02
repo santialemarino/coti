@@ -31,7 +31,7 @@ vi.mock('@/lib/api/rfqs-client', () => ({
 // are stubbed out, with the send dialog left as a spy.
 vi.mock('./rfq-items-table', () => ({ RfqItemsTable: vi.fn(() => null) }));
 vi.mock('@/app/(protected)/rfqs/[id]/_components/combo-suggestions', () => ({
-  ComboSuggestions: () => null,
+  ComboSuggestions: () => <div data-testid="combo-suggestions" />,
 }));
 vi.mock('./rfq-detail-header', () => ({ RfqDetailHeader: () => null }));
 vi.mock('./invoice-card', () => ({
@@ -895,4 +895,16 @@ describe('RfqDetailView after a transition', () => {
 
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
+});
+
+it('places the send action before late combo suggestions', () => {
+  vi.mocked(SendQuoteDialog).withImplementation(
+    () => <button>Send quote</button>,
+    () => {
+      renderView(makeDetail('QUOTED'));
+      const send = screen.getByRole('button', { name: 'Send quote' });
+      const combos = screen.getByTestId('combo-suggestions');
+      expect(send.compareDocumentPosition(combos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
 });

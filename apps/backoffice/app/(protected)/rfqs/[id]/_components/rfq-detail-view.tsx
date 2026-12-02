@@ -586,15 +586,6 @@ export function RfqDetailView({
         learnedItems={detail.learned_items}
       />
 
-      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
-        <ComboSuggestions
-          quoteId={quoteId}
-          branchId={branchId}
-          items={items}
-          onAdded={refreshDetail}
-        />
-      ) : null}
-
       <ConfirmDialog
         open={discardOpen}
         onOpenChange={setDiscardOpen}
@@ -620,6 +611,15 @@ export function RfqDetailView({
             branchMissesEmail={branchMissesEmail}
           />
         </div>
+      ) : null}
+
+      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
+        <ComboSuggestions
+          quoteId={quoteId}
+          branchId={branchId}
+          items={items}
+          onAdded={refreshDetail}
+        />
       ) : null}
 
       {isDraft && quoteId && (

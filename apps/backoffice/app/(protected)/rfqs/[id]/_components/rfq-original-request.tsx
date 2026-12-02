@@ -39,7 +39,7 @@ function safeURL(value: string): string | null {
     return null;
   }
 }
-export function RfqOriginalRequest({
+function RfqOriginalRequestContent({
   rfqId,
   branchId,
   text,
@@ -213,4 +213,8 @@ export function RfqOriginalRequest({
       </Collapsible>
     </Card>
   );
+}
+
+export function RfqOriginalRequest(props: RfqOriginalRequestProps) {
+  return <RfqOriginalRequestContent key={`${props.rfqId}:${props.branchId}`} {...props} />;
 }
