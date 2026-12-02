@@ -255,7 +255,7 @@ func run() error {
 		messageBatchRepo, handlerDecisionRepo, productPriceRepo, quoteDiscountRepo, promotionRepo,
 		productAlternativeRepo, changeProposer, catalogMatchService, services.BatchChangeHandlerConfig{
 			ContextMessages: cfg.Conversation.ContextMessages, MaxOperations: cfg.RFQ.MaxItems}, log).
-		WithNewOrders(rfqService)
+		WithNewOrders(rfqService).WithNewOrderReceipts(contactService)
 	conversationTicker := services.NewConversationBatchTicker(
 		services.NewConversationBatchService(db, messageBatchRepo,
 			batchChangeHandler, cfg.Conversation, nil, log),
