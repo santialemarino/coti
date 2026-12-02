@@ -99,6 +99,10 @@ For the protected local demo seed, resumable embeddings and measured matching be
 `pnpm demo:catalog --dry-run`, then `pnpm demo:catalog --apply --benchmark`.
 See [closing sprint QA](docs/technical/closing-sprint.md) for commands, measured results and QA limits.
 
+API request logs include database statement counts and cumulative durations; see
+[deployment measurements](docs/technical/deployment.md#request-database-measurements)
+for their scope and how to establish a latency baseline.
+
 Administrators can inspect live per-branch catalog, price and staff readiness under
 **Settings → Operational setup**, even after finishing the onboarding wizard. Seller reports
 show the exact preceding interval and comparative KPIs; see [reports](docs/technical/reports.md).

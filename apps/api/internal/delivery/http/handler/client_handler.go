@@ -352,7 +352,7 @@ func toClientResponse(client domain.Client) dto.ClientResponse {
 }
 
 func toClientSummaryResponse(client domain.ClientSummary) dto.ClientSummaryResponse {
-	return dto.ClientSummaryResponse{ClientResponse: toClientResponse(client.Client),
+	return dto.ClientSummaryResponse{ClientResponse: toClientResponse(client.Client), Registered: client.Registered, NamePending: client.NamePending,
 		Tags: toClientTagResponses(client.Tags), AcceptedQuoteCount: client.AcceptedQuoteCount,
 		LastAcceptedAt: client.LastAcceptedAt}
 }
@@ -370,7 +370,7 @@ func toClientProfileResponse(profile domain.ClientProfile) dto.ClientProfileResp
 		OpenQuotes: profile.Activity.OpenQuotes, AcceptedCount: profile.Activity.AcceptedCount,
 		LastAcceptedAt: profile.Activity.LastAcceptedAt, AverageTicket: profile.Activity.AverageTicket,
 	}
-	return dto.ClientProfileResponse{Activity: activity, Client: toClientResponse(profile.Client), Registered: profile.Registered,
+	return dto.ClientProfileResponse{Activity: activity, Client: toClientResponse(profile.Client), Registered: profile.Registered, NamePending: profile.NamePending,
 		Tags: toClientTagResponses(profile.Tags), ExcludedTags: toClientTagResponses(profile.ExcludedTags), Sales: sales}
 }
 
@@ -387,7 +387,7 @@ func toClientTagResponse(tag domain.ClientTag) dto.ClientTagResponse {
 }
 
 func toClientMatchResponse(match domain.ClientMatch) dto.ClientMatchResponse {
-	return dto.ClientMatchResponse{Client: toClientResponse(match.Client),
+	return dto.ClientMatchResponse{Client: toClientResponse(match.Client), Registered: match.Registered,
 		Tags: toClientTagResponses(match.Tags)}
 }
 

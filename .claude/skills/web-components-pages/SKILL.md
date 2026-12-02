@@ -356,7 +356,7 @@ A table is the densest thing in the product, so every column has to earn its wid
   | `status`                             | 144px, left            | one status badge                              |
   | `index` · `count`                    | 48 · 112, figure       | a row number · "3 ventas", "7 días"           |
   | `quantity` · `money`                 | 128 · 144, figure      | a quantity with its unit · an amount          |
-  | `quantityInput` · `moneyInput`       | 176px, figure          | the same figure, edited inline                |
+  | `quantityInput` · `moneyInput`       | 128 · 144 floors       | the widest editable field (`AmountInput fit`) |
   | `select` · `actions` · `actionsWide` | 48 · 96 · 128, centred | a checkbox · one row action · two or three    |
 
   The table keeps its automatic layout and every sized kind carries a matching `min-width`, so the
@@ -371,9 +371,9 @@ A table is the densest thing in the product, so every column has to earn its wid
 
 - **A quantity and its unit are one figure, in one cell** (`500 u.`, or the unit as the
   `AmountInput` suffix when it is editable). A right-aligned number beside a left-aligned unit leaves
-  a gap that changes width with every row. **Neither is ever cut**: a known unit shows its trade
-  abbreviation (`shortUnit`, in `lib/utils/units.ts`) inside an `<abbr>` titled with the original,
-  an unknown one shows as written, and the column widens to its longest figure instead of clipping.
+  a gap that changes width with every row. **The number is never cut.** Show the trade abbreviation, or the first 16 characters and an
+  ellipsis for a longer free-text unit. Keep the full unit in the `<abbr>` title. The column
+  widens to its longest field.
 - **Long text in a cell stops at two lines with `ClampedText`**, which shows the full text in a
   tooltip only when something was cut, and takes focus only then. Never a bare `truncate` that
   loses the rest.
@@ -407,7 +407,9 @@ A table is the densest thing in the product, so every column has to earn its wid
   column of 32px buttons.
 - **An empty table is `TableEmptyRow`, an empty panel is `EmptyState`.** "Nothing here" arrives as a
   designed block in one place and a bare sentence in another exactly when a screen is built in two
-  sittings; there is one component so it cannot.
+  sittings; there is one component so it cannot. Use `lg` when the whole pane is empty. Use
+  `sm` for a table, a fixed-size box, or a card whose only content is that list. Use `inline`
+  when the empty content is one section within a card, dialog, sidebar or expandable panel.
 
 ## Icons
 

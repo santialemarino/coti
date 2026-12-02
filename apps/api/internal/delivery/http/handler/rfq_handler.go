@@ -17,6 +17,7 @@ import (
 // ManualRFQService is the request-to-quote surface the manual entry handler needs.
 type ManualRFQService interface {
 	SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error
+	DismissNameSuggestion(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) error
 	SplitAppended(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RFQ, error)
 	ConfirmSuggested(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, itemIDs []uuid.UUID) ([]uuid.UUID, error)
 	MarkContacted(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID) error
@@ -894,6 +895,16 @@ func toRfqDetailResponse(
 		BoughtProductIDs:     detail.BoughtProductIDs,
 		LearnedItems:         detail.LearnedItems,
 	}
+	if choice := detail.OrderChoice; choice != nil && choice.PromptSentAt != nil {
+		resp.OrderChoice = &dto.RFQOrderChoiceResponse{
+			Status: string(choice.Status), PromptSentAt: *choice.PromptSentAt, ExpiresAt: choice.ExpiresAt,
+			OtherQuoteNumber: choice.QuoteNumber,
+		}
+	}
+	if suggestion := detail.NameSuggestion; suggestion != nil {
+		resp.NameSuggestion = &dto.RFQNameSuggestionResponse{Name: suggestion.Name,
+			TwinClientID: suggestion.TwinClientID}
+	}
 	if split := detail.SplitFrom; split != nil {
 		resp.SplitFrom = &dto.SplitOrderResponse{RFQID: split.RFQID, QuoteNumber: split.QuoteNumber,
 			CreatedAt: split.CreatedAt}
@@ -1215,6 +1226,31 @@ func (h *RfqHandler) SetFailedArchived(c *gin.Context) {
 		return
 	}
 	if err := h.rfqs.SetFailedArchived(c.Request.Context(), tenant, id, *body.Archived); err != nil {
+		Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// DismissNameSuggestion turns down the customer name the order declared, for good.
+// @Summary Dismiss the order's customer name suggestion
+// @Tags rfqs
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param rfqId path string true "Request ID"
+// @Success 204
+// @Failure 401,404,422 {object} dto.ErrorResponse
+// @Router /v1/rfqs/{rfqId}/name-suggestion/dismiss [post]
+func (h *RfqHandler) DismissNameSuggestion(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(c, "rfqId")
+	if !ok {
+		return
+	}
+	if err := h.rfqs.DismissNameSuggestion(c.Request.Context(), tenant, id); err != nil {
 		Respond(c, err)
 		return
 	}

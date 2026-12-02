@@ -32,6 +32,14 @@ func (r *WhatsAppOrderChoiceRepository) Get(ctx context.Context, q Querier, tena
 		WHERE choice.account_id = $1 AND choice.branch_id = $2 AND choice.rfq_id = $3`, tenant.AccountID, tenant.BranchID, rfqID))
 }
 
+// PendingPromptForQuote returns the most recent delivered question that is still awaiting a reply.
+func (r *WhatsAppOrderChoiceRepository) PendingPromptForQuote(ctx context.Context, q Querier, tenant domain.Tenant, quoteID uuid.UUID, now time.Time) (*domain.WhatsAppOrderChoice, error) {
+	return scanOrderChoice(q.QueryRow(ctx, `SELECT `+orderChoiceColumns+`
+    WHERE choice.account_id = $1 AND choice.branch_id = $2 AND choice.quote_id = $3
+      AND choice.status = 'WAITING' AND choice.prompt_sent_at IS NOT NULL AND choice.expires_at > $4
+    ORDER BY choice.prompt_sent_at DESC, choice.rfq_id LIMIT 1`, tenant.AccountID, tenant.BranchID, quoteID, now))
+}
+
 // Pending locks the sender's unresolved choice inside the caller's intake transaction. A wait that
 // expired at now first becomes a new order, so its material reaches the seller.
 func (r *WhatsAppOrderChoiceRepository) Pending(ctx context.Context, q Querier, route domain.InboundChannelRoute, sender string, now time.Time) (*domain.WhatsAppOrderChoice, error) {

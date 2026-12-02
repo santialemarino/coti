@@ -157,6 +157,9 @@ describe('RfqConversation', () => {
       can_discard_ai_changes: false,
     });
 
+    for (const trigger of view.getAllByRole('button', { name: 'Ver mensaje' })) {
+      fireEvent.click(trigger);
+    }
     const order = ['Te mando la v1:', 'primera ronda', 'Te mando la v2:', 'segunda ronda'].map(
       (text) => view.container.textContent!.indexOf(text),
     );
@@ -165,6 +168,66 @@ describe('RfqConversation', () => {
     expect(view.getAllByText(copy.seller)).toHaveLength(2);
     expect(view.getByText(`Te mando la v1: ${copy.quoteLink}`)).toBeTruthy();
     expect(view.container.textContent).not.toContain('{{public_url}}');
+  });
+
+  it.each([
+    { seconds: 30, interrupted: false, pending: false, groups: 1 },
+    { seconds: 119, interrupted: false, pending: false, groups: 1 },
+    { seconds: 120, interrupted: false, pending: false, groups: 2 },
+    { seconds: 600, interrupted: false, pending: false, groups: 2 },
+    { seconds: 30, interrupted: true, pending: false, groups: 2 },
+    { seconds: 30, interrupted: true, pending: true, groups: 2 },
+  ])('groups consecutive sends: %j', ({ seconds, interrupted, pending, groups }) => {
+    const at = (seconds: number) => new Date(Date.parse(BASE_TIME) + seconds * 1000).toISOString();
+    const reply = { author: 'CLIENT' as const, body: 'Customer reply', received_at: at(15) };
+    const view = renderConversation({
+      batches: interrupted && !pending ? [batch('reply', { messages: [reply] })] : [],
+      pending: interrupted && pending ? [reply] : [],
+      seller_messages: [
+        { author: 'SELLER', channel: 'EMAIL', body: 'Same body', received_at: at(seconds) },
+        { author: 'SELLER', channel: 'WHATSAPP', body: 'Same body', received_at: at(0) },
+      ],
+      can_discard_ai_changes: false,
+    });
+    expect(view.getAllByRole('button', { name: 'Ver mensaje' })).toHaveLength(groups);
+    expect(view.queryByText('Same body')).toBeNull();
+    if (interrupted) expect(view.getByText('Customer reply')).toBeTruthy();
+    if (groups === 1) expect(view.getByText('WhatsApp y Email')).toBeTruthy();
+    fireEvent.click(view.getAllByRole('button', { name: 'Ver mensaje' })[0]!);
+    expect(view.getAllByText('Same body')).toHaveLength(1);
+    fireEvent.click(view.getByRole('button', { name: 'Ocultar mensaje' }));
+    expect(view.queryByText('Same body')).toBeNull();
+  });
+
+  it('labels different channel bodies when expanded', () => {
+    const view = renderConversation({
+      batches: [],
+      pending: [],
+      can_discard_ai_changes: false,
+      seller_messages: [
+        { author: 'SELLER', channel: 'WHATSAPP', body: 'WhatsApp body', received_at: BASE_TIME },
+        { author: 'SELLER', channel: 'EMAIL', body: 'Email body', received_at: BASE_TIME },
+      ],
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Ver mensaje' }));
+    expect(view.getByText('WhatsApp body').closest('li')?.textContent).toContain('WhatsApp');
+    expect(view.getByText('Email body').closest('li')?.textContent).toContain('Email');
+  });
+
+  it('lists each channel once and preserves sends without a channel', () => {
+    const view = renderConversation({
+      batches: [],
+      pending: [],
+      can_discard_ai_changes: false,
+      seller_messages: [
+        { author: 'SELLER', channel: 'WHATSAPP', body: 'Same body', received_at: BASE_TIME },
+        { author: 'SELLER', channel: 'WHATSAPP', body: 'Same body', received_at: BASE_TIME },
+        { author: 'SELLER', body: 'Legacy body', received_at: BASE_TIME },
+      ],
+    });
+    expect(view.getAllByText('WhatsApp')).toHaveLength(1);
+    fireEvent.click(view.getByRole('button', { name: 'Ver mensaje' }));
+    expect(view.getByText('Legacy body')).toBeTruthy();
   });
 
   it.each(['PIPELINE_EXHAUSTED', 'PROMOTION_NOT_EARNED'] as const)(

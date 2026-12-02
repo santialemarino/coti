@@ -1,6 +1,6 @@
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RfqListProvider } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import {
@@ -113,6 +113,8 @@ function renderItems(
   discounts: QuoteDiscountResponse[] = [],
   expandAlternatives = true,
   learnedItems: Record<string, number> = {},
+  processing = false,
+  onRefresh?: () => Promise<void>,
 ) {
   const view = render(
     <NextIntlClientProvider
@@ -137,6 +139,8 @@ function renderItems(
           onItemsChange={onItemsChange}
           readOnly={readOnly}
           learnedItems={learnedItems}
+          processing={processing}
+          onRefresh={onRefresh}
         />
       </RfqListProvider>
     </NextIntlClientProvider>,
@@ -148,6 +152,129 @@ function renderItems(
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('RfqItemsTable reading and recalculation feedback', () => {
+  const recalculatingLabel = 'Recalculando el total…';
+
+  afterEach(() => {
+    vi.mocked(updateQuoteItem).mockReset();
+  });
+
+  it('keeps the original metre unit in the abbreviation title', () => {
+    const view = renderItems(BRANCH_ID, 'QUOTED', [
+      { ...PRICED_ITEM, quantity: '10.00', unit: 'metros' },
+    ]);
+    expect(view.getByDisplayValue('10,00')).not.toBeNull();
+    expect(view.getByTitle('metros').textContent).toBe('m');
+    expect(view.getByTitle('metros').tagName).toBe('ABBR');
+  });
+
+  it('explains that an empty received order is still being read', () => {
+    const view = renderItems(BRANCH_ID, 'DRAFT', [], vi.fn(), false, [], false, {}, true);
+    expect(view.getByText('Coti está leyendo el pedido')).not.toBeNull();
+    expect(
+      view.getByText('En unos segundos vas a ver los materiales que reconoció.'),
+    ).not.toBeNull();
+    expect(view.queryByText(copy.detail.items.empty)).toBeNull();
+  });
+
+  it('keeps the normal empty state for an empty quote that is not processing', () => {
+    const view = renderItems(BRANCH_ID, 'DRAFT', []);
+    expect(view.getByText(copy.detail.items.empty)).not.toBeNull();
+    expect(view.queryByText('Coti está leyendo el pedido')).toBeNull();
+  });
+
+  it.each(['quantity', 'price'] as const)(
+    'keeps feedback through the %s write and refresh',
+    async (field) => {
+      let finishWrite!: (item: QuoteItemResponse) => void;
+      let finishRefresh!: () => void;
+      vi.mocked(updateQuoteItem).mockReturnValue(
+        new Promise((resolve) => {
+          finishWrite = resolve;
+        }),
+      );
+      const onRefresh = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishRefresh = resolve;
+          }),
+      );
+      const view = renderItems(
+        BRANCH_ID,
+        'QUOTED',
+        [PRICED_ITEM],
+        vi.fn(),
+        false,
+        [],
+        false,
+        {},
+        false,
+        onRefresh,
+      );
+      const input = view.getByDisplayValue(field === 'quantity' ? '500,00' : '780,00');
+      fireEvent.change(input, { target: { value: field === 'quantity' ? '10' : '900' } });
+      fireEvent.blur(input);
+      expect(view.getByRole('status', { name: recalculatingLabel })).not.toBeNull();
+      await act(async () => {
+        finishWrite(PRICED_ITEM);
+      });
+      expect(onRefresh).toHaveBeenCalledOnce();
+      expect(view.getByRole('status', { name: recalculatingLabel })).not.toBeNull();
+      await act(async () => {
+        finishRefresh();
+      });
+      expect(view.queryByRole('status', { name: recalculatingLabel })).toBeNull();
+    },
+  );
+
+  it('clears feedback when an edit fails', async () => {
+    let rejectWrite!: (error: Error) => void;
+    vi.mocked(updateQuoteItem).mockReturnValue(
+      new Promise((_, reject) => {
+        rejectWrite = reject;
+      }),
+    );
+    const view = renderItems();
+    const input = view.getByDisplayValue('780,00');
+    fireEvent.change(input, { target: { value: '900' } });
+    fireEvent.blur(input);
+    expect(view.getByRole('status', { name: recalculatingLabel })).not.toBeNull();
+    await act(async () => {
+      rejectWrite(new ApiError('QUOTE_NOT_DRAFT', 409));
+    });
+    expect(view.queryByRole('status', { name: recalculatingLabel })).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(copy.detail.items.errors.QUOTE_NOT_DRAFT);
+  });
+
+  it('keeps feedback until both overlapping edits settle', async () => {
+    const finish: Array<(item: QuoteItemResponse) => void> = [];
+    vi.mocked(updateQuoteItem).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish.push(resolve);
+        }),
+    );
+    const view = renderItems();
+    for (const [current, value] of [
+      ['500,00', '10'],
+      ['780,00', '900'],
+    ]) {
+      const input = view.getByDisplayValue(current!);
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+    }
+    expect(finish).toHaveLength(2);
+    await act(async () => {
+      finish[0]!(PRICED_ITEM);
+    });
+    expect(view.getByRole('status', { name: recalculatingLabel })).not.toBeNull();
+    await act(async () => {
+      finish[1]!(PRICED_ITEM);
+    });
+    expect(view.queryByRole('status', { name: recalculatingLabel })).toBeNull();
+  });
 });
 
 describe('RfqItemsTable action errors', () => {
@@ -652,7 +779,7 @@ describe('RfqItemsTable price input', () => {
 
     const view = renderItems();
     const price = view.getByDisplayValue('780,00');
-    expect(price.parentElement?.textContent).toContain('$');
+    expect(price.closest('[data-slot=input-container]')?.textContent).toContain('$');
 
     fireEvent.change(price, { target: { value: '132.467,89' } });
     fireEvent.blur(price);
@@ -898,7 +1025,7 @@ describe('RfqItemsTable quantity', () => {
     const view = renderItems(BRANCH_ID, 'SENT');
 
     const quantity = view.getAllByRole('cell').find((cell) => cell.textContent?.startsWith('500'));
-    expect(quantity?.textContent).toBe('500 u.');
+    expect(quantity?.textContent).toBe('500,00 u.');
     expect(quantity?.querySelector('abbr')?.title).toBe('unidad');
     expect(view.queryByRole('columnheader', { name: 'Unidad' })).toBeNull();
   });
@@ -912,14 +1039,34 @@ describe('RfqItemsTable quantity', () => {
     expect(container?.querySelector('abbr')?.title).toBe('unidad');
   });
 
-  // The column widens to its longest figure, so neither the number nor the unit is ever cut.
   it('sizes the quantity column to its longest figure', () => {
     const view = renderItems(BRANCH_ID, 'DRAFT');
 
-    const heading = view.getByRole('columnheader', { name: copy.detail.items.columns.quantity });
-    // "500" and "u." with the space between: six characters.
-    expect(heading.style.minWidth).toBe('calc(6ch + 3.5rem)');
+    const input = view.getByRole('textbox', { name: copy.detail.items.columns.quantity });
+    const field = input.closest('[data-slot=input-container]');
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe(
+      (input as HTMLInputElement).value,
+    );
+    fireEvent.change(input, { target: { value: '123.456.789.012,50' } });
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe('123.456.789.012,50');
   });
+
+  it.each([false, true])(
+    'shows a rationale control only on a line with a rationale (read only: %s)',
+    (readOnly) => {
+      const view = renderItems(
+        BRANCH_ID,
+        'DRAFT',
+        [
+          { ...PRICED_ITEM, id: 'with-rationale', quantity_rationale: 'Explicit quantity.' },
+          { ...PRICED_ITEM, id: 'without-rationale', quantity_rationale: null },
+        ],
+        vi.fn(),
+        readOnly,
+      );
+      expect(view.getAllByRole('button', { name: /Explicit quantity/ })).toHaveLength(1);
+    },
+  );
 });
 
 describe('RfqItemsTable layout', () => {

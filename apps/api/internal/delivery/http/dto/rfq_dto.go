@@ -189,12 +189,21 @@ type SplitAppendedResponse struct {
 	RFQID uuid.UUID `json:"rfq_id"`
 }
 
+// RFQOrderChoiceResponse describes a delivered WhatsApp question awaiting a reply.
+type RFQOrderChoiceResponse struct {
+	Status           string    `json:"status"`
+	PromptSentAt     time.Time `json:"prompt_sent_at"`
+	ExpiresAt        time.Time `json:"expires_at"`
+	OtherQuoteNumber int64     `json:"other_quote_number"`
+}
+
 // RfqDetailResponse is returned by GET /v1/rfqs/{rfqId}. It includes the RFQ
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
-	SplitFrom        *SplitOrderResponse `json:"split_from,omitempty"`
-	IntakeAppendedAt *time.Time          `json:"intake_appended_at,omitempty"`
+	OrderChoice      *RFQOrderChoiceResponse `json:"order_choice,omitempty"`
+	SplitFrom        *SplitOrderResponse     `json:"split_from,omitempty"`
+	IntakeAppendedAt *time.Time              `json:"intake_appended_at,omitempty"`
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
 	BoughtProductIDs []uuid.UUID `json:"bought_product_ids,omitempty"`
 	// LearnedItems maps a line id to the seller corrections that taught the learned synonym it is
@@ -219,6 +228,15 @@ type RfqDetailResponse struct {
 	Conversation         *ConversationResponse                     `json:"conversation,omitempty"`
 	// AcceptedByReply is a quote standing ACCEPTED on an acceptance read from the customer's reply.
 	AcceptedByReply bool `json:"accepted_by_reply"`
+	// NameSuggestion is present only while the order's declared name is worth offering the seller.
+	NameSuggestion *RFQNameSuggestionResponse `json:"name_suggestion,omitempty"`
+}
+
+// RFQNameSuggestionResponse is the customer name the AI read in an order, for the seller to apply.
+// twin_client_id is another profile already carrying the name, to merge with instead of renaming.
+type RFQNameSuggestionResponse struct {
+	Name         string     `json:"name"`
+	TwinClientID *uuid.UUID `json:"twin_client_id" extensions:"x-nullable"`
 }
 
 // ClientActionResponse is one customer response the quote's versions received. version_number

@@ -170,3 +170,35 @@ func TestAutomatedEmailSender_RecognizesAddressesThatNeverRead(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclaredCustomerName(t *testing.T) {
+	for _, tc := range []struct {
+		raw, want string
+		ok        bool
+	}{
+		{"Juan Pérez", "Juan Pérez", true},
+		{"juan perez", "Juan Perez", true},
+		{" martín de la torre. ", "Martín de la Torre", true},
+		{"María José O'Connor-Díaz", "María José O'Connor-Díaz", true},
+		{"Juan", "Juan", false},
+		{"Juan Pérez 2", "Juan Pérez 2", false},
+		{"Juan Cemento", "Juan Cemento", false},
+		{"<script> alert", "<script> Alert", false},
+		{"Juan P. Pérez", "Juan P. Pérez", false},
+		{"Juan Pérez de Constructora Norte Sociedad Anónima", "Juan Pérez de Constructora Norte Sociedad Anónima", false},
+	} {
+		got, ok := declaredCustomerName(tc.raw)
+		if ok != tc.ok || (ok && got != tc.want) {
+			t.Errorf("declaredCustomerName(%q) = %q, %v; want %q, %v", tc.raw, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestPlausibleCustomerName_NeedsNoKnownGivenName(t *testing.T) {
+	if !plausibleCustomerName("Zoltan Kovacs") {
+		t.Error("an unlisted given name was refused; the seller approves the AI's reading, so no anchor is needed")
+	}
+	if _, ok := contactNameReply("Zoltan Kovacs"); ok {
+		t.Error("a typed reply was accepted without a known given name; the reply rule keeps its anchor")
+	}
+}

@@ -58,6 +58,51 @@ func TestOrderAcknowledgement_EachWhatsAppOrderIsAcknowledgedOnce(t *testing.T) 
 	}
 }
 
+// A sender with an accepted sale writes again: the message joins that sale's conversation, the
+// handler reads it as a separate order, and the order it opens is acknowledged once.
+func TestOrderAcknowledgement_AnOrderOpenedFromAConversationIsAcknowledgedOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	box := e.nameReplyInbox(t, "Acknowledgement conversation order", true)
+	sender := "+5491155550303"
+	box.deliver(t, uuid.NewString(), sender, "20 bolsas de cemento")
+	e.seedSentQuote(t, sentQuote{accountID: box.account, branchID: box.branch, channel: box.channel,
+		destination: sender, status: domain.QuoteStatusAccepted, sentAgo: 20 * time.Hour, expiresIn: 6 * 24 * time.Hour})
+	sent := len(box.messenger.messages)
+
+	external := uuid.NewString()
+	box.deliver(t, external, sender, "Ahora necesito 10 bolsas de cal")
+	if len(box.messenger.messages) != sent {
+		t.Fatalf("a message on the accepted sale sent %+v before any order exists, want nothing", box.messenger.messages[sent:])
+	}
+	var quoteMessageID uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT quote_message_id FROM inbound_channel_message WHERE account_id=$1 AND external_message_id=$2`,
+		box.account, external).Scan(&quoteMessageID); err != nil {
+		t.Fatalf("the message did not join the accepted sale's conversation: %v", err)
+	}
+	orderID := uuid.New()
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO rfq(id,account_id,branch_id,channel_id,raw_text,status) VALUES($1,$2,$3,$4,'10 bolsas de cal','GENERATED')`,
+		orderID, box.account, box.branch, box.channel.id); err != nil {
+		t.Fatal(err)
+	}
+
+	tenant := domain.Tenant{AccountID: box.account, BranchID: box.branch}
+	intruder, intruderBranch := e.seedAccount(t, "Acknowledgement intruder")
+	if err := box.contacts.AcknowledgeConversationOrder(ctx, domain.Tenant{AccountID: intruder, BranchID: intruderBranch},
+		[]uuid.UUID{quoteMessageID}, orderID); err != nil || len(box.messenger.messages) != sent {
+		t.Fatalf("another account's call = %v and sent %d messages, want nothing: the sender is out of its reach", err, len(box.messenger.messages)-sent)
+	}
+	for range 2 {
+		if err := box.contacts.AcknowledgeConversationOrder(ctx, tenant, []uuid.UUID{quoteMessageID}, orderID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := box.messenger.messages[sent:]
+	if len(got) != 1 || got[0].Body != acknowledgement || got[0].Purpose != domain.ContactPurposeAcknowledgement || got[0].To != sender {
+		t.Fatalf("the new order sent %+v, want one acknowledgement to %s", got, sender)
+	}
+}
+
 func TestOrderAcknowledgement_AQuoteReplyIsNotANewOrder(t *testing.T) {
 	e := newEnv(t)
 	box := e.nameReplyInbox(t, "Acknowledgement conversation", true)

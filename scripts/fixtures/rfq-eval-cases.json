@@ -398,5 +398,225 @@
       "http_status": 200,
       "non_order_kind": "QUESTION"
     }
+  },
+  {
+    "id": "declared-name-soy",
+    "description": "El remitente se presenta con «soy»",
+    "message": "Hola, soy Juan Pérez, necesito 10 bolsas de cemento.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-with-company",
+    "description": "Nombre propio seguido de la empresa",
+    "message": "Hola, soy Juan Pérez de Constructora Norte, necesito 10 bolsas de cemento",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-greeting-company",
+    "description": "Nombre con empresa sin «soy»",
+    "message": "Hola, Juan Pérez de Constructora Norte. Necesito 10 bolsas de cemento.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-on-behalf",
+    "description": "Un tercero no es el remitente",
+    "message": "Te escribo de parte de Juan Pérez, necesita 10 bolsas de cemento.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-site-owner",
+    "description": "El dueño de la obra no es el remitente",
+    "message": "Es para la obra de Martín Gómez: 10 bolsas de cemento.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-pickup",
+    "description": "Quien retira no es el remitente",
+    "message": "Necesito 10 bolsas de cemento, lo retira mi hijo Pablo.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-pickup-plain",
+    "description": "Quien retira, sin parentesco",
+    "message": "10 bolsas de cemento, lo retira Pablo.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-company-only",
+    "description": "Solo empresa, sin persona",
+    "message": "Somos Constructora Norte, necesitamos 10 bolsas de cemento.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-delivery",
+    "description": "Contacto de entrega",
+    "message": "10 bolsas de cemento. Entregar a Pedro Gómez.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-none",
+    "description": "Lista sin nombre",
+    "message": "Necesito 10 bolsas de cemento y 2 m3 de arena.",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 2,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        },
+        {
+          "description_contains": "arena",
+          "quantity": "2.00"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-lowercase",
+    "description": "Nombre en minúsculas se normaliza",
+    "message": "soy juan perez, mandame 10 bolsas de cemento",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "declared-name-signature",
+    "description": "Firma al final del mensaje",
+    "message": "Necesito 10 bolsas de cemento.\nSaludos, Juan Pérez",
+    "from": "+5491155500115",
+    "expected": {
+      "rfq_status": "GENERATED",
+      "quote_status": "DRAFT",
+      "item_count": 1,
+      "items": [
+        {
+          "description_contains": "cemento",
+          "quantity": "10.00",
+          "unit_contains": "bolsa"
+        }
+      ]
+    }
   }
 ]

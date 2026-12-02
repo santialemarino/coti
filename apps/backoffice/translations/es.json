@@ -399,7 +399,7 @@
     "QUOTE_ARCHIVED": "La cotización está archivada y no se puede modificar.",
     "QUOTE_NOT_DRAFT": "La cotización ya no está en un estado que permita esa acción.",
     "QUOTE_NOT_SENT": "La cotización no está esperando una respuesta del cliente.",
-    "QUOTE_NOT_REACTIVATABLE": "La cotización ya no está cerrada o su versión cambió. Actualizá la pantalla.",
+    "QUOTE_NOT_REACTIVATABLE": "La cotización ya no se puede reactivar desde este estado. Actualizá la pantalla.",
     "NO_AI_CHANGES": "Este borrador ya no tiene cambios de la IA para descartar. Actualizá la pantalla.",
     "BATCH_NOT_RETRYABLE": "Estos mensajes ya no se pueden reintentar: la cotización cambió de estado o ya están en la cola.",
     "DISCOUNT_NOT_APPLICABLE": "Esa promoción ya no aplica a esta cotización, así que no se puede restaurar.",
@@ -472,16 +472,6 @@
       "description": "Revisión de la cotización del pedido."
     },
     "clients": {
-      "delete": {
-        "title": "Eliminar cliente",
-        "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
-        "confirm": "Eliminar",
-        "cancel": "Cancelar",
-        "pending": "Eliminando…",
-        "success": "Eliminaste la ficha del cliente.",
-        "conflict": "La ficha tiene historial asociado y no se puede eliminar.",
-        "error": "No pudimos eliminar la ficha."
-      },
       "title": "Clientes",
       "description": "Listado y detalle de clientes del corralón."
     },
@@ -1364,6 +1354,7 @@
       }
     },
     "originalRequest": {
+      "refreshing": "Actualizando enlaces…",
       "title": "Pedido original",
       "files": "Archivos recibidos",
       "download": "Descargar",
@@ -1663,6 +1654,10 @@
         "none": "Sin datos"
       },
       "callouts": {
+        "orderChoice": {
+          "title": "Coti le preguntó al cliente si es un pedido nuevo",
+          "description": "Le escribió {time} y espera que conteste 1 o 2. Si no responde antes del {expires}, sigue como pedido nuevo."
+        },
         "appendedOrder": {
           "title": "Se sumaron mensajes que llegaron después",
           "description": "El cliente escribió de nuevo cuando el pedido ya estaba generado, y sus líneas se agregaron acá.",
@@ -1803,6 +1798,8 @@
       "items": {
         "title": "Ítems",
         "empty": "Este pedido no tiene ítems.",
+        "processing": "Coti está leyendo el pedido",
+        "processingHint": "En unos segundos vas a ver los materiales que reconoció.",
         "emptyHint": "Agregá productos del catálogo para armar la cotización.",
         "add": "Agregar producto",
         "delete": "Eliminar ítem",
@@ -1845,7 +1842,7 @@
           "fill": {
             "action": "Completar desde el catálogo",
             "pending": "Completando…",
-            "hint": "Agrega las alternativas del catálogo que falten, sin aprobar; no reemplaza las que ya elegiste.",
+            "hint": "Agregá las alternativas del catálogo que falten, sin aprobarlas; no reemplaza las que ya elegiste.",
             "done": "{count, plural, one {Agregamos # alternativa del catálogo. Revisala antes de incluirla.} other {Agregamos # alternativas del catálogo. Revisalas antes de incluirlas.}}",
             "nothing": "El catálogo no tiene alternativas compatibles para completar los lugares vacíos."
           },
@@ -1914,6 +1911,7 @@
         },
         "total": "Total",
         "summary": {
+          "recalculating": "Recalculando el total…",
           "subtotal": "Subtotal",
           "discounts": "Descuentos"
         },
@@ -2067,6 +2065,7 @@
         "clearRecipients": "Quitar selección"
       },
       "quoteCard": {
+        "expired": "El enlace de esta cotización venció.",
         "title": "Cotización {reference}",
         "version": "Versión {version}",
         "numberPending": "sin número",
@@ -2124,7 +2123,9 @@
         "otherLiveQuotes": "{count, plural, one {Este cliente tiene otra cotización abierta: ¿era para esa?} other {Este cliente tiene # cotizaciones abiertas más: ¿era para otra?}}",
         "title": "Conversación con el cliente",
         "customer": "Cliente",
-        "seller": "Cotización enviada",
+        "seller": "Vendedor",
+        "showMessage": "Ver mensaje",
+        "hideMessage": "Ocultar mensaje",
         "quoteLink": "[enlace a la cotización]",
         "pending": "El cliente sigue escribiendo; la IA va a leer estos mensajes en unos minutos.",
         "afterAcceptance": "Después de la aceptación",
@@ -2184,6 +2185,12 @@
         },
         "reactivate": {
           "button": "Reactivar cotización",
+          "expired": {
+            "button": "Reactivar con precios de hoy",
+            "description": "Se va a crear una versión para revisar con los precios actuales de la sucursal.",
+            "confirm": "Reactivar",
+            "pending": "Reactivando…"
+          },
           "title": "Reactivar cotización",
           "description": "Elegí si querés reenviar la misma versión o preparar una nueva.",
           "resend": {
@@ -2266,7 +2273,17 @@
   },
   "clients": {
     "title": "Clientes",
-    "description": "Perfiles asociados a ventas aceptadas y su historial comercial.",
+    "description": "Las fichas de tus clientes: se crean solas cuando alguien te escribe.",
+    "delete": {
+      "title": "Eliminar ficha",
+      "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
+      "confirm": "Eliminar ficha",
+      "cancel": "Cancelar",
+      "pending": "Eliminando…",
+      "success": "Eliminaste la ficha del cliente.",
+      "conflict": "La ficha tiene pedidos u otro historial y no se puede eliminar.",
+      "error": "No pudimos eliminar la ficha."
+    },
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
@@ -2287,8 +2304,8 @@
       "title": "Fichas de clientes"
     },
     "empty": {
-      "title": "Todavía no hay clientes asociados",
-      "description": "Cuando una cotización sea aceptada, vas a poder asociarla a una ficha desde el pedido."
+      "title": "Todavía no hay clientes",
+      "description": "Cuando un cliente te escriba por WhatsApp o correo, su ficha aparece acá."
     },
     "noResults": {
       "title": "No encontramos clientes",

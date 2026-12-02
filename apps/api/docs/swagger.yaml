@@ -647,6 +647,8 @@ definitions:
     properties:
       client:
         $ref: '#/definitions/dto.ClientResponse'
+      registered:
+        type: boolean
       tags:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'
@@ -681,6 +683,8 @@ definitions:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'
         type: array
+      name_pending:
+        type: boolean
       registered:
         description: Registered is true when a customer account manages the profile;
           no seller renames or merges it.
@@ -764,12 +768,16 @@ definitions:
         type: string
       name:
         type: string
+      name_pending:
+        type: boolean
       notes:
         type: string
       origin_channel:
         type: string
       phone:
         type: string
+      registered:
+        type: boolean
       tags:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'
@@ -3309,6 +3317,25 @@ definitions:
       url:
         type: string
     type: object
+  dto.RFQNameSuggestionResponse:
+    properties:
+      name:
+        type: string
+      twin_client_id:
+        type: string
+        x-nullable: true
+    type: object
+  dto.RFQOrderChoiceResponse:
+    properties:
+      expires_at:
+        type: string
+      other_quote_number:
+        type: integer
+      prompt_sent_at:
+        type: string
+      status:
+        type: string
+    type: object
   dto.RFQResponse:
     properties:
       branch_id:
@@ -3520,6 +3547,13 @@ definitions:
           LearnedItems maps a line id to the seller corrections that taught the learned synonym it is
           worded as.
         type: object
+      name_suggestion:
+        allOf:
+        - $ref: '#/definitions/dto.RFQNameSuggestionResponse'
+        description: NameSuggestion is present only while the order's declared name
+          is worth offering the seller.
+      order_choice:
+        $ref: '#/definitions/dto.RFQOrderChoiceResponse'
       original_text:
         type: string
       public_attachments:
@@ -11262,7 +11296,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT
+        Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT
         creates a repriced mutable version for seller review. Records the transition.
       parameters:
       - description: Active branch
@@ -11310,7 +11344,7 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Reactivate a closed quote
+      summary: Reactivate a closed or expired quote
       tags:
       - quotes
   /v1/quotes/{quoteId}/recommendations/fill:
@@ -12096,6 +12130,39 @@ paths:
       summary: Upload an RFQ attachment
       tags:
       - rfq
+  /v1/rfqs/{rfqId}/name-suggestion/dismiss:
+    post:
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Request ID
+        in: path
+        name: rfqId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Dismiss the order's customer name suggestion
+      tags:
+      - rfqs
   /v1/rfqs/{rfqId}/seller:
     put:
       consumes:

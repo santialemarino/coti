@@ -55,6 +55,8 @@ type ClientTag struct {
 // ClientSummary is one client row with sales activity in the caller's branch reach.
 type ClientSummary struct {
 	Client
+	Registered         bool
+	NamePending        bool
 	Tags               []ClientTag
 	AcceptedQuoteCount int
 	LastAcceptedAt     *time.Time
@@ -86,6 +88,7 @@ type ClientProfile struct {
 	Client   Client
 	// Registered is true when a customer account holds the client's CUIT and manages the profile.
 	Registered   bool
+	NamePending  bool
 	ExcludedTags []ClientTag
 	Tags         []ClientTag
 	Sales        []ClientSale
@@ -102,8 +105,9 @@ type ClientContactHints struct {
 
 // ClientMatch is a manually reviewable client candidate with its current tags.
 type ClientMatch struct {
-	Client Client
-	Tags   []ClientTag
+	Registered bool
+	Client     Client
+	Tags       []ClientTag
 }
 
 // QuoteClientAssociation is the context needed to confirm a quotation's client profile.

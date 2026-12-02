@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -250,6 +252,47 @@ func TestBatchChangeHandler_TakeNewOrder_SendsOnlyAChannelNewOrderToIntake(t *te
 				t.Errorf("retry order id = %s, want the first one (%s)", intake.ids[1], intake.ids[0])
 			}
 		})
+	}
+}
+
+type recordingReceipts struct {
+	messageIDs [][]uuid.UUID
+	rfqIDs     []uuid.UUID
+	err        error
+}
+
+func (r *recordingReceipts) AcknowledgeConversationOrder(_ context.Context, _ domain.Tenant,
+	messageIDs []uuid.UUID, rfqID uuid.UUID) error {
+	r.messageIDs, r.rfqIDs = append(r.messageIDs, messageIDs), append(r.rfqIDs, rfqID)
+	return r.err
+}
+
+// The customer who asked for a separate order hears it arrived, as a first message would.
+func TestBatchChangeHandler_TakeNewOrder_AcknowledgesTheOrderItOpens(t *testing.T) {
+	channelID, first, second := uuid.New(), uuid.New(), uuid.New()
+	decision := domain.CustomerDecisionNewOrder
+	prepared := preparedBatch{tenant: domain.Tenant{AccountID: uuid.New(), BranchID: uuid.New()},
+		messages: []domain.QuoteMessage{{ID: first, ChannelID: &channelID, Body: "otro pedido"},
+			{ID: second, ChannelID: &channelID, Body: "5 bolsas"}}}
+	for _, receiptErr := range []error{nil, errors.New("messenger down")} {
+		receipts := &recordingReceipts{err: receiptErr}
+		handler := newProposeOnlyHandler(nil, nil).WithNewOrders(&recordingNewOrders{}).WithNewOrderReceipts(receipts)
+		record := domain.HandlerProposalRecord{CustomerDecision: &decision}
+		if err := handler.takeNewOrder(context.Background(), domain.MessageBatch{ID: uuid.New()}, prepared, &record); err != nil {
+			t.Fatalf("receipt error %v: takeNewOrder() = %v, want nil: the order exists either way", receiptErr, err)
+		}
+		if len(receipts.rfqIDs) != 1 || receipts.rfqIDs[0] != *record.NewOrderRFQID ||
+			!slices.Equal(receipts.messageIDs[0], []uuid.UUID{first, second}) {
+			t.Errorf("receipts = %v for %v, want one for the new order and the batch's messages", receipts.rfqIDs, receipts.messageIDs)
+		}
+	}
+	question := domain.CustomerDecisionQuestion
+	receipts := &recordingReceipts{}
+	handler := newProposeOnlyHandler(nil, nil).WithNewOrders(&recordingNewOrders{}).WithNewOrderReceipts(receipts)
+	record := domain.HandlerProposalRecord{CustomerDecision: &question}
+	_ = handler.takeNewOrder(context.Background(), domain.MessageBatch{ID: uuid.New()}, prepared, &record)
+	if len(receipts.rfqIDs) != 0 {
+		t.Errorf("a question got %d receipts, want none: no order was opened", len(receipts.rfqIDs))
 	}
 }
 

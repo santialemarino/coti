@@ -99,6 +99,15 @@ type ContactReplyContext struct {
 	ReceivedRFQ *uuid.UUID
 }
 
+// ConversationSender is who wrote a conversation message and through which channel.
+type ConversationSender struct {
+	ChannelID      uuid.UUID
+	ChannelType    ChannelType
+	SenderID       string
+	EmailMessageID string
+	Subject        string
+}
+
 // PendingNameRequest is the earlier message a name reply answers: the order it opened, or none
 // when that message was not an order.
 type PendingNameRequest struct {

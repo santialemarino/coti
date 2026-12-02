@@ -31,6 +31,8 @@ type ClientTagResponse struct {
 // ClientSummaryResponse represents one client row and accepted-sale activity.
 type ClientSummaryResponse struct {
 	ClientResponse
+	Registered         bool                `json:"registered"`
+	NamePending        bool                `json:"name_pending"`
 	Tags               []ClientTagResponse `json:"tags"`
 	AcceptedQuoteCount int                 `json:"accepted_quote_count"`
 	LastAcceptedAt     *time.Time          `json:"last_accepted_at"`
@@ -70,6 +72,7 @@ type UpdateClientNotesRequest struct {
 
 // ClientProfileResponse is returned by GET /v1/clients/:clientId.
 type ClientProfileResponse struct {
+	NamePending  bool                   `json:"name_pending"`
 	Activity     ClientActivityResponse `json:"activity"`
 	ExcludedTags []ClientTagResponse    `json:"excluded_tags"`
 	Client       ClientResponse         `json:"client"`
@@ -111,8 +114,9 @@ type AssociateQuoteClientRequest struct {
 
 // ClientMatchResponse is one seller-reviewable contact match.
 type ClientMatchResponse struct {
-	Client ClientResponse      `json:"client"`
-	Tags   []ClientTagResponse `json:"tags"`
+	Registered bool                `json:"registered"`
+	Client     ClientResponse      `json:"client"`
+	Tags       []ClientTagResponse `json:"tags"`
 }
 
 // ClientContactHintsResponse carries the last quote destinations as creation defaults.

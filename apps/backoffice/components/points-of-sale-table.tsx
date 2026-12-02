@@ -67,6 +67,7 @@ export function PointsOfSaleTable<T extends FieldValues>({
                     <FormControl>
                       <QuantityInput
                         {...field}
+                        fit
                         min={POINT_OF_SALE_MIN}
                         maxLength={POINT_OF_SALE_MAX_LENGTH}
                         placeholder={t('placeholder')}

@@ -15,9 +15,10 @@ import { PublicRequestCard } from '@/app/(protected)/rfqs/[id]/_components/publi
 import { SendQuoteDialog } from '@/app/(protected)/rfqs/[id]/_components/send-quote-dialog';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
+import { useNow } from '@/hooks/use-now';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
-import type { ClientProfile } from '@/lib/api/client-profiles';
 import { errorCodeOf } from '@/lib/api/errors';
+import type { RfqAttachmentSnapshot } from '@/lib/api/rfq-attachments';
 import type { QuoteDiscountResponse, QuoteItemResponse, RfqDetailResponse } from '@/lib/api/rfqs';
 import { formatRfqReference, mapListItem, normalizeRfqStatus } from '@/lib/api/rfqs';
 import {
@@ -37,7 +38,6 @@ import { InvoiceCard } from './invoice-card';
 import { QuoteDeliveryCard } from './quote-delivery-card';
 import { ReplyAcceptanceCallout } from './reply-acceptance-callout';
 import { RfqChangeRequestCard } from './rfq-change-request-card';
-import { RfqClientCard } from './rfq-client-card';
 import { RfqConversation } from './rfq-conversation';
 import { RfqDetailHeader } from './rfq-detail-header';
 import { RfqItemsTable } from './rfq-items-table';
@@ -48,7 +48,8 @@ import { SplitOrderCallout } from './split-order-callout';
 
 interface RfqDetailViewProps {
   detail: RfqDetailResponse;
-  clientProfile?: ClientProfile | null;
+  clientProfileSection?: React.ReactNode;
+  initialAttachments?: RfqAttachmentSnapshot | null;
   /* Whether the order's branch has no mailbox for a customer's reply to reach. */
   branchMissesEmail?: boolean;
   /* Whether the corralón invoices with Coti; off, an accepted order shows no invoice. */
@@ -67,12 +68,14 @@ function lineCounts(items: QuoteItemResponse[]): { itemCount: number; reviewCoun
 
 export function RfqDetailView({
   detail: initialDetail,
-  clientProfile,
+  clientProfileSection,
+  initialAttachments,
   branchMissesEmail = false,
   invoicingEnabled,
   invoiceOnPayment = false,
 }: RfqDetailViewProps) {
   const router = useRouter();
+  const now = useNow();
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
@@ -366,13 +369,33 @@ export function RfqDetailView({
         <AppendedOrderCallout splitting={splitting} onSplit={handleSplitAppended} />
       ) : null}
 
-      <RfqStatusTimeline detail={detail} />
-      {clientId && clientProfile && initialDetail.quote?.client_id === clientId ? (
-        <RfqClientCard key={clientProfile.client.id} profile={clientProfile} />
+      {!archived &&
+      detail.order_choice &&
+      (now === null || Date.parse(detail.order_choice.expires_at) > now) ? (
+        <Callout tone="info" title={t('detail.callouts.orderChoice.title')}>
+          {t('detail.callouts.orderChoice.description', {
+            time: fmt.timestamp(detail.order_choice.prompt_sent_at),
+            expires: fmt.timestamp(detail.order_choice.expires_at),
+          })}
+        </Callout>
       ) : null}
+
+      <RfqStatusTimeline detail={detail} />
 
       {detail.publicRequest ? <PublicRequestCard request={detail.publicRequest} /> : null}
       <RfqOriginalRequest
+        key={detail.rfq.id}
+        initialAttachments={initialAttachments}
+        status={rfqStatus}
+        defaultOpen={
+          rfqStatus === 'RECEIVED' ||
+          rfqStatus === 'FAILED' ||
+          items.length === 0 ||
+          (rfqStatus === 'GENERATED' &&
+            initialAttachments?.files.some(
+              (file) => file.type === 'IMAGE' || file.type === 'AUDIO',
+            ))
+        }
         rfqId={detail.rfq.id}
         branchId={branchId}
         text={detail.publicRequest?.originalText || detail.originalText}
@@ -549,6 +572,7 @@ export function RfqDetailView({
       )}
 
       <RfqItemsTable
+        processing={rfqStatus === 'RECEIVED'}
         quoteId={quoteId}
         quoteStatus={quoteStatus}
         branchId={branchId}
@@ -561,15 +585,6 @@ export function RfqDetailView({
         boughtProductIds={detail.bought_product_ids}
         learnedItems={detail.learned_items}
       />
-
-      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
-        <ComboSuggestions
-          quoteId={quoteId}
-          branchId={branchId}
-          items={items}
-          onAdded={refreshDetail}
-        />
-      ) : null}
 
       <ConfirmDialog
         open={discardOpen}
@@ -598,6 +613,15 @@ export function RfqDetailView({
         </div>
       ) : null}
 
+      {quoteId && quoteStatus === 'QUOTED' && !archived ? (
+        <ComboSuggestions
+          quoteId={quoteId}
+          branchId={branchId}
+          items={items}
+          onAdded={refreshDetail}
+        />
+      ) : null}
+
       {isDraft && quoteId && (
         <div className="flex flex-col items-end gap-y-2">
           <PendingButton
@@ -615,6 +639,7 @@ export function RfqDetailView({
           ) : null}
         </div>
       )}
+      {clientId && initialDetail.quote?.client_id === clientId ? clientProfileSection : null}
     </div>
   );
 }

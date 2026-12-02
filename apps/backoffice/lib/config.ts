@@ -18,6 +18,12 @@ export const RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS = Math.max(
   readInt(process.env.NEXT_PUBLIC_RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS, 60),
 );
 
+// Refresh original files while their signed links are still valid.
+export const ATTACHMENT_LINK_REFRESH_MINUTES = Math.max(
+  1,
+  readInt(process.env.NEXT_PUBLIC_ATTACHMENT_LINK_REFRESH_MINUTES, 10),
+);
+
 export const IMPORT_PREVIEW_PAGE_SIZE = Math.max(
   1,
   readInt(process.env.NEXT_PUBLIC_IMPORT_PREVIEW_PAGE_SIZE, DEFAULT_IMPORT_PREVIEW_PAGE_SIZE),

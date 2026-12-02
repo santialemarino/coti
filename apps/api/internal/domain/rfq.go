@@ -173,11 +173,13 @@ type ExtractedRFQLine struct {
 // later prompt or model revisions.
 type RFQExtraction struct {
 	// Kind is what the message is; anything but ORDER with no lines is never an order.
-	Kind          RFQMessageKind
-	Lines         []ExtractedRFQLine
-	Usage         GenerationUsage
-	PromptVersion string
-	SchemaVersion string
+	Kind  RFQMessageKind
+	Lines []ExtractedRFQLine
+	// DeclaredCustomerName is the full name the sender gave as their own, unvalidated; nil when none.
+	DeclaredCustomerName *string
+	Usage                GenerationUsage
+	PromptVersion        string
+	SchemaVersion        string
 }
 
 // RFQMessageKind is what the extractor read a message as, before any line is matched.
@@ -272,6 +274,7 @@ type SplitOrder struct {
 type RfqDetail struct {
 	Rfq           RfqListItem
 	PublicContact *PublicRFQContact
+	OrderChoice   *WhatsAppOrderChoice
 	// SplitFrom is the nearest other open order the same sender opened shortly before or after this one.
 	SplitFrom *SplitOrder
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
@@ -307,6 +310,17 @@ type RfqDetail struct {
 	// Conversation is the customer's messages after a send and what the handler did with them;
 	// nil when there are none.
 	Conversation *Conversation
+	// NameSuggestion is the name the order declared for a profile still on its automatic name; nil
+	// when there is none to offer.
+	NameSuggestion *RFQNameSuggestion
+}
+
+// RFQNameSuggestion is a customer name the AI read in an order, offered to the seller to apply.
+type RFQNameSuggestion struct {
+	Name string
+	// TwinClientID is another live profile of the account already carrying that name, which the
+	// seller merges with instead of renaming; nil when there is none.
+	TwinClientID *uuid.UUID
 }
 
 // AcceptedByReply reports whether the quote stands ACCEPTED on an acceptance read from a reply of

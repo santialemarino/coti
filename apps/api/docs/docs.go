@@ -10213,7 +10213,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
+                "description": "Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10223,7 +10223,7 @@ const docTemplate = `{
                 "tags": [
                     "quotes"
                 ],
-                "summary": "Reactivate a closed quote",
+                "summary": "Reactivate a closed or expired quote",
                 "parameters": [
                     {
                         "type": "string",
@@ -11587,6 +11587,58 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "UNSUPPORTED_FILE_TYPE, or no active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/rfqs/{rfqId}/name-suggestion/dismiss": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Dismiss the order's customer name suggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -13342,6 +13394,9 @@ const docTemplate = `{
                 "client": {
                     "$ref": "#/definitions/dto.ClientResponse"
                 },
+                "registered": {
+                    "type": "boolean"
+                },
                 "tags": {
                     "type": "array",
                     "items": {
@@ -13394,6 +13449,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dto.ClientTagResponse"
                     }
+                },
+                "name_pending": {
+                    "type": "boolean"
                 },
                 "registered": {
                     "description": "Registered is true when a customer account manages the profile; no seller renames or merges it.",
@@ -13514,6 +13572,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "name_pending": {
+                    "type": "boolean"
+                },
                 "notes": {
                     "type": "string"
                 },
@@ -13522,6 +13583,9 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
+                },
+                "registered": {
+                    "type": "boolean"
                 },
                 "tags": {
                     "type": "array",
@@ -17199,6 +17263,35 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.RFQNameSuggestionResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "twin_client_id": {
+                    "type": "string",
+                    "x-nullable": true
+                }
+            }
+        },
+        "dto.RFQOrderChoiceResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "other_quote_number": {
+                    "type": "integer"
+                },
+                "prompt_sent_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RFQResponse": {
             "type": "object",
             "properties": {
@@ -17508,6 +17601,17 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "integer"
                     }
+                },
+                "name_suggestion": {
+                    "description": "NameSuggestion is present only while the order's declared name is worth offering the seller.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.RFQNameSuggestionResponse"
+                        }
+                    ]
+                },
+                "order_choice": {
+                    "$ref": "#/definitions/dto.RFQOrderChoiceResponse"
                 },
                 "original_text": {
                     "type": "string"

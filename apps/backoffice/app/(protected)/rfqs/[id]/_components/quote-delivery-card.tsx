@@ -15,6 +15,7 @@ import {
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { RfqStatusBadge } from '@/app/(protected)/rfqs/_components/rfq-status-badge';
 import { SetupNotice } from '@/components/setup-notice';
+import { useNow } from '@/hooks/use-now';
 import type { RfqDetailResponse } from '@/lib/api/rfqs';
 import { formatRfqReference, normalizeRfqStatus } from '@/lib/api/rfqs';
 import { QuoteLifecycleActions } from './quote-lifecycle-actions';
@@ -43,6 +44,7 @@ export function QuoteDeliveryCard({
 }: QuoteDeliveryCardProps) {
   const t = useTranslations('rfqs.detail.quoteCard');
   const { isAdmin } = useRfqList();
+  const now = useNow();
 
   const quote = detail.quote;
   const version = detail.version;
@@ -50,6 +52,11 @@ export function QuoteDeliveryCard({
 
   const canAct = quote.archived_at === null;
   const canSendQuote = canAct && quote.current_status === 'QUOTED';
+  const expiredSent =
+    quote.current_status === 'SENT' &&
+    now !== null &&
+    !!quote.expires_at &&
+    Date.parse(quote.expires_at) <= now;
 
   // The API orders deliveries newest-first, so the first live one is the link the client holds.
   const liveDelivery = (detail.deliveries ?? []).find(
@@ -80,7 +87,7 @@ export function QuoteDeliveryCard({
         </CardContent>
       ) : null}
       <CardFooter className="flex flex-wrap items-center justify-between gap-2">
-        {liveDelivery ? (
+        {liveDelivery && !expiredSent ? (
           <div className="flex flex-wrap items-center gap-2">
             <CopyButton
               value={liveDelivery.public_url}
@@ -107,7 +114,9 @@ export function QuoteDeliveryCard({
             ) : null}
           </div>
         ) : (
-          <p className="text-paragraph-sm text-foreground-muted">{t('unavailable')}</p>
+          <p className="text-paragraph-sm text-foreground-muted">
+            {t(expiredSent ? 'expired' : 'unavailable')}
+          </p>
         )}
         {canAct ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -115,6 +124,7 @@ export function QuoteDeliveryCard({
               quoteId={quote.id}
               branchId={detail.rfq.branch_id}
               status={quote.current_status}
+              expiredSent={expiredSent}
               onChanged={onSent}
             />
           </div>

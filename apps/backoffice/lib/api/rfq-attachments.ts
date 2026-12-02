@@ -6,6 +6,21 @@ export interface RfqAttachment {
   url: string;
 }
 
+export interface RfqAttachmentListRaw {
+  attachments: Array<{
+    id: string;
+    original_filename: string | null;
+    processing_status: string;
+    type?: string;
+    url: string;
+  }>;
+}
+
+export interface RfqAttachmentSnapshot {
+  files: RfqAttachment[];
+  fetchedAt: number;
+}
+
 export async function listRfqAttachments(
   rfqId: string,
   branchId: string,
@@ -15,15 +30,10 @@ export async function listRfqAttachments(
     headers: { 'X-Branch-Id': branchId },
   });
   if (!response.ok) throw new Error('Unable to load RFQ attachments');
-  const data = (await response.json()) as {
-    attachments: Array<{
-      id: string;
-      original_filename: string | null;
-      processing_status: string;
-      type?: string;
-      url: string;
-    }>;
-  };
+  return mapRfqAttachments((await response.json()) as RfqAttachmentListRaw);
+}
+
+export function mapRfqAttachments(data: RfqAttachmentListRaw): RfqAttachment[] {
   return data.attachments.map((item) => ({
     id: item.id,
     name: item.original_filename,
