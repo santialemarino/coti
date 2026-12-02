@@ -614,10 +614,10 @@ func (h *QuoteHandler) Transition(c *gin.Context) {
 	c.JSON(http.StatusOK, toQuoteResponse(*quote))
 }
 
-// Reactivate reopens an accepted or rejected quote for resend or seller editing.
+// Reactivate reopens a closed or expired quote for resend or seller editing.
 //
-//	@Summary		Reactivate a closed quote
-//	@Description	Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT
+//	@Summary		Reactivate a closed or expired quote
+//	@Description	Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT
 //	@Description	creates a repriced mutable version for seller review. Records the transition.
 //	@Tags			quotes
 //	@Accept			json

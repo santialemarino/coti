@@ -484,8 +484,7 @@ var sellerTransitions = map[domain.QuoteStatus]map[domain.QuoteStatus]struct{}{
 	},
 }
 
-// Reactivate reopens an accepted or rejected quote. RESEND keeps the frozen version and returns
-// to QUOTED; EDIT creates a repriced mutable version and returns to CHANGE_REQUESTED.
+// Reactivate reopens a closed or expired quote for resend or repricing.
 func (s *QuoteService) Reactivate(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, mode domain.QuoteReactivationMode,
 ) (*domain.Quote, error) {
@@ -507,8 +506,9 @@ func (s *QuoteService) Reactivate(
 		if quote.ArchivedAt != nil {
 			return domain.WithCode(domain.CodeQuoteArchived, domain.ErrConflict)
 		}
+		expired := quote.CurrentStatus == domain.QuoteStatusSent && quote.ExpiresAt != nil && !quote.ExpiresAt.After(time.Now())
 		if quote.CurrentStatus != domain.QuoteStatusAccepted &&
-			quote.CurrentStatus != domain.QuoteStatusRejected {
+			quote.CurrentStatus != domain.QuoteStatusRejected && !expired {
 			return domain.WithCode(domain.CodeQuoteNotReactivatable, domain.ErrConflict)
 		}
 		// An invoiced sale is a fiscal fact: reopening it would let a second invoice go out for it.
