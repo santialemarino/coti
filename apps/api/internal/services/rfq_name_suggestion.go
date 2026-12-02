@@ -32,8 +32,7 @@ func (s *RFQService) DismissNameSuggestion(ctx context.Context, tenant domain.Te
 }
 
 // saveNameSuggestion keeps the name the AI read as the sender's own, only as a suggestion: the
-// seller applies it. The store refuses it for a registered profile, a settled name question or a
-// dismissed suggestion.
+// seller applies it. Reading it back offers it only to a profile still on its automatic name.
 func (s *RFQService) saveNameSuggestion(ctx context.Context, q repository.Querier, tenant domain.Tenant,
 	rfqID uuid.UUID, declared *string) error {
 	store, ok := s.rfqs.(rfqNameSuggestionStore)

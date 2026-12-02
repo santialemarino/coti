@@ -108,12 +108,26 @@ func TestRFQRepository_NameSuggestion_RegisteredProfileNeverGetsOne(t *testing.T
 	})
 
 	saveNameSuggestion(t, db, tenant, rfqID, "Juan Pérez")
-	var stored *string
-	if err := db.CrossAccount().QueryRow(ctx, `SELECT declared_customer_name FROM rfq WHERE id=$1`, rfqID).Scan(&stored); err != nil {
-		t.Fatal(err)
+	if got := nameSuggestionOf(t, db, tenant, rfqID); got != nil {
+		t.Errorf("suggestion %+v on a registered profile, want none: the customer owns that name", got)
 	}
-	if stored != nil {
-		t.Errorf("stored %q on a registered profile, want nothing: the customer owns that name", *stored)
+}
+
+// A WhatsApp order is drafted before the sender's profile is linked to it.
+func TestRFQRepository_NameSuggestion_SurvivesTheProfileLinkedAfterTheDraft(t *testing.T) {
+	db := testDB(t)
+	accountID := seedAccount(t, db, "Name suggestion late link")
+	branchID := branchOf(t, db, accountID)
+	tenant := domain.Tenant{AccountID: accountID, BranchID: branchID}
+	rfqID := seedRFQFor(t, db, accountID, branchID)
+
+	saveNameSuggestion(t, db, tenant, rfqID, "Juan Pérez")
+	if got := nameSuggestionOf(t, db, tenant, rfqID); got != nil {
+		t.Fatalf("suggestion %+v on an order with no profile, want none yet", got)
+	}
+	seedNameClient(t, db, accountID, branchID, rfqID, "Contacto WhatsApp", "SENT")
+	if got := nameSuggestionOf(t, db, tenant, rfqID); got == nil || got.Name != "Juan Pérez" {
+		t.Errorf("suggestion %+v once the profile is linked, want Juan Pérez", got)
 	}
 }
 

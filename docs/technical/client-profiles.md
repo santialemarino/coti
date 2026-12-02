@@ -354,9 +354,10 @@ third party, a pickup or delivery contact, a company, or a name only on an attac
 is never applied. Inside the transaction that writes the draft the backend title-cases it, checks it
 with `plausibleCustomerName` (the reply rule's shape without the given-name anchor: two to five name
 words, letters, spaces, apostrophes and hyphens only, no order vocabulary) and stores it on
-`rfq.declared_customer_name`, only while the order's profile has no customer account and its
-`REQUEST_NAME` question is not `COMPLETED`. The order detail returns it as `name_suggestion` while
-that still holds and it differs from the current name ignoring case and accents; `twin_client_id`
+`rfq.declared_customer_name`; a WhatsApp order is linked to its profile only after the draft, so
+eligibility is checked on read. The order detail returns it as `name_suggestion` only while the
+profile has no customer account, its `REQUEST_NAME` question is not `COMPLETED`, and the name
+differs from the current one ignoring case and accents; `twin_client_id`
 names another live profile of the account already carrying it, to merge with instead of renaming.
 `POST /v1/rfqs/{rfqId}/name-suggestion/dismiss` sets `declared_customer_name_dismissed_at`, and a
 later read of the order never brings it back. With AI off or a failed extraction there is no
