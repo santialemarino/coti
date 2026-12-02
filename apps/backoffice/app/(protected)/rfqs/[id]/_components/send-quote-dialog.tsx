@@ -326,6 +326,16 @@ export function SendQuoteDialog({
               <SendClientForm
                 quoteId={quoteId}
                 branchId={branchId}
+                suggestion={
+                  detail.name_suggestion && detail.quote?.client_id
+                    ? {
+                        rfqId: detail.rfq.id,
+                        clientId: detail.quote.client_id,
+                        branchId,
+                        suggestion: detail.name_suggestion,
+                      }
+                    : undefined
+                }
                 disabled={sending}
                 locked={detail.rfq.channel.toLowerCase() === 'webapp'}
                 readOnly={mode !== 'FIRST'}

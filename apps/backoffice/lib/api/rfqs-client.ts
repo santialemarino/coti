@@ -149,6 +149,14 @@ export async function createFileRfqDraft(
   return response.json() as Promise<FileRfqDraftResponse>;
 }
 
+export async function dismissRfqNameSuggestion(rfqId: string, branchId: string): Promise<void> {
+  const response = await fetch(`/api/rfqs/${encodeURIComponent(rfqId)}/name-suggestion/dismiss`, {
+    method: 'POST',
+    headers: branchHeaders(branchId),
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 // The queue read again from the browser; archived orders come down only when asked for.
 export async function fetchQueue(includeArchived = false): Promise<RfqRecord[]> {
   const path = includeArchived ? '/api/rfqs?include_archived=true' : '/api/rfqs';

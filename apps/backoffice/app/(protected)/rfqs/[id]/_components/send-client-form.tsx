@@ -37,9 +37,11 @@ import {
 } from '@/lib/api/client-profiles';
 import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
 import type { SendClientSelection } from '@/lib/api/rfqs';
+import type { NameSuggestionContext } from './rfq-name-suggestion';
 
 interface SendClientFormProps {
   quoteId: string;
+  suggestion?: NameSuggestionContext;
   branchId: string;
   disabled: boolean;
   locked?: boolean;
@@ -54,6 +56,7 @@ interface SendClientFormProps {
 
 export function SendClientForm({
   quoteId,
+  suggestion,
   branchId,
   disabled,
   readOnly = false,
@@ -257,6 +260,7 @@ export function SendClientForm({
         {context.currentClient ? (
           <SendClientSummary
             match={context.currentClient}
+            suggestion={suggestion}
             disabled={disabled || refreshing}
             readOnly={readOnly}
             onCompleted={(saved: Client) => {

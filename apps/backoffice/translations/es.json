@@ -2559,6 +2559,12 @@
       }
     },
     "context": {
+      "nameSuggestion": "En el pedido dice que es {name}.",
+      "nameSuggestionUse": "Usar este nombre",
+      "nameSuggestionSaving": "Guardando nombre…",
+      "nameSuggestionDismiss": "Descartar",
+      "nameSuggestionTwin": "Ya hay una ficha con ese nombre.",
+      "nameSuggestionMerge": "Unir con esa ficha",
       "title": "Cliente",
       "viewProfile": "Ver ficha",
       "lastPurchase": "Última compra",

@@ -183,7 +183,13 @@ export function formatRfqReference(quoteNumber: number | null | undefined): stri
 }
 
 // Raw shape returned by GET /v1/rfqs/:rfqId — the detail view projection.
+export interface RfqNameSuggestion {
+  name: string;
+  twin_client_id?: string;
+}
+
 export interface RfqDetailResponse {
+  name_suggestion?: RfqNameSuggestion;
   // The order exactly as it arrived, on every channel.
   originalText?: string;
   publicRequest?: PublicRfqRequest;
