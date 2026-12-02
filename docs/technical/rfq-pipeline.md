@@ -54,7 +54,7 @@ files an order arrives with are stored beside it and are not read here — see
 | `POST`   | `/v1/dev/whatsapp/messages`        | Simulates one inbound WhatsApp message. Not registered in production   |
 | `POST`   | `/v1/quotes/{id}/accept-materials` | Prices the draft's lines and moves the quote to `QUOTED`               |
 | `POST`   | `/v1/quotes/{id}/transition`       | Records an offline acceptance or rejection reported by the seller      |
-| `POST`   | `/v1/quotes/{id}/reactivate`       | Reopens an accepted or rejected quote for resend or editing            |
+| `POST`   | `/v1/quotes/{id}/reactivate`       | Reopens a closed or expired quote for resend or editing                |
 | `POST`   | `/v1/quotes/{id}/payment`          | Marks an accepted sale paid («Cobrado»), with who and when             |
 | `DELETE` | `/v1/quotes/{id}/payment`          | Takes the paid mark back                                               |
 | `POST`   | `/v1/quotes/{id}/invoice-waiver`   | Marks an accepted sale as needing no invoice («No requiere factura»)   |
@@ -867,8 +867,8 @@ through `POST /v1/quotes/{quoteId}/transition` when the answer arrived outside C
 actions carry no internal user id, while seller actions credit the authenticated user in
 `quote_status_change`.
 
-`POST /v1/quotes/{quoteId}/reactivate` is the only way out of either terminal state and always
-operates on the same quote:
+`POST /v1/quotes/{quoteId}/reactivate` reopens an accepted or rejected quote or a sent quote whose
+offer has expired. It operates on the same quote.
 
 It refuses a sale that still stands as closed: **409** `QUOTE_ALREADY_INVOICED` while it has an
 invoice in flight or issued and not cancelled by a credit note, and **409** `QUOTE_ALREADY_PAID`

@@ -11275,7 +11275,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT
+        Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT
         creates a repriced mutable version for seller review. Records the transition.
       parameters:
       - description: Active branch
@@ -11323,7 +11323,7 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Reactivate a closed quote
+      summary: Reactivate a closed or expired quote
       tags:
       - quotes
   /v1/quotes/{quoteId}/recommendations/fill:

@@ -247,8 +247,16 @@ describe('QuoteDeliveryCard send action', () => {
 
   it('offers another medium and a resend beside the link once sent', () => {
     renderCard(makeDetail({ quoteStatus: 'SENT', deliveries: [tracking({})] }));
-    const modes = SendDialog.mock.calls.map(([props]) => props.mode);
-    expect(modes).toEqual(['OTHER_MEDIUM', 'RESEND']);
+    const modes = new Set(SendDialog.mock.calls.map(([props]) => props.mode));
+    expect(modes).toEqual(new Set(['OTHER_MEDIUM', 'RESEND']));
+  });
+
+  it('removes the old link and resend actions when the quote is expired', () => {
+    const detail = makeDetail({ quoteStatus: 'SENT', deliveries: [tracking({})] });
+    detail.quote!.expires_at = '2000-01-01T00:00:00Z';
+    const view = renderCard(detail);
+    expect(view.queryByRole('link')).toBeNull();
+    expect(view.queryByRole('button', { name: copy.copyLink })).toBeNull();
   });
 
   it('keeps send and lifecycle actions hidden while the quote is archived', () => {

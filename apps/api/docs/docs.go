@@ -10213,7 +10213,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reopens an accepted or rejected quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
+                "description": "Reopens an accepted, rejected, or expired sent quote. RESEND reuses its frozen version; EDIT\ncreates a repriced mutable version for seller review. Records the transition.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10223,7 +10223,7 @@ const docTemplate = `{
                 "tags": [
                     "quotes"
                 ],
-                "summary": "Reactivate a closed quote",
+                "summary": "Reactivate a closed or expired quote",
                 "parameters": [
                     {
                         "type": "string",
