@@ -34,6 +34,7 @@ interface AmountInputProps {
   onBlur?: () => void;
   name?: string;
   placeholder?: string;
+  fit?: boolean;
   disabled?: boolean;
   /* ISO 4217 code; its sub-unit precision caps the fraction. Ignored when `maxDecimals` is given. */
   currency?: string;

@@ -779,7 +779,7 @@ describe('RfqItemsTable price input', () => {
 
     const view = renderItems();
     const price = view.getByDisplayValue('780,00');
-    expect(price.parentElement?.textContent).toContain('$');
+    expect(price.closest('[data-slot=input-container]')?.textContent).toContain('$');
 
     fireEvent.change(price, { target: { value: '132.467,89' } });
     fireEvent.blur(price);
@@ -1025,7 +1025,7 @@ describe('RfqItemsTable quantity', () => {
     const view = renderItems(BRANCH_ID, 'SENT');
 
     const quantity = view.getAllByRole('cell').find((cell) => cell.textContent?.startsWith('500'));
-    expect(quantity?.textContent).toBe('500 u.');
+    expect(quantity?.textContent).toBe('500,00 u.');
     expect(quantity?.querySelector('abbr')?.title).toBe('unidad');
     expect(view.queryByRole('columnheader', { name: 'Unidad' })).toBeNull();
   });
@@ -1039,29 +1039,32 @@ describe('RfqItemsTable quantity', () => {
     expect(container?.querySelector('abbr')?.title).toBe('unidad');
   });
 
-  it.each([
-    { readOnly: false, rationale: null, characters: 11, reservedRem: 5.75 },
-    { readOnly: true, rationale: null, characters: 8, reservedRem: 3.5 },
-    { readOnly: true, rationale: 'Explicit quantity.', characters: 8, reservedRem: 5.75 },
-  ])(
-    'reserves the displayed quantity and rationale slot: $readOnly / $rationale',
-    ({ readOnly, rationale, characters, reservedRem }) => {
+  it('sizes the quantity column to its longest figure', () => {
+    const view = renderItems(BRANCH_ID, 'DRAFT');
+
+    const input = view.getByRole('textbox', { name: copy.detail.items.columns.quantity });
+    const field = input.closest('[data-slot=input-container]');
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe(
+      (input as HTMLInputElement).value,
+    );
+    fireEvent.change(input, { target: { value: '123.456.789.012,50' } });
+    expect(field?.querySelector('[data-slot=input-sizer]')?.textContent).toBe('123.456.789.012,50');
+  });
+
+  it.each([false, true])(
+    'shows a rationale control only on a line with a rationale (read only: %s)',
+    (readOnly) => {
       const view = renderItems(
         BRANCH_ID,
         'DRAFT',
-        [{ ...PRICED_ITEM, quantity_rationale: rationale }],
+        [
+          { ...PRICED_ITEM, id: 'with-rationale', quantity_rationale: 'Explicit quantity.' },
+          { ...PRICED_ITEM, id: 'without-rationale', quantity_rationale: null },
+        ],
         vi.fn(),
         readOnly,
       );
-      const heading = view.getByRole('columnheader', { name: copy.detail.items.columns.quantity });
-      const minimum = heading.style.minWidth;
-      // Editable "500,00 u." needs nine characters plus two for proportional letters.
-      expect(minimum.match(/([\d.]+)ch/)?.[1]).toBe(String(characters));
-      const reserved = [...minimum.matchAll(/([\d.]+)rem/g)].reduce(
-        (sum, match) => sum + Number(match[1]),
-        0,
-      );
-      expect(reserved).toBe(reservedRem);
+      expect(view.getAllByRole('button', { name: /Explicit quantity/ })).toHaveLength(1);
     },
   );
 });
