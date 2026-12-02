@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import { unstable_rethrow } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { RfqQueuePane } from '@/app/(protected)/rfqs/_components/rfq-queue-pane';
@@ -7,10 +9,12 @@ import { getBranches } from '@/lib/api/branches';
 import { apiRequest } from '@/lib/api/client';
 import { getClient } from '@/lib/api/clients';
 import { ApiError, errorCodeOf } from '@/lib/api/errors';
+import { listRfqAttachmentsServer } from '@/lib/api/rfq-attachments-server';
 import type { RfqDetailResponse } from '@/lib/api/rfqs';
 import { mapRfqDetail } from '@/lib/api/rfqs';
 import { generatePageMetadata } from '@/lib/utils/page';
 import { missesBranchEmail } from '@/lib/utils/setup-issues';
+import { RfqClientCard } from './_components/rfq-client-card';
 
 export const generateMetadata = () => generatePageMetadata('rfqs');
 
@@ -22,6 +26,16 @@ async function fetchRfqDetail(id: string): Promise<RfqDetailResponse | null> {
       return null;
     }
     throw err;
+  }
+}
+
+async function ClientProfileSection({ clientId }: { clientId: string }) {
+  try {
+    const profile = await getClient(clientId);
+    return <RfqClientCard key={profile.client.id} profile={profile} />;
+  } catch (error) {
+    unstable_rethrow(error);
+    return null;
   }
 }
 
@@ -48,17 +62,19 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
   // A branch the caller no longer reaches is not theirs to report on.
   const branch = branches.find((candidate) => candidate.id === detail.rfq.branch_id);
   const clientId = detail.quote?.client_id;
-  const clientProfile = clientId
-    ? await getClient(clientId).catch((error: unknown) => {
-        if (errorCodeOf(error) === 'NOT_FOUND') return null;
-        throw error;
-      })
-    : null;
+  const initialAttachments = await listRfqAttachmentsServer(detail.rfq.id, detail.rfq.branch_id);
   return (
     <RfqQueuePane>
       <RfqDetailView
         detail={detail}
-        clientProfile={clientProfile}
+        initialAttachments={initialAttachments}
+        clientProfileSection={
+          clientId ? (
+            <Suspense fallback={null}>
+              <ClientProfileSection clientId={clientId} />
+            </Suspense>
+          ) : null
+        }
         branchMissesEmail={!!branch && missesBranchEmail(branch)}
         invoicingEnabled={account.invoicingEnabled}
         invoiceOnPayment={account.invoiceOnPayment}

@@ -16,8 +16,8 @@ import { SendQuoteDialog } from '@/app/(protected)/rfqs/[id]/_components/send-qu
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
-import type { ClientProfile } from '@/lib/api/client-profiles';
 import { errorCodeOf } from '@/lib/api/errors';
+import type { RfqAttachmentSnapshot } from '@/lib/api/rfq-attachments';
 import type { QuoteDiscountResponse, QuoteItemResponse, RfqDetailResponse } from '@/lib/api/rfqs';
 import { formatRfqReference, mapListItem, normalizeRfqStatus } from '@/lib/api/rfqs';
 import {
@@ -37,7 +37,6 @@ import { InvoiceCard } from './invoice-card';
 import { QuoteDeliveryCard } from './quote-delivery-card';
 import { ReplyAcceptanceCallout } from './reply-acceptance-callout';
 import { RfqChangeRequestCard } from './rfq-change-request-card';
-import { RfqClientCard } from './rfq-client-card';
 import { RfqConversation } from './rfq-conversation';
 import { RfqDetailHeader } from './rfq-detail-header';
 import { RfqItemsTable } from './rfq-items-table';
@@ -48,7 +47,8 @@ import { SplitOrderCallout } from './split-order-callout';
 
 interface RfqDetailViewProps {
   detail: RfqDetailResponse;
-  clientProfile?: ClientProfile | null;
+  clientProfileSection?: React.ReactNode;
+  initialAttachments?: RfqAttachmentSnapshot | null;
   /* Whether the order's branch has no mailbox for a customer's reply to reach. */
   branchMissesEmail?: boolean;
   /* Whether the corralón invoices with Coti; off, an accepted order shows no invoice. */
@@ -67,7 +67,8 @@ function lineCounts(items: QuoteItemResponse[]): { itemCount: number; reviewCoun
 
 export function RfqDetailView({
   detail: initialDetail,
-  clientProfile,
+  clientProfileSection,
+  initialAttachments,
   branchMissesEmail = false,
   invoicingEnabled,
   invoiceOnPayment = false,
@@ -367,12 +368,21 @@ export function RfqDetailView({
       ) : null}
 
       <RfqStatusTimeline detail={detail} />
-      {clientId && clientProfile && initialDetail.quote?.client_id === clientId ? (
-        <RfqClientCard key={clientProfile.client.id} profile={clientProfile} />
-      ) : null}
 
       {detail.publicRequest ? <PublicRequestCard request={detail.publicRequest} /> : null}
       <RfqOriginalRequest
+        key={detail.rfq.id}
+        initialAttachments={initialAttachments}
+        status={rfqStatus}
+        defaultOpen={
+          rfqStatus === 'RECEIVED' ||
+          rfqStatus === 'FAILED' ||
+          items.length === 0 ||
+          (rfqStatus === 'GENERATED' &&
+            initialAttachments?.files.some(
+              (file) => file.type === 'IMAGE' || file.type === 'AUDIO',
+            ))
+        }
         rfqId={detail.rfq.id}
         branchId={branchId}
         text={detail.publicRequest?.originalText || detail.originalText}
@@ -616,6 +626,7 @@ export function RfqDetailView({
           ) : null}
         </div>
       )}
+      {clientId && initialDetail.quote?.client_id === clientId ? clientProfileSection : null}
     </div>
   );
 }
