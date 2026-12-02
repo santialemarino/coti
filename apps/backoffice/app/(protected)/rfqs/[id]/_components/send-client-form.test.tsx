@@ -363,3 +363,36 @@ it('keeps sending unavailable when association reload fails after a rename', asy
     ),
   );
 });
+
+it('never loads the directory for an associated client, even if the directory is unavailable', async () => {
+  vi.mocked(getQuoteClientAssociation).mockResolvedValue({ ...context, currentClient: candidate });
+  vi.mocked(getClientDirectory).mockRejectedValue(new Error('directory offline'));
+  const view = renderForm();
+  await view.findByText(copy.clientProvisional);
+  expect(getClientDirectory).not.toHaveBeenCalled();
+  expect(view.onChange).toHaveBeenLastCalledWith(expect.objectContaining({ clientId: 'client-1' }));
+});
+
+it('waits for the association before loading a directory needed for client selection', async () => {
+  let finish!: (value: QuoteClientAssociation) => void;
+  vi.mocked(getQuoteClientAssociation).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = renderForm();
+  expect(getClientDirectory).not.toHaveBeenCalled();
+  finish(context);
+  await view.findByRole('combobox');
+  expect(getClientDirectory).toHaveBeenCalledWith('branch-1');
+});
+
+it('identifies nameless directory entries by their contact', async () => {
+  vi.mocked(getClientDirectory).mockResolvedValue([
+    { ...candidate, client: { ...candidate.client, name: null, phone: '+5491155550199' } },
+  ]);
+  const view = renderForm();
+  fireEvent.click(await view.findByRole('combobox'));
+  expect(await view.findByRole('option', { name: '+5491155550199' })).toBeTruthy();
+});
