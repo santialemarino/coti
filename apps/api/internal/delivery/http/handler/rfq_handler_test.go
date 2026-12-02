@@ -787,6 +787,10 @@ func (s *stubRFQService) SetFailedArchived(context.Context, domain.Tenant, uuid.
 	return nil
 }
 
+func (s *stubRFQService) DismissNameSuggestion(context.Context, domain.Tenant, uuid.UUID) error {
+	return nil
+}
+
 func (s *stubRFQService) SplitAppended(context.Context, domain.Tenant, uuid.UUID) (*domain.RFQ, error) {
 	return nil, nil
 }

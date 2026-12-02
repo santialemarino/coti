@@ -419,6 +419,9 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			return err
 		}
 		detail = &domain.RfqDetail{Rfq: *rfq, OriginalText: source.RawText}
+		if detail.NameSuggestion, err = s.nameSuggestion(ctx, q, tenant, rfq.BranchID, rfqID); err != nil {
+			return err
+		}
 		// A file order's text only names the file, which the seller already sees in the list.
 		if source.RawText != nil && strings.HasPrefix(*source.RawText, fileOrderPlaceholderPrefix) {
 			detail.OriginalText = nil
@@ -1991,6 +1994,9 @@ func (s *RFQService) persistMaterialDraft(ctx context.Context, tenant domain.Ten
 			return updateRFQErr
 		}
 
+		if err := s.saveNameSuggestion(ctx, q, tenant, rfq.ID, extraction.DeclaredCustomerName); err != nil {
+			return err
+		}
 		draft = domain.TextRFQDraft{
 			RFQ:          *generated,
 			Quote:        quote,

@@ -219,6 +219,15 @@ type RfqDetailResponse struct {
 	Conversation         *ConversationResponse                     `json:"conversation,omitempty"`
 	// AcceptedByReply is a quote standing ACCEPTED on an acceptance read from the customer's reply.
 	AcceptedByReply bool `json:"accepted_by_reply"`
+	// NameSuggestion is present only while the order's declared name is worth offering the seller.
+	NameSuggestion *RFQNameSuggestionResponse `json:"name_suggestion,omitempty"`
+}
+
+// RFQNameSuggestionResponse is the customer name the AI read in an order, for the seller to apply.
+// twin_client_id is another profile already carrying the name, to merge with instead of renaming.
+type RFQNameSuggestionResponse struct {
+	Name         string     `json:"name"`
+	TwinClientID *uuid.UUID `json:"twin_client_id"`
 }
 
 // ClientActionResponse is one customer response the quote's versions received. version_number

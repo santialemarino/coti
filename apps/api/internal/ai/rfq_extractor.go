@@ -16,8 +16,8 @@ var (
 )
 
 const (
-	rfqExtractionPromptVersion = "rfq-extraction-prompt-v9"
-	rfqExtractionSchemaVersion = "rfq-extraction-schema-v4"
+	rfqExtractionPromptVersion = "rfq-extraction-prompt-v10"
+	rfqExtractionSchemaVersion = "rfq-extraction-schema-v5"
 )
 
 // RFQExtractor reads the materials out of an informal order. It is provider-agnostic: the prompt
@@ -106,11 +106,12 @@ func (e *RFQExtractor) extract(ctx context.Context,
 		})
 	}
 	return &domain.RFQExtraction{
-		Kind:          domain.RFQMessageKind(answer.MessageKind),
-		Lines:         lines,
-		Usage:         *usage,
-		PromptVersion: rfqExtractionPromptVersion,
-		SchemaVersion: rfqExtractionSchemaVersion,
+		Kind:                 domain.RFQMessageKind(answer.MessageKind),
+		Lines:                lines,
+		DeclaredCustomerName: answer.DeclaredCustomerName,
+		Usage:                *usage,
+		PromptVersion:        rfqExtractionPromptVersion,
+		SchemaVersion:        rfqExtractionSchemaVersion,
 	}, nil
 }
 
@@ -125,6 +126,8 @@ Say first what the message is, in message_kind:
 - QUESTION: a question about the supplier rather than a request for materials: address, hours, delivery, payment, stock or the price of something without asking for it ("¿tenés stock de cemento?").
 - OTHER: anything else that asks for no material, such as a thank-you or a message meant for someone else.
 A message that is not an ORDER has no items.
+
+Say in declared_customer_name the full name the sender gives as their own, in any kind of message: "soy Juan Pérez", "Hola, Juan Pérez de Constructora Norte" and a signature such as "Saludos, Juan Pérez" all give "Juan Pérez"; the company is not part of the name. Write it as the sender wrote it, without titles or the company. Null when the sender names nobody as themselves, or when the name belongs to someone else: a third party the order is on behalf of ("de parte de Juan Pérez", "es para la obra de Martín Gómez"), whoever picks up or receives the delivery ("lo retira mi hijo Pablo", "entregar a Pedro Gómez"), a company with no person ("somos Constructora Norte"), a brand or a product. A name printed only on an attached document, photo or form is null unless the sender's own text says it is them. Never invent or complete a name.
 
 Return one item per material, in the order the client mentions them, at most %d of them.
 
@@ -154,8 +157,9 @@ Do not price, discount, match anything against a catalog, or write to the client
 // rfqExtractionAnswer is the shape rfqExtractionSchema forces. It carries every property the
 // schema declares, because the decoder refuses an answer with a field it does not know.
 type rfqExtractionAnswer struct {
-	MessageKind string             `json:"message_kind"`
-	Items       []rfqExtractedItem `json:"items"`
+	MessageKind          string             `json:"message_kind"`
+	Items                []rfqExtractedItem `json:"items"`
+	DeclaredCustomerName *string            `json:"declared_customer_name"`
 }
 
 type rfqExtractedItem struct {
@@ -174,7 +178,7 @@ func rfqExtractionSchema() map[string]any {
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"required":             []string{"message_kind", "items"},
+		"required":             []string{"message_kind", "items", "declared_customer_name"},
 		"properties": map[string]any{
 			"message_kind": map[string]any{
 				"type": "string",
@@ -183,6 +187,10 @@ func rfqExtractionSchema() map[string]any {
 					string(domain.RFQMessageQuestion), string(domain.RFQMessageOther),
 				},
 				"description": "ORDER when the message names at least one material; otherwise what it is.",
+			},
+			"declared_customer_name": map[string]any{
+				"type":        []string{"string", "null"},
+				"description": "The full name the sender gives as their own, or null when it is a third party, a delivery contact, a company, or only on an attached document.",
 			},
 			"items": map[string]any{
 				"type": "array",

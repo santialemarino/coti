@@ -11594,6 +11594,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/rfqs/{rfqId}/name-suggestion/dismiss": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Dismiss the order's customer name suggestion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/rfqs/{rfqId}/seller": {
             "put": {
                 "security": [
@@ -17199,6 +17251,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.RFQNameSuggestionResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "twin_client_id": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RFQResponse": {
             "type": "object",
             "properties": {
@@ -17508,6 +17571,14 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "integer"
                     }
+                },
+                "name_suggestion": {
+                    "description": "NameSuggestion is present only while the order's declared name is worth offering the seller.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.RFQNameSuggestionResponse"
+                        }
+                    ]
                 },
                 "original_text": {
                     "type": "string"

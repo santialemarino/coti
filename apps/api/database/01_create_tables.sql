@@ -634,7 +634,11 @@ CREATE TABLE rfq (
   -- loose name and client_id stays NULL. It describes this order, not a person to match.
   client_label VARCHAR(255),
   -- When the client was told the order arrived; claimed once, so it is never sent twice.
-  acknowledged_at TIMESTAMPTZ
+  acknowledged_at TIMESTAMPTZ,
+  -- The name the sender gave as their own in this order, read by the AI; a seller applies it.
+  declared_customer_name VARCHAR(255),
+  -- When the seller dismissed that suggestion; a later read of the order never brings it back.
+  declared_customer_name_dismissed_at TIMESTAMPTZ
 );
 
 -- The span in which one WhatsApp sender's messages still join the order the first one opened. The

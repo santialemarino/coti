@@ -120,38 +120,65 @@ func contactNameReply(text string) (string, bool) {
 	name = nameReplyPrefix.ReplaceAllString(name, "")
 	name = nameReplyThanks.ReplaceAllString(name, "")
 	name = strings.Join(strings.Fields(strings.TrimRight(name, " .!")), " ")
-	if name == "" || utf8.RuneCountInString(name) > maxNameReplyLength {
+	if !nameShaped(name, true) || !nameReplyGivenNames[foldedWords(name)[0]] {
 		return "", false
+	}
+	return name, true
+}
+
+// plausibleCustomerName reports whether a name the AI read in an order has the shape of a person's
+// full name: contactNameReply's structural rule without its given-name anchor, letters only.
+func plausibleCustomerName(name string) bool {
+	return nameShaped(name, false)
+}
+
+// declaredCustomerName trims and capitalizes a name the AI read in an order, keeping its accents,
+// and reports whether it is plausible.
+func declaredCustomerName(raw string) (string, bool) {
+	words := strings.Fields(strings.Trim(raw, " \t\n.,;:!?¡¿\"'«»"))
+	for i, word := range words {
+		if i > 0 && nameReplyParticles[foldedWord(word)] {
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(word)
+		words[i] = string(unicode.ToUpper(r)) + word[size:]
+	}
+	name := strings.Join(words, " ")
+	return name, plausibleCustomerName(name)
+}
+
+// nameShaped checks a candidate name's length, characters and words: two to five name words with no
+// digits or order, confirmation or courtesy vocabulary. A period is only allowed in a typed reply.
+func nameShaped(name string, allowPeriod bool) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxNameReplyLength {
+		return false
 	}
 	letters := 0
 	for _, r := range name {
 		switch {
 		case unicode.IsLetter(r):
 			letters++
-		case unicode.IsMark(r), r == ' ', r == '\'', r == '’', r == '-', r == '.':
+		case unicode.IsMark(r), r == ' ', r == '\'', r == '’', r == '-', r == '.' && allowPeriod:
 		default:
-			return "", false
+			return false
 		}
 	}
 	words := foldedWords(name)
-	if letters < 2 || !nameReplyGivenNames[words[0]] || anyIn(words, nameReplyOrderWords) || allIn(words, nameReplyCourtesyWords) {
-		return "", false
+	if letters < 2 || anyIn(words, nameReplyOrderWords) || allIn(words, nameReplyCourtesyWords) {
+		return false
 	}
 	nameWords := 0
 	for _, word := range words {
 		for _, prefix := range nameReplyOrderPrefixes {
 			if strings.HasPrefix(word, prefix) {
-				return "", false
+				return false
 			}
 		}
 		if !nameReplyParticles[word] {
 			nameWords++
 		}
 	}
-	if nameWords < minNameReplyWords || nameWords > maxNameReplyWords {
-		return "", false
-	}
-	return name, true
+	return nameWords >= minNameReplyWords && nameWords <= maxNameReplyWords
 }
 
 // emailReplyText keeps what a client wrote above the quoted message and the signature.
@@ -189,6 +216,10 @@ func foldedWords(text string) []string {
 	return strings.FieldsFunc(accentFolder.Replace(strings.ToLower(text)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
+}
+
+func foldedWord(word string) string {
+	return accentFolder.Replace(strings.ToLower(word))
 }
 
 func allIn(words []string, set map[string]bool) bool {
