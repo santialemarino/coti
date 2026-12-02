@@ -2531,6 +2531,22 @@
       "submitting": "Uniendo…",
       "cancel": "Cancelar",
       "merged": "Unimos «{merged}» en «{kept}»."
+    },
+    "scope": {
+      "label": "Mostrar",
+      "ALL": "Todos",
+      "REGISTERED": "Con cuenta",
+      "PROVISIONAL": "Provisionales"
+    },
+    "provisionalBadge": "Provisional",
+    "namePending": "Nombre por confirmar",
+    "noProvisional": {
+      "title": "No hay fichas provisionales",
+      "description": "Las fichas que se crean solas al recibir un pedido aparecen acá hasta que el cliente crea su cuenta."
+    },
+    "noRegistered": {
+      "title": "No hay clientes con cuenta",
+      "description": "Los clientes que crean su cuenta en el portal aparecen acá."
     }
   },
   "dataExport": {

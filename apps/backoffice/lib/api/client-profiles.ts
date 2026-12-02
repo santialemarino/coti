@@ -32,6 +32,8 @@ export interface ClientRaw {
 }
 
 export interface ClientSummaryRaw extends ClientRaw {
+  registered: boolean;
+  name_pending: boolean;
   tags: ClientTagRaw[];
   accepted_quote_count: number;
   last_accepted_at: string | null;
@@ -64,6 +66,7 @@ interface ClientActivityRaw {
 }
 
 export interface ClientProfileRaw {
+  name_pending: boolean;
   activity?: ClientActivityRaw;
   excluded_tags?: ClientTagRaw[];
   client: ClientRaw;
@@ -73,6 +76,7 @@ export interface ClientProfileRaw {
 }
 
 export interface ClientMatchRaw {
+  registered: boolean;
   client: ClientRaw;
   tags: ClientTagRaw[];
 }
@@ -110,6 +114,8 @@ export interface Client {
 }
 
 export interface ClientSummary extends Client {
+  registered: boolean;
+  namePending: boolean;
   tags: ClientTag[];
   acceptedQuoteCount: number;
   lastAcceptedAt: string | null;
@@ -134,6 +140,7 @@ export interface ClientActivity {
 }
 
 export interface ClientProfile {
+  namePending: boolean;
   activity: ClientActivity;
   excludedTags?: ClientTag[];
   client: Client;
@@ -144,6 +151,7 @@ export interface ClientProfile {
 }
 
 export interface ClientMatch {
+  registered: boolean;
   client: Client;
   tags: ClientTag[];
 }
@@ -187,6 +195,8 @@ export function mapClientTag(raw: ClientTagRaw): ClientTag {
 export function mapClientSummary(raw: ClientSummaryRaw): ClientSummary {
   return {
     ...mapClient(raw),
+    registered: raw.registered,
+    namePending: raw.name_pending,
     tags: raw.tags.map(mapClientTag),
     acceptedQuoteCount: raw.accepted_quote_count,
     lastAcceptedAt: raw.last_accepted_at,
@@ -195,6 +205,7 @@ export function mapClientSummary(raw: ClientSummaryRaw): ClientSummary {
 
 export function clientMatchFromSummary(summary: ClientSummary): ClientMatch {
   return {
+    registered: summary.registered,
     client: {
       id: summary.id,
       ...(summary.contacts ? { contacts: summary.contacts } : {}),
@@ -221,6 +232,7 @@ export function mapClientProfile(raw: ClientProfileRaw): ClientProfile {
     },
     client: mapClient(raw.client),
     registered: raw.registered,
+    namePending: raw.name_pending,
     excludedTags: (raw.excluded_tags ?? []).map(mapClientTag),
     tags: raw.tags.map(mapClientTag),
     sales: raw.sales.map((sale) => ({
@@ -237,7 +249,11 @@ export function mapClientProfile(raw: ClientProfileRaw): ClientProfile {
 }
 
 export function mapClientMatch(raw: ClientMatchRaw): ClientMatch {
-  return { client: mapClient(raw.client), tags: raw.tags.map(mapClientTag) };
+  return {
+    registered: raw.registered,
+    client: mapClient(raw.client),
+    tags: raw.tags.map(mapClientTag),
+  };
 }
 
 export function mapQuoteClientAssociation(raw: QuoteClientAssociationRaw): QuoteClientAssociation {
