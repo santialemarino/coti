@@ -318,6 +318,37 @@ func TestRFQExtractor_Extract_CarriesTheMessageKind(t *testing.T) {
 	}
 }
 
+func TestRFQExtractionSchema_RequiresANullableDeclaredName(t *testing.T) {
+	schema := rfqExtractionSchema()
+	if required, _ := schema["required"].([]string); !slices.Contains(required, "declared_customer_name") {
+		t.Fatalf("required %v, want declared_customer_name: structured outputs require every property", required)
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	name, _ := properties["declared_customer_name"].(map[string]any)
+	if got, _ := name["type"].([]string); !reflect.DeepEqual(got, []string{"string", "null"}) {
+		t.Errorf("declared_customer_name type %v, want nullable string: most orders name nobody", got)
+	}
+}
+
+func TestRFQExtractor_Extract_CarriesTheDeclaredName(t *testing.T) {
+	name := "Juan Pérez"
+	for _, tc := range []struct {
+		answer string
+		want   *string
+	}{
+		{`{"message_kind":"ORDER","items":[],"declared_customer_name":"Juan Pérez"}`, &name},
+		{`{"message_kind":"ORDER","items":[],"declared_customer_name":null}`, nil},
+	} {
+		extraction, err := NewRFQExtractor(&fakeGenerator{answer: tc.answer}, 50).Extract(context.Background(), "x")
+		if err != nil {
+			t.Fatalf("Extract returned %v", err)
+		}
+		if !reflect.DeepEqual(extraction.DeclaredCustomerName, tc.want) {
+			t.Errorf("DeclaredCustomerName = %v, want %v", extraction.DeclaredCustomerName, tc.want)
+		}
+	}
+}
+
 func TestRFQExtractionSchema_MatchesTheStructItDecodesInto(t *testing.T) {
 	item := itemSchema(t, rfqExtractionSchema())
 	properties, ok := item["properties"].(map[string]any)

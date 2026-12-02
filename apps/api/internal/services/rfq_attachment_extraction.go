@@ -145,7 +145,8 @@ func (s *RFQService) foldAttachmentMaterial(ctx context.Context, tenant domain.T
 		}
 		return domain.AttachmentFoldedIntoDraft, nil
 	}
-	if err := s.addDraftLines(ctx, tenant, quote, items, alternatives, sourceIDs, materialText, blockedMaterialIDs(items, alternatives, extraction.Lines)); err != nil {
+	if err := s.addDraftLines(ctx, tenant, quote, items, alternatives, sourceIDs, materialText,
+		blockedMaterialIDs(items, alternatives, extraction.Lines), extraction.DeclaredCustomerName); err != nil {
 		return "", err
 	}
 	return domain.AttachmentFoldedIntoDraft, nil
@@ -226,7 +227,7 @@ func (s *RFQService) rfqWithQuote(
 func (s *RFQService) addDraftLines(
 	ctx context.Context, tenant domain.Tenant, quote *domain.Quote,
 	items []domain.NewQuoteItem, alternatives []domain.NewQuoteItemAlternative,
-	sourceIDs []uuid.UUID, materialText string, blocked map[uuid.UUID]bool,
+	sourceIDs []uuid.UUID, materialText string, blocked map[uuid.UUID]bool, declaredName *string,
 ) error {
 	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		window, err := s.materialWindow(ctx, q, tenant, quote.RFQID, true)
@@ -234,6 +235,9 @@ func (s *RFQService) addDraftLines(
 			return err
 		}
 		if replay, err := materialReplay(window, sourceIDs); replay || err != nil {
+			return err
+		}
+		if err := s.saveNameSuggestion(ctx, q, tenant, quote.RFQID, declaredName); err != nil {
 			return err
 		}
 		locked, err := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quote.ID)

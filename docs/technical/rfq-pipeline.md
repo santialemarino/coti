@@ -168,7 +168,7 @@ material remains `NO_MATCH`. Lines without a preference retain ordinary matching
 
 This selection only proposes a product: draft prices remain empty until the seller accepts
 materials. Each generation reevaluates current prices. The extraction identity is
-`rfq-extraction-prompt-v6` / `rfq-extraction-schema-v3`; search descriptions and preferences are
+`rfq-extraction-prompt-v10` / `rfq-extraction-schema-v5`; search descriptions and preferences are
 transient extraction data, while the original wording and selected product remain in the draft
 and generation snapshot.
 

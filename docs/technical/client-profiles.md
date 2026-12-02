@@ -348,6 +348,22 @@ the rule of `_`, `-` or `=` above them), the `-- ` signature and common mobile s
 before the rule runs, and automated mail is never a reply. The thresholds are constants, not
 settings: raising them lets orders through as names.
 
+The extractor also returns `declared_customer_name`: the full name the sender gives as their own
+in the order («soy Juan Pérez», «Juan Pérez de Constructora Norte», a signature), or null for a
+third party, a pickup or delivery contact, a company, or a name only on an attached document. It
+is never applied. Inside the transaction that writes the draft the backend title-cases it, checks it
+with `plausibleCustomerName` (the reply rule's shape without the given-name anchor: two to five name
+words, letters, spaces, apostrophes and hyphens only, no order vocabulary) and stores it on
+`rfq.declared_customer_name`; a WhatsApp order is linked to its profile only after the draft, so
+eligibility is checked on read. The order detail returns it as `name_suggestion` only while the
+profile has no customer account, its `REQUEST_NAME` question is not `COMPLETED`, and the name
+differs from the current one ignoring case and accents; `twin_client_id`
+names another live profile of the account already carrying it, to merge with instead of renaming.
+`POST /v1/rfqs/{rfqId}/name-suggestion/dismiss` reads the order as the caller sees it (a seller only
+reaches their own or unassigned orders) and sets `declared_customer_name_dismissed_at`, and a
+later read of the order never brings it back. With AI off or a failed extraction there is no
+suggestion and the reply rule above is unchanged. The value is never logged.
+
 Known contacts are not prompted again. Later requests do not overwrite the confirmed name; portal
 requests never overwrite an existing profile name. The original request text and provider messages
 are preserved. Email retains the original reply MIME without adding its name text to the extraction

@@ -471,6 +471,7 @@ type fakeRFQExtractor struct {
 	db              *fakeRFQDB
 	calledOutsideTx bool
 	scope           domain.AIUsageScope
+	declaredName    *string
 }
 
 func (f *fakeRFQExtractor) Extract(
@@ -486,8 +487,9 @@ func (f *fakeRFQExtractor) Extract(
 		return nil, f.err
 	}
 	return &domain.RFQExtraction{
-		Kind:  f.kind,
-		Lines: f.lines,
+		DeclaredCustomerName: f.declaredName,
+		Kind:                 f.kind,
+		Lines:                f.lines,
 		Usage: domain.GenerationUsage{
 			Provider: "test-provider", Model: "test-model", InputTokens: 21, OutputTokens: 13,
 			CacheReadTokens: 8, CacheWriteTokens: 5,
