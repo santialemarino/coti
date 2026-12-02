@@ -20,6 +20,7 @@ interface CreateRfqDialogProps {
   onOpenChange: (open: boolean) => void;
   onCreated: (rfqId?: string) => void;
   failedSource?: { id: string; clientLabel?: string };
+  readingSource?: boolean;
   activeBranchId: string | null;
 }
 
@@ -38,6 +39,7 @@ export function CreateRfqDialog({
   onCreated,
   activeBranchId,
   failedSource,
+  readingSource = false,
 }: CreateRfqDialogProps) {
   const t = useTranslations('rfqs.create');
   const [step, setStep] = useState<Step>('choose');
@@ -61,13 +63,20 @@ export function CreateRfqDialog({
     setDirty(false);
   }, []);
 
-  const currentStep = failedSource ? 'manual' : step;
+  const manualFromDetail = Boolean(failedSource) || readingSource;
+  const currentStep = manualFromDetail ? 'manual' : step;
   const copy = {
     choose: { title: t('title'), description: t('description') },
     import: { title: t('importOption.title'), description: t('importOption.description') },
     manual: {
       title: t('manualOption.title'),
-      description: t(failedSource ? 'manual.replaceFailedDescription' : 'manualOption.description'),
+      description: t(
+        failedSource
+          ? 'manual.replaceFailedDescription'
+          : readingSource
+            ? 'manual.readingSourceDescription'
+            : 'manualOption.description',
+      ),
     },
   }[currentStep];
 
@@ -122,7 +131,8 @@ export function CreateRfqDialog({
         {currentStep === 'manual' ? (
           <RfqManualView
             failedSource={failedSource}
-            onBack={failedSource ? () => onOpenChange(false) : goBack}
+            fromDetail={manualFromDetail}
+            onBack={manualFromDetail ? () => onOpenChange(false) : goBack}
             onClose={() => onOpenChange(false)}
             onCreated={onCreated}
             activeBranchId={activeBranchId}

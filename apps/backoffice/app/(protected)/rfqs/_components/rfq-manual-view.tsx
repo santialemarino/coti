@@ -34,6 +34,7 @@ interface RfqManualViewProps {
   onClose: () => void;
   onCreated: (rfqId: string) => void;
   failedSource?: { id: string; clientLabel?: string };
+  fromDetail?: boolean;
   activeBranchId: string | null;
   /* Lets the dialog refuse a click outside once there is work a stray click would throw away. */
   onDirtyChange?: (dirty: boolean) => void;
@@ -75,6 +76,7 @@ export function RfqManualView({
   activeBranchId,
   onDirtyChange,
   failedSource,
+  fromDetail = false,
 }: RfqManualViewProps) {
   const t = useTranslations('rfqs.create.manual');
   const tToast = useTranslations('rfqs.create.toast');
@@ -186,7 +188,7 @@ export function RfqManualView({
               unit: item.product.unit,
             })),
           },
-          failedSource ? (activeBranchId ?? undefined) : undefined,
+          failedSource || fromDetail ? (activeBranchId ?? undefined) : undefined,
         );
         toast.success(
           failedSource
@@ -365,7 +367,7 @@ export function RfqManualView({
 
       <DialogFooter>
         <Button type="button" variant="outline" disabled={submitting} onClick={onBack}>
-          {t(failedSource ? 'cancelReplacement' : 'back')}
+          {t(fromDetail ? 'cancelReplacement' : 'back')}
         </Button>
         <PendingButton
           type="submit"
