@@ -5,6 +5,28 @@ reverse proxy must preserve it; the container's `localhost:3001` request URL mus
 browser redirect. Which supplier a customer request belongs to comes from the `/c/<label>` path
 and WEB_PORTAL_BASE_URL, never from Host. Development uses HTTP supplier paths on `localhost`.
 
+## Request database measurements
+
+The API's structured request log includes `db_queries` (completed database statement
+attempts, including failures) and `db_time` (their cumulative duration). The logger
+creates a fresh context-scoped counter before authentication, so tenant resolution
+and handler queries share the request's measurements. Both tenant and owner pools
+use the tracer. Background work without a measurement scope incurs no counter work.
+Counters are atomic and isolated between requests; SQL text and arguments are never
+retained or logged by the tracer. No configuration variable is required.
+
+`BEGIN`, tenant `set_config`, `COMMIT` and explicit `ROLLBACK` count as statements.
+Query duration includes result consumption until rows are closed, but excludes pool
+acquisition. Concurrent durations are summed and can exceed request latency. The
+fields measure database calls, not individual packets or server execution time.
+
+To establish a deployment baseline, compare request latency and database metrics
+for `/v1/me`, `/v1/rfqs` and `/v1/rfqs/<id>` under the same workload. Record the API
+region and database provider/region from the running deployment. Inspect only the
+database URL's hostname and port; never log the URL, credentials or query arguments.
+A local Docker result is not a production network RTT measurement. Region changes
+and batching decisions require measurements from the deployed API.
+
 ## Browser routes and the versioned API
 
 Reserve `/api/v1` for the Go API and rewrite that prefix to `/v1/`. Keep the trailing slash:
