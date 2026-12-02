@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ComponentProps } from 'react';
 import { useRouter } from 'next/navigation';
 import { CombineIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -32,6 +32,7 @@ import { usePendingRouter } from '@/hooks/use-pending-router';
 import { clientDisplayName, type Client } from '@/lib/api/client-profiles';
 import { getMergeCandidates, mergeClient } from '@/lib/api/clients-client';
 import { errorCodeOf } from '@/lib/api/errors';
+import { FORM_VALIDATION } from '@/lib/forms/options';
 
 type Survivor = 'this' | 'other';
 
@@ -44,14 +45,22 @@ interface ClientMergeDialogProps {
   clientId: string;
   name: string;
   taxId: string | null;
+  disabled?: boolean;
+  variant?: ComponentProps<typeof Button>['variant'];
+  size?: ComponentProps<typeof Button>['size'];
+  onMerged?: (survivorId: string) => void;
 }
 
-/*
- * Joins two profiles of the same customer, such as a counter buyer who writes from two numbers, or a
- * seller-made profile and the customer's webapp account. The side with a CUIT always stays, so the
- * seller only chooses between two profiles without one; the API answers which profile survived.
- */
-export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogProps) {
+// The API chooses the survivor; a profile with a CUIT keeps its fiscal identity.
+export function ClientMergeDialog({
+  clientId,
+  name,
+  taxId,
+  disabled = false,
+  variant = 'outline',
+  size,
+  onMerged,
+}: ClientMergeDialogProps) {
   const router = useRouter();
   const pendingRouter = usePendingRouter();
   const t = useTranslations('clients.merge');
@@ -61,7 +70,10 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
   const [open, setOpen] = useState(false);
   const [candidates, setCandidates] = useState<Client[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const form = useForm<MergeValues>({ defaultValues: { otherId: null, survivor: 'this' } });
+  const form = useForm<MergeValues>({
+    ...FORM_VALIDATION,
+    defaultValues: { otherId: null, survivor: 'this' },
+  });
   const otherId = useWatch({ control: form.control, name: 'otherId' });
   const survivor = useWatch({ control: form.control, name: 'survivor' });
   const pending = form.formState.isSubmitting;
@@ -83,7 +95,7 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
   }
 
   function onOpenChange(next: boolean) {
-    if (pending) return;
+    if (pending || disabled) return;
     if (next) {
       form.reset({ otherId: null, survivor: 'this' });
       void load();
@@ -92,7 +104,7 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
   }
 
   async function onConfirm() {
-    if (!other) return;
+    if (!other || pending || disabled) return;
     const [target, source] = kept === 'this' ? [clientId, other.id] : [other.id, clientId];
     try {
       const survivorId = await mergeClient(target, source);
@@ -102,7 +114,8 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
       );
       setOpen(false);
       window.dispatchEvent(new Event('client-contact-suggestions-changed'));
-      if (stayed) router.refresh();
+      if (onMerged) onMerged(survivorId);
+      else if (stayed) router.refresh();
       else pendingRouter.push(ROUTES.clientDetail(survivorId));
     } catch (cause) {
       form.setError('root', { message: message(errorCodeOf(cause)) });
@@ -111,7 +124,7 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
 
   return (
     <>
-      <Button variant="outline" onClick={() => onOpenChange(true)}>
+      <Button variant={variant} size={size} disabled={disabled} onClick={() => onOpenChange(true)}>
         <CombineIcon aria-hidden="true" className="size-4" />
         {t('open')}
       </Button>
@@ -123,7 +136,10 @@ export function ClientMergeDialog({ clientId, name, taxId }: ClientMergeDialogPr
           </DialogHeader>
           <Form {...form}>
             <form
-              onSubmit={form.handleSubmit(onConfirm)}
+              onSubmit={(event) => {
+                event.stopPropagation();
+                void form.handleSubmit(onConfirm)(event);
+              }}
               noValidate
               aria-label={t('title')}
               className="flex flex-col gap-y-5"

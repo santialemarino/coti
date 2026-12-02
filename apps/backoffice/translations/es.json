@@ -2087,7 +2087,16 @@
         "loadingDestinations": "Cargando destinos…",
         "removeRecipient": "Quitar destinatario",
         "removeNamedRecipient": "Quitar {value}",
-        "clearRecipients": "Quitar selección"
+        "clearRecipients": "Quitar selección",
+        "clientProvisional": "Ficha provisional",
+        "clientRegistered": "Con cuenta",
+        "clientComplete": "Completar ficha",
+        "clientCompleteTitle": "Completar la ficha del cliente",
+        "clientCompleteHint": "El nombre aparece en el saludo de la cotización. Lo tomamos de WhatsApp o del correo, corregilo si hace falta.",
+        "clientCompleteName": "Nombre y apellido",
+        "clientCompleteSave": "Guardar nombre",
+        "clientCompleteSaving": "Guardando…",
+        "clientCompleteSaved": "Guardamos el nombre «{name}»."
       },
       "quoteCard": {
         "expired": "El enlace de esta cotización venció.",

@@ -2,7 +2,11 @@ import { fireEvent, render, waitFor, type RenderResult } from '@testing-library/
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
+import {
+  getClientDirectory,
+  getQuoteClientAssociation,
+  renameClient,
+} from '@/lib/api/clients-client';
 import type {
   QuoteDeliveryMode,
   QuoteDeliveryPreset,
@@ -16,8 +20,14 @@ import { initialSelection, SendQuoteDialog } from './send-quote-dialog';
 
 vi.mock('@/lib/api/clients-client', () => ({
   getClientDirectory: vi.fn(),
+  renameClient: vi.fn(),
   getQuoteClientAssociation: vi.fn(),
 }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock('@/hooks/use-pending-router', () => ({ usePendingRouter: () => ({ push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/lib/api/rfqs-client', () => ({
   sendQuote: vi.fn(),
@@ -545,4 +555,36 @@ describe('seller-confirmed follow-up', () => {
       view.queryByRole('link', { name: messages.rfqs.detail.callouts.followup.configure }),
     ).toBeNull();
   });
+});
+
+it('reloads the delivery preset after completing the client and waits before sending', async () => {
+  let finish!: (value: QuoteDeliveryPreset) => void;
+  vi.mocked(getQuoteClientAssociation)
+    .mockResolvedValueOnce(association())
+    .mockResolvedValue(association({ name: 'Corrected name' }));
+  vi.mocked(renameClient).mockResolvedValue({ ...client, name: 'Corrected name' });
+  vi.mocked(fetchDeliveryPreset)
+    .mockResolvedValueOnce(preset())
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  const view = renderDialog();
+  openDialog(view);
+  await ready(view);
+  fireEvent.click(view.getByRole('button', { name: copy.clientComplete }));
+  fireEvent.change(await view.findByRole('textbox', { name: copy.clientCompleteName }), {
+    target: { value: 'Corrected name' },
+  });
+  fireEvent.click(view.getByRole('button', { name: copy.clientCompleteSave }));
+  await waitFor(() => expect(fetchDeliveryPreset).toHaveBeenCalledTimes(2));
+  expect(sendQuote).not.toHaveBeenCalled();
+  const sendButton = view.getByRole('button', { name: copy.send });
+  expect((sendButton as HTMLButtonElement).disabled).toBe(true);
+  finish(preset());
+  await ready(view);
+  await submit(view);
+  expect(vi.mocked(sendQuote).mock.calls[0]?.[2].clientAssociation?.clientId).toBe('client-1');
 });

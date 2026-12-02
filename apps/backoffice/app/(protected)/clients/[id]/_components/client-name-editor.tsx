@@ -24,14 +24,11 @@ import {
   RowActionButton,
 } from '@repo/ui/components';
 import { MOTION } from '@repo/ui/lib';
-import {
-  clientNameSchema,
-  type ClientNameValues,
-} from '@/app/(protected)/clients/[id]/form-schema';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { renameClient } from '@/lib/api/clients-client';
 import { errorCodeOf } from '@/lib/api/errors';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
+import { clientNameSchema, type ClientNameValues } from '@/lib/forms/client-name';
 import { FORM_VALIDATION } from '@/lib/forms/options';
 
 interface ClientNameEditorProps {
