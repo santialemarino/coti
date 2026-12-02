@@ -15,6 +15,8 @@ interface InputProps extends Omit<React.ComponentProps<'input'>, 'prefix'> {
   /* Static text against the field's right edge. */
   suffix?: React.ReactNode;
   containerClassName?: string;
+  /** Lets the field contribute its text width to an auto-layout table. */
+  fit?: boolean;
   /* Accessible name for the password reveal toggle. Pass a translated string. */
   passwordToggleLabel?: string;
 }
@@ -33,6 +35,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     {
       className,
       containerClassName,
+      fit = false,
       startIcon,
       endIcon,
       prefix,
@@ -49,6 +52,42 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const isPassword = type === 'password';
     const hasError = props['aria-invalid'] === true || props['aria-invalid'] === 'true';
     const resolvedType = isPassword && revealed ? 'text' : type;
+
+    const fitText = fit && !isPassword && type !== 'file';
+    const textPadding = cn(
+      'px-3',
+      startIcon && !prefix && 'pl-10',
+      prefix && 'pl-2',
+      (isPassword || endIcon) && 'pr-10',
+      suffix && 'pr-2',
+    );
+    const input = (
+      <input
+        ref={ref}
+        type={resolvedType}
+        data-slot="input"
+        className={cn(
+          'h-full w-full min-w-0 py-1 bg-transparent border-0 rounded-lg outline-none',
+          fitText && 'col-start-1 row-start-1',
+          'text-paragraph-sm text-foreground placeholder:text-foreground-subtle',
+          'disabled:pointer-events-none disabled:cursor-not-allowed',
+          'focus-visible:outline-none focus-visible:ring-0',
+          'file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-paragraph-sm-medium file:text-foreground',
+          '[&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_1000px_var(--input)_inset]',
+          '[&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]',
+          type === 'number' && 'no-spin-buttons',
+          textPadding,
+          className,
+        )}
+        onWheel={(event) => {
+          if (type === 'number' && event.currentTarget === document.activeElement) {
+            event.currentTarget.blur();
+          }
+          onWheel?.(event);
+        }}
+        {...props}
+      />
+    );
 
     return (
       <div
@@ -75,40 +114,24 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </span>
         ) : null}
 
-        <input
-          ref={ref}
-          type={resolvedType}
-          data-slot="input"
-          className={cn(
-            'h-full w-full min-w-0 px-3 py-1 bg-transparent border-0 rounded-lg outline-none',
-            'text-paragraph-sm text-foreground placeholder:text-foreground-subtle',
-            'disabled:pointer-events-none disabled:cursor-not-allowed',
-            'focus-visible:outline-none focus-visible:ring-0',
-            'file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-paragraph-sm-medium file:text-foreground',
-            /* Chrome paints its own yellow fill on autofill; an enormous inset shadow is the only
-               way to cover it, and the absurd transition delay stops it flashing back. */
-            '[&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_1000px_var(--input)_inset]',
-            '[&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]',
-            /* The native spinner arrows are two 8px hit targets with no styling hook; a quantity is
-               typed, and where stepping is wanted the surface supplies real buttons. */
-            type === 'number' && 'no-spin-buttons',
-            startIcon && !prefix && 'pl-10',
-            prefix && 'pl-2',
-            (isPassword || endIcon) && 'pr-10',
-            suffix && 'pr-2',
-            className,
-          )}
-          /* A focused number field treats the wheel as a stepper, so scrolling a form past one
-             silently rewrites the value that was under the pointer. Blurring hands the scroll back
-             to the page; the keyboard arrows still step. */
-          onWheel={(event) => {
-            if (type === 'number' && event.currentTarget === document.activeElement) {
-              event.currentTarget.blur();
-            }
-            onWheel?.(event);
-          }}
-          {...props}
-        />
+        {fitText ? (
+          <span className="inline-grid h-full min-w-0 flex-1">
+            <span
+              aria-hidden="true"
+              data-slot="input-sizer"
+              className={cn(
+                'invisible col-start-1 row-start-1 whitespace-pre text-paragraph-sm',
+                textPadding,
+                className,
+              )}
+            >
+              {String(props.value ?? props.defaultValue ?? '') || props.placeholder || ' '}
+            </span>
+            {input}
+          </span>
+        ) : (
+          input
+        )}
 
         {endIcon && !isPassword ? (
           <span className="absolute right-3 flex items-center text-foreground-subtle">

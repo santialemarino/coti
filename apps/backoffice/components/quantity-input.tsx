@@ -30,6 +30,7 @@ interface QuantityInputProps {
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
   name?: string;
   placeholder?: string;
+  fit?: boolean;
   disabled?: boolean;
   maxLength?: number;
   min?: number;

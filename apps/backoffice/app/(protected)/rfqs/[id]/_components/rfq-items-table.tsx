@@ -14,7 +14,7 @@ import {
   TrashIcon,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import {
@@ -66,7 +66,6 @@ import {
   updateQuoteItem,
 } from '@/lib/api/rfqs-client';
 import { useFormatters } from '@/lib/i18n/formatters';
-import { formatAmountForInput } from '@/lib/i18n/numeric-input';
 import { recommendationPriceValid } from '@/lib/recommendation-price';
 import { shortUnit } from '@/lib/utils/units';
 import { DiscountDialog } from './discount-dialog';
@@ -96,10 +95,7 @@ const CUSTOMER_RECOMMENDATION_TYPES = ['ECONOMY', 'PREMIUM'] as const;
 const PRODUCT_TRIGGER =
   'group/product flex items-center gap-x-1 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline text-paragraph-xs text-foreground-muted underline-offset-2';
 const PRODUCT_TRIGGER_ICON = 'size-3 group-focus-visible/product:animate-focus-bump-soft';
-// What a quantity field reserves beside its digits and unit: its own padding and the gap.
-const QUANTITY_FIELD_PADDING = '3.5rem';
-// The 32px rationale button or spacer, plus the cell's 4px gap.
-const RATIONALE_SLOT = '2.25rem';
+const UNIT_SUFFIX_MAX_CHARS = 16;
 
 interface RfqItemsTableProps {
   quoteId: string | null;
@@ -218,7 +214,6 @@ export function RfqItemsTable({
   boughtProductIds = [],
   learnedItems = {},
 }: RfqItemsTableProps) {
-  const locale = useLocale();
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
@@ -278,6 +273,7 @@ export function RfqItemsTable({
   );
   // A priced quote keeps its lines, but one the catalog left unsure can still be settled.
   const canResolve = canEditProducts || canEditPrices;
+  const hasRationale = items.some((item) => item.quantity_rationale);
   const quantityKind = canEditProducts ? 'quantityInput' : 'quantity';
   const priceKind = canEditPrices ? 'moneyInput' : 'money';
   const hasDiscounts = discounts.length > 0;
@@ -294,23 +290,6 @@ export function RfqItemsTable({
     [discounts],
   );
   const grandTotal = itemsSubtotal - discountsTotal;
-  // The quantity column widens to its longest figure, so neither a number nor its unit is cut.
-  const quantityMinWidth = useMemo(() => {
-    const longest = Math.max(
-      0,
-      ...items.map((item) => {
-        const unit = item.unit ?? item.product_unit;
-        const quantity = canEditProducts
-          ? formatAmountForInput(item.quantity, locale)
-          : fmt.value(Number(item.quantity));
-        return quantity.length + (unit ? shortUnit(unit).length + 1 : 0);
-      }),
-    );
-    const rationaleSlot =
-      canEditProducts || items.some((item) => item.quantity_rationale) ? RATIONALE_SLOT : '0rem';
-    return `calc(${longest + 2}ch + ${QUANTITY_FIELD_PADDING} + ${rationaleSlot})`;
-  }, [items, fmt, canEditProducts, locale]);
-
   async function whileRecalculating(work: () => Promise<void>) {
     setRecalculating((pending) => pending + 1);
     try {
@@ -827,9 +806,7 @@ export function RfqItemsTable({
                 <TableHead kind="status">{t('detail.items.columns.confidence')}</TableHead>
               )}
               {/* Quantity and unit are one figure, so the unit never opens a gap beside the number. */}
-              <TableHead kind={quantityKind} style={{ minWidth: quantityMinWidth }}>
-                {t('detail.items.columns.quantity')}
-              </TableHead>
+              <TableHead kind={quantityKind}>{t('detail.items.columns.quantity')}</TableHead>
               {showPricing && (
                 <TableHead kind={priceKind}>{t('detail.items.columns.unitPrice')}</TableHead>
               )}
@@ -849,10 +826,12 @@ export function RfqItemsTable({
                 !showConfidence && item.match_status === 'NO_MATCH' && !item.product_name;
               const confidence = confidenceBadge(item);
               const unit = item.unit ?? item.product_unit;
-              // The trade abbreviation on screen, the original as its title.
+              const visibleUnit = unit ? Array.from(shortUnit(unit)) : [];
               const unitLabel = unit ? (
-                <abbr title={unit} className="no-underline">
-                  {shortUnit(unit)}
+                <abbr title={unit} className="pointer-events-auto whitespace-nowrap no-underline">
+                  {visibleUnit.length > UNIT_SUFFIX_MAX_CHARS
+                    ? visibleUnit.slice(0, UNIT_SUFFIX_MAX_CHARS).join('') + '…'
+                    : visibleUnit.join('')}
                 </abbr>
               ) : null;
 
@@ -998,11 +977,12 @@ export function RfqItemsTable({
                             reason: item.quantity_rationale,
                           })}
                         />
-                      ) : canEditProducts ? (
+                      ) : canEditProducts && hasRationale ? (
                         <span aria-hidden="true" className="size-8 shrink-0" />
                       ) : null}
                       {canEditProducts ? (
                         <AmountInput
+                          fit
                           aria-label={t('detail.items.columns.quantity')}
                           aria-invalid={isQuantityMissing(item)}
                           maxDecimals={QUANTITY_DECIMALS}
@@ -1020,8 +1000,8 @@ export function RfqItemsTable({
                           className="text-right tabular-nums"
                         />
                       ) : (
-                        <span className="text-paragraph-sm">
-                          {fmt.value(Number(item.quantity))}
+                        <span className="whitespace-nowrap text-paragraph-sm">
+                          {fmt.value(Number(item.quantity), { minDecimals: QUANTITY_DECIMALS })}
                           {unitLabel ? (
                             <span className="text-foreground-muted"> {unitLabel}</span>
                           ) : null}
@@ -1034,6 +1014,7 @@ export function RfqItemsTable({
                       {canEditPrices &&
                       (item.unit_price_snapshot != null || item.match_status === 'NO_MATCH') ? (
                         <AmountInput
+                          fit
                           aria-label={t('detail.items.columns.unitPrice')}
                           currency={ACCOUNT_CURRENCY}
                           prefix="$"
