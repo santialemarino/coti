@@ -15,6 +15,12 @@ A schema change ships a goose migration **and** updates the reference in the sam
 reference is what you read to write a `SELECT` column list, a scan order, or a domain
 struct's fields.
 
+Status timelines have account-scoped lookup indexes on `(account_id, rfq_id,
+new_status, changed_at DESC)` and `(account_id, quote_id, new_status, changed_at DESC)`.
+They support full order histories and the latest transition into a given state.
+Open-order reads also have a partial index on `(account_id, created_at DESC)` where
+`archived_at IS NULL`. These indexes leave row-level security and lifecycle rules unchanged.
+
 Past the first migration the comparison stops being textual — the reference describes the
 result, not the sequence that reaches it — so compare the schema each one produces. Two empty
 databases, one migrated and one with the reference applied, and a `pg_dump` of each: the
