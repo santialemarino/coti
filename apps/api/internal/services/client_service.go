@@ -29,6 +29,8 @@ type clientProfileRepository interface {
 	GetRequestContact(context.Context, repository.Querier, uuid.UUID, uuid.UUID, uuid.UUID) (*domain.ClientContactHints, error)
 	FindByTaxID(context.Context, repository.Querier, uuid.UUID, string) ([]domain.Client, error)
 	IsRegistered(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error)
+	IsNamePending(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error)
+	RegisteredIDs(context.Context, repository.Querier, uuid.UUID, []uuid.UUID) (map[uuid.UUID]bool, error)
 	CreateMatchObservations(context.Context, repository.Querier, uuid.UUID, uuid.UUID, uuid.UUID, domain.ChannelType, string, string) error
 	ListSummaries(ctx context.Context, q repository.Querier,
 		tenant domain.Tenant) ([]domain.ClientSummary, error)
@@ -178,6 +180,10 @@ func (s *ClientService) GetClient(
 		if err != nil {
 			return err
 		}
+		namePending, err := s.clients.IsNamePending(ctx, q, tenant.AccountID, clientID)
+		if err != nil {
+			return err
+		}
 		byClient, err := s.tags.ListByClientIDs(ctx, q, tenant.AccountID, []uuid.UUID{clientID})
 		if err != nil {
 			return err
@@ -194,7 +200,7 @@ func (s *ClientService) GetClient(
 		if err != nil {
 			return err
 		}
-		profile = &domain.ClientProfile{Activity: activity, Client: *client, Registered: registered, Tags: nonNilTags(append(byClient[clientID], automatic[clientID].Applied...)),
+		profile = &domain.ClientProfile{Activity: activity, Client: *client, Registered: registered, NamePending: namePending, Tags: nonNilTags(append(byClient[clientID], automatic[clientID].Applied...)),
 			ExcludedTags: nonNilTags(automatic[clientID].Excluded), Sales: sales}
 		return nil
 	})
@@ -271,6 +277,10 @@ func (s *ClientService) GetQuoteAssociation(
 			}
 			ids = append(ids, current.ID)
 		}
+		registered, err := s.clients.RegisteredIDs(ctx, q, tenant.AccountID, uniqueUUIDs(ids))
+		if err != nil {
+			return err
+		}
 		byClient, err := s.tags.ListByClientIDs(ctx, q, tenant.AccountID, uniqueUUIDs(ids))
 		if err != nil {
 			return err
@@ -295,7 +305,7 @@ func (s *ClientService) GetQuoteAssociation(
 		association = &domain.QuoteClientAssociation{ContactHints: hints,
 			AvailableTags: nonNilTags(available), Suggestions: make([]domain.ClientMatch, 0)}
 		if current != nil {
-			association.CurrentClient = &domain.ClientMatch{Client: *current,
+			association.CurrentClient = &domain.ClientMatch{Client: *current, Registered: registered[current.ID],
 				Tags: nonNilTags(byClient[current.ID])}
 		}
 		for i := range matches {
@@ -303,7 +313,7 @@ func (s *ClientService) GetQuoteAssociation(
 				continue
 			}
 			association.Suggestions = append(association.Suggestions, domain.ClientMatch{
-				Client: matches[i], Tags: nonNilTags(byClient[matches[i].ID])})
+				Client: matches[i], Registered: registered[matches[i].ID], Tags: nonNilTags(byClient[matches[i].ID])})
 		}
 		return nil
 	})

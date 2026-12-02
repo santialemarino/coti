@@ -647,6 +647,8 @@ definitions:
     properties:
       client:
         $ref: '#/definitions/dto.ClientResponse'
+      registered:
+        type: boolean
       tags:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'
@@ -681,6 +683,8 @@ definitions:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'
         type: array
+      name_pending:
+        type: boolean
       registered:
         description: Registered is true when a customer account manages the profile;
           no seller renames or merges it.
@@ -764,12 +768,16 @@ definitions:
         type: string
       name:
         type: string
+      name_pending:
+        type: boolean
       notes:
         type: string
       origin_channel:
         type: string
       phone:
         type: string
+      registered:
+        type: boolean
       tags:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'

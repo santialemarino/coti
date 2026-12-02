@@ -13387,6 +13387,9 @@
                 "client": {
                     "$ref": "#/definitions/dto.ClientResponse"
                 },
+                "registered": {
+                    "type": "boolean"
+                },
                 "tags": {
                     "type": "array",
                     "items": {
@@ -13439,6 +13442,9 @@
                     "items": {
                         "$ref": "#/definitions/dto.ClientTagResponse"
                     }
+                },
+                "name_pending": {
+                    "type": "boolean"
                 },
                 "registered": {
                     "description": "Registered is true when a customer account manages the profile; no seller renames or merges it.",
@@ -13559,6 +13565,9 @@
                 "name": {
                     "type": "string"
                 },
+                "name_pending": {
+                    "type": "boolean"
+                },
                 "notes": {
                     "type": "string"
                 },
@@ -13567,6 +13576,9 @@
                 },
                 "phone": {
                     "type": "string"
+                },
+                "registered": {
+                    "type": "boolean"
                 },
                 "tags": {
                     "type": "array",
