@@ -46,10 +46,11 @@ import { InvoiceCard } from './invoice-card';
 import { QuoteDeliveryCard } from './quote-delivery-card';
 import { ReplyAcceptanceCallout } from './reply-acceptance-callout';
 import { RfqChangeRequestCard } from './rfq-change-request-card';
-import { RfqDetailHeader } from './rfq-detail-header';
 import { RfqItemsTable } from './rfq-items-table';
+import { RfqMoreActions } from './rfq-more-actions';
 import { RfqOriginalRequest } from './rfq-original-request';
 import { RfqReference } from './rfq-reference';
+import { RfqSummary } from './rfq-summary';
 import { SaleClosureCard } from './sale-closure-card';
 import { SplitOrderCallout } from './split-order-callout';
 
@@ -61,6 +62,7 @@ interface RfqDetailViewProps {
   initialInvoicePreview?: InvoicePreview | null;
   /* Whether the order's branch has no mailbox for a customer's reply to reach. */
   branchMissesEmail?: boolean;
+  multiBranch?: boolean;
   /* Whether the corralón invoices with Coti; off, an accepted order shows no invoice. */
   invoicingEnabled: boolean;
   /* Whether «Marcar cobrado» starts with «Facturar también» ticked. */
@@ -82,6 +84,7 @@ export function RfqDetailView({
   initialSuggestions,
   initialInvoicePreview,
   branchMissesEmail = false,
+  multiBranch = false,
   invoicingEnabled,
   invoiceOnPayment = false,
 }: RfqDetailViewProps) {
@@ -325,9 +328,19 @@ export function RfqDetailView({
 
   return (
     <div ref={rootRef} className="flex flex-col gap-y-4 scroll-mt-20">
-      <RfqDetailHeader detail={detail} />
+      <RfqSummary
+        detail={detail}
+        multiBranch={multiBranch}
+        {...lineCounts(items)}
+        actions={
+          !archived && (quoteId || rfqStatus === 'FAILED') ? (
+            <RfqMoreActions onArchive={handleArchive} archiving={archiving} />
+          ) : null
+        }
+      />
 
       <QuoteDeliveryCard
+        showSummary={false}
         detail={detail}
         onSent={refreshDetail}
         branchMissesEmail={branchMissesEmail}
