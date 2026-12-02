@@ -63,7 +63,11 @@ export function RfqOriginalRequest({ rfqId, branchId, text }: RfqOriginalRequest
     setOpen(false);
     setLoaded(false);
     setAttachments([]);
-  }, [rfqId, branchId]);
+    load();
+    return () => {
+      request.current += 1;
+    };
+  }, [load]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);

@@ -26,6 +26,11 @@ the original unit in the abbreviation title. Quote edits show a recalculation sp
 total until both the write and the detail refresh finish; overlapping edits keep the indicator
 active until all have settled, including failures. Pricing remains the backend's responsibility.
 
+Original-request attachments are prefetched when the detail mounts, while the source panel stays
+collapsed. Opening it renews signed links without clearing files already loaded; changing the order
+or branch invalidates older responses. Combo suggestions follow the send action so their arrival
+does not displace it.
+
 Commercial units are normalized in the backend before quote items are persisted. Known aliases,
 case and Spanish phonetic equivalents of count units share a canonical singular form: `volsas`
 and `bolzas` become `bolsa`, `valdes` becomes `balde`, and `varras` becomes `barra`. The original
