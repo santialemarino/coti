@@ -45,6 +45,13 @@ services:
       - key: CONVERSATION_AUTO_ACCEPT_MAX_WORDS
         scope: RUN_TIME
         value: '8'
+      # Wait for follow-up messages before reading a WhatsApp order, up to five minutes total.
+      - key: RFQ_INTAKE_WINDOW_IDLE_SECONDS
+        scope: RUN_TIME
+        value: '90'
+      - key: RFQ_INTAKE_WINDOW_MAX_SECONDS
+        scope: RUN_TIME
+        value: '300'
       # A fully matched, priced order reaches Cotizado on its own; the seller still sends it.
       - key: RFQ_AUTO_QUOTE_ENABLED
         scope: RUN_TIME
