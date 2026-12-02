@@ -261,6 +261,8 @@ http://localhost:8000/swagger/index.html — it is not served in production.
 
 See [docs/technical/api-specification.md](docs/technical/api-specification.md).
 
+Order queue timing and inactivity configuration: [docs/technical/order-queue.md](docs/technical/order-queue.md).
+
 ## Database
 
 Two connection roles. `DATABASE_URL` is the restricted, `NOBYPASSRLS` role the API

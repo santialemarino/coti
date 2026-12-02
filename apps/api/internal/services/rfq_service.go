@@ -29,8 +29,8 @@ type rfqRepository interface {
 	UpdateStatus(ctx context.Context, q repository.Querier, accountID, id uuid.UUID, status domain.RFQStatus) (*domain.RFQ, error)
 	AppendStatusChange(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID, previousStatus *domain.RFQStatus, newStatus domain.RFQStatus, userID *uuid.UUID) (*domain.RFQStatusChange, error)
 	ListStatusChanges(ctx context.Context, q repository.Querier, accountID, branchID, rfqID uuid.UUID) ([]domain.RFQStatusChange, error)
-	ListByTenant(ctx context.Context, q repository.Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment) ([]domain.RfqListItem, error)
-	GetByRFQID(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment) (*domain.RfqListItem, error)
+	ListByTenant(ctx context.Context, q repository.Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment, staleAfter time.Duration) ([]domain.RfqListItem, error)
+	GetByRFQID(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment, staleAfter time.Duration) (*domain.RfqListItem, error)
 	AssignSeller(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID) (*domain.Quote, error)
 	SetSeller(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, sellerID *uuid.UUID) (*domain.Quote, error)
 	GetManualEntryChannelID(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID) (uuid.UUID, error)
@@ -392,7 +392,7 @@ func (s *RFQService) List(
 	var items []domain.RfqListItem
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var err error
-		items, err = s.rfqs.ListByTenant(ctx, q, tenant, includeArchived, s.invoicingEnv)
+		items, err = s.rfqs.ListByTenant(ctx, q, tenant, includeArchived, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		return err
 	}); err != nil {
 		return nil, err
@@ -404,7 +404,7 @@ func (s *RFQService) List(
 func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error) {
 	var detail *domain.RfqDetail
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		rfq, rfqErr := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv)
+		rfq, rfqErr := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if rfqErr != nil {
 			return rfqErr
 		}
@@ -679,7 +679,7 @@ func (s *RFQService) SetSeller(
 	}
 	var quote *domain.Quote
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv)
+		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if err != nil {
 			return err
 		}

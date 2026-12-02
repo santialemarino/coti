@@ -239,7 +239,8 @@ quote not archived and not already flagged whose row has not changed in its orig
 | The seller has not moved    | `DRAFT`, `QUOTED` | `QUOTE_FOLLOWUP_SELLER_IDLE_DAYS`     |
 | The client has not answered | `SENT`            | `QUOTE_FOLLOWUP_CUSTOMER_SILENT_DAYS` |
 
-A `SENT` quote whose offer lapsed unanswered is still flagged: it is the one most worth a call.
+A `SENT` quote is eligible only while its offer has not expired or has no expiry. An expired
+offer requires resending rather than a reminder. Existing flags are retained until activity or archive.
 `CHANGE_REQUESTED` is never flagged (the client is waiting on the seller, and the queue already
 puts it first), nor any closed outcome. The flag only sorts the quote to the top of the queue and
 highlights it; the job never contacts anyone and nothing is pushed to the seller. On a flagged `SENT`
