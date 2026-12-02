@@ -38,6 +38,7 @@ import {
   splitAppendedRfq,
   type ComboSuggestion,
 } from '@/lib/api/rfqs-client';
+import { RFQ_READING_REFRESH_INTERVAL_SECONDS } from '@/lib/config';
 import { useFormatters } from '@/lib/i18n/formatters';
 import { AcceptSentVersionButton } from './accept-sent-version-button';
 import { AppendedOrderCallout } from './appended-order-callout';
@@ -233,7 +234,11 @@ export function RfqDetailView({
     refreshDetail,
   ]);
 
-  useQueuePolling(() => refreshDetail(true), rfqStatus === 'RECEIVED');
+  useQueuePolling(
+    () => refreshDetail(true),
+    rfqStatus === 'RECEIVED',
+    RFQ_READING_REFRESH_INTERVAL_SECONDS,
+  );
 
   const handleItemsChange = useCallback(
     (newItems: QuoteItemResponse[]) => {

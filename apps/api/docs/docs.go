@@ -11006,6 +11006,12 @@ const docTemplate = `{
                         "description": "Include archived quotes",
                         "name": "include_archived",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The queue validator",
+                        "name": "If-None-Match",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -11017,6 +11023,9 @@ const docTemplate = `{
                                 "$ref": "#/definitions/dto.RfqListItemResponse"
                             }
                         }
+                    },
+                    "304": {
+                        "description": "Not Modified"
                     },
                     "401": {
                         "description": "Unauthorized",

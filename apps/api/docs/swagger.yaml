@@ -11870,6 +11870,10 @@ paths:
         in: query
         name: include_archived
         type: boolean
+      - description: The queue validator
+        in: header
+        name: If-None-Match
+        type: string
       produces:
       - application/json
       responses:
@@ -11879,6 +11883,8 @@ paths:
             items:
               $ref: '#/definitions/dto.RfqListItemResponse'
             type: array
+        "304":
+          description: Not Modified
         "401":
           description: Unauthorized
           schema:

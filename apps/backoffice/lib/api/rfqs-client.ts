@@ -150,14 +150,27 @@ export async function createFileRfqDraft(
 }
 
 // The queue read again from the browser; archived orders come down only when asked for.
-export async function fetchQueue(includeArchived = false): Promise<RfqRecord[]> {
+export type QueueRead =
+  | { unchanged: true }
+  | { unchanged: false; records: RfqRecord[]; etag: string | null };
+
+export async function fetchQueue(includeArchived = false, etag?: string): Promise<QueueRead> {
   const path = includeArchived ? '/api/rfqs?include_archived=true' : '/api/rfqs';
-  const response = await fetch(path, { method: 'GET', cache: 'no-store' });
+  const response = await fetch(path, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: etag ? { 'If-None-Match': etag } : undefined,
+  });
+  if (response.status === 304 && etag) return { unchanged: true };
   if (!response.ok) {
     await throwApiError(response);
   }
   const items = (await response.json()) as RfqListItem[] | null;
-  return (items ?? []).map(mapListItem);
+  return {
+    unchanged: false,
+    records: (items ?? []).map(mapListItem),
+    etag: response.headers.get('ETag'),
+  };
 }
 
 /*

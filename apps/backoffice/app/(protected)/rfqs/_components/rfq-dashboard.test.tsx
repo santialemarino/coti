@@ -18,7 +18,7 @@ vi.mock('@/app/(protected)/rfqs/_components/create-rfq-dialog', () => ({
 }));
 vi.mock('@/lib/api/rfqs-client', () => ({
   assignRfqSeller: vi.fn(),
-  fetchQueue: vi.fn(async () => []),
+  fetchQueue: vi.fn(async () => ({ unchanged: false, records: [], etag: null })),
   setInvoiceWaived: vi.fn(),
   setQuoteArchived: vi.fn(),
   setQuotePaid: vi.fn(),
@@ -297,7 +297,11 @@ describe('RfqDashboard archived filter', () => {
   // The shell reads the open queue only; the archive comes down when the filter asks for it.
   it('fetches the archive only once the filter asks for it, then shows only those', async () => {
     let answer: (records: RfqRecord[]) => void = () => undefined;
-    vi.mocked(fetchQueue).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(fetchQueue).mockReturnValueOnce(
+      new Promise(
+        (resolve) => (answer = (records) => resolve({ unchanged: false, records, etag: null })),
+      ),
+    );
     const view = renderAs({ userName: 'Ana', userId: 'me', isAdmin: true }, RFQS);
 
     expect(fetchQueue).not.toHaveBeenCalled();
@@ -314,7 +318,11 @@ describe('RfqDashboard archived filter', () => {
 
   it('says the archive could not be read, and reads it again on request', async () => {
     vi.mocked(fetchQueue).mockRejectedValueOnce(new Error('down'));
-    vi.mocked(fetchQueue).mockResolvedValueOnce([...RFQS, ARCHIVED]);
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
     const view = renderAs({ userName: 'Ana', userId: 'me', isAdmin: true }, RFQS);
 
     await pickArchived(view);

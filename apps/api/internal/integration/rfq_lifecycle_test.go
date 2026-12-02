@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,6 +38,32 @@ func seedManualEntryChannel(t *testing.T, e *env, accountID, branchID uuid.UUID)
 		t.Fatalf("seed manual entry channel: %v", err)
 	}
 	return channelID
+}
+
+func TestRfq_ListRespondsToAQueueValidator(t *testing.T) {
+	e := newEnv(t)
+	account, branch := e.seedAccount(t, "Queue ETag")
+	admin := e.seedUser(t, account, domain.UserRoleAdmin)
+	token := e.tokenFor(t, admin)
+	list := func(tag string) *httptest.ResponseRecorder {
+		return e.do(t, request{method: http.MethodGet, path: "/v1/rfqs", token: token, branch: branch.String(),
+			headers: map[string]string{"If-None-Match": tag}})
+	}
+	first := list("")
+	tag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || !strings.HasPrefix(tag, "W/") ||
+		first.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("initial queue: status=%d headers=%v", first.Code, first.Header())
+	}
+	same := list(tag)
+	if same.Code != http.StatusNotModified || same.Body.Len() != 0 || same.Header().Get("ETag") != tag {
+		t.Fatalf("conditional queue: status=%d headers=%v body=%s", same.Code, same.Header(), same.Body)
+	}
+	e.seedRFQ(t, account, branch)
+	changed := list(tag)
+	if changed.Code != http.StatusOK || changed.Header().Get("ETag") == tag {
+		t.Fatalf("updated queue: status=%d headers=%v body=%s", changed.Code, changed.Header(), changed.Body)
+	}
 }
 
 func TestRfq_CreateAndList(t *testing.T) {

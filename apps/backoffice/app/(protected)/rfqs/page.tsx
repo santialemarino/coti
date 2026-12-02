@@ -5,11 +5,13 @@ import { RfqDashboard } from '@/app/(protected)/rfqs/_components/rfq-dashboard';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 
 export default function RfqsPage() {
-  const { records, activeBranchId } = useRfqList();
+  const { records, activeBranchId, queueLoading } = useRfqList();
 
   return (
     <PageShell>
-      <RfqDashboard initialRecords={records} activeBranchId={activeBranchId} />
+      {queueLoading ? null : (
+        <RfqDashboard initialRecords={records} activeBranchId={activeBranchId} />
+      )}
     </PageShell>
   );
 }

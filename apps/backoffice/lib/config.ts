@@ -9,10 +9,15 @@ const DEFAULT_IMPORT_PREVIEW_PAGE_SIZE = 25;
 
 export const RFQ_REFRESH_INTERVAL_SECONDS = Math.max(
   1,
-  readInt(process.env.NEXT_PUBLIC_RFQ_REFRESH_INTERVAL_SECONDS, 5),
+  readInt(process.env.NEXT_PUBLIC_RFQ_REFRESH_INTERVAL_SECONDS, 15),
 );
 
 // A hidden tab still refreshes, more slowly, so the count in its title stays true.
+export const RFQ_READING_REFRESH_INTERVAL_SECONDS = Math.max(
+  1,
+  readInt(process.env.NEXT_PUBLIC_RFQ_READING_REFRESH_INTERVAL_SECONDS, 5),
+);
+
 export const RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS = Math.max(
   1,
   readInt(process.env.NEXT_PUBLIC_RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS, 60),
