@@ -549,6 +549,7 @@ export function RfqDetailView({
       )}
 
       <RfqItemsTable
+        processing={rfqStatus === 'RECEIVED'}
         quoteId={quoteId}
         quoteStatus={quoteStatus}
         branchId={branchId}
