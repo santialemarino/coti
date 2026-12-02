@@ -472,16 +472,6 @@
       "description": "Revisión de la cotización del pedido."
     },
     "clients": {
-      "delete": {
-        "title": "Eliminar cliente",
-        "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
-        "confirm": "Eliminar",
-        "cancel": "Cancelar",
-        "pending": "Eliminando…",
-        "success": "Eliminaste la ficha del cliente.",
-        "conflict": "La ficha tiene historial asociado y no se puede eliminar.",
-        "error": "No pudimos eliminar la ficha."
-      },
       "title": "Clientes",
       "description": "Listado y detalle de clientes del corralón."
     },
@@ -1803,6 +1793,8 @@
       "items": {
         "title": "Ítems",
         "empty": "Este pedido no tiene ítems.",
+        "processing": "Coti está leyendo el pedido",
+        "processingHint": "En unos segundos vas a ver los materiales que reconoció.",
         "emptyHint": "Agregá productos del catálogo para armar la cotización.",
         "add": "Agregar producto",
         "delete": "Eliminar ítem",
@@ -1845,7 +1837,7 @@
           "fill": {
             "action": "Completar desde el catálogo",
             "pending": "Completando…",
-            "hint": "Agrega las alternativas del catálogo que falten, sin aprobar; no reemplaza las que ya elegiste.",
+            "hint": "Agregá las alternativas del catálogo que falten, sin aprobarlas; no reemplaza las que ya elegiste.",
             "done": "{count, plural, one {Agregamos # alternativa del catálogo. Revisala antes de incluirla.} other {Agregamos # alternativas del catálogo. Revisalas antes de incluirlas.}}",
             "nothing": "El catálogo no tiene alternativas compatibles para completar los lugares vacíos."
           },
@@ -1914,6 +1906,7 @@
         },
         "total": "Total",
         "summary": {
+          "recalculating": "Recalculando el total…",
           "subtotal": "Subtotal",
           "discounts": "Descuentos"
         },
@@ -2268,7 +2261,17 @@
   },
   "clients": {
     "title": "Clientes",
-    "description": "Perfiles asociados a ventas aceptadas y su historial comercial.",
+    "description": "Las fichas de tus clientes: se crean solas cuando alguien te escribe.",
+    "delete": {
+      "title": "Eliminar ficha",
+      "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
+      "confirm": "Eliminar ficha",
+      "cancel": "Cancelar",
+      "pending": "Eliminando…",
+      "success": "Eliminaste la ficha del cliente.",
+      "conflict": "La ficha tiene pedidos u otro historial y no se puede eliminar.",
+      "error": "No pudimos eliminar la ficha."
+    },
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
@@ -2289,8 +2292,8 @@
       "title": "Fichas de clientes"
     },
     "empty": {
-      "title": "Todavía no hay clientes asociados",
-      "description": "Cuando una cotización sea aceptada, vas a poder asociarla a una ficha desde el pedido."
+      "title": "Todavía no hay clientes",
+      "description": "Cuando un cliente te escriba por WhatsApp o correo, su ficha aparece acá."
     },
     "noResults": {
       "title": "No encontramos clientes",

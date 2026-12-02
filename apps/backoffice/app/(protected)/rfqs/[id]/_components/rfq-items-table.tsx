@@ -30,6 +30,7 @@ import {
   EmptyState,
   PendingButton,
   RowActionButton,
+  Spinner,
   Table,
   TABLE_COLUMNS,
   TableBody,
@@ -109,6 +110,7 @@ interface RfqItemsTableProps {
   onRefresh?: () => Promise<void>;
   // An archived quote shows its lines and prices but takes no edit until it is unarchived.
   readOnly?: boolean;
+  processing?: boolean;
   // Products offered on doubtful lines that the client bought before: marked and listed first.
   boughtProductIds?: string[];
   // Per line worded as an approved learned synonym, the seller corrections that taught it.
@@ -208,6 +210,7 @@ export function RfqItemsTable({
   onDiscountsChange,
   onRefresh,
   readOnly = false,
+  processing = false,
   boughtProductIds = [],
   learnedItems = {},
 }: RfqItemsTableProps) {
@@ -248,6 +251,7 @@ export function RfqItemsTable({
   } | null>(null);
   const [updatingRecommendation, setUpdatingRecommendation] = useState<string | null>(null);
   const [filling, setFilling] = useState(false);
+  const [recalculating, setRecalculating] = useState(0);
 
   const hasQuote = !!quoteId;
   const showPricing = hasQuote && PRICED_STATUSES.has(quoteStatus ?? '');
@@ -286,25 +290,36 @@ export function RfqItemsTable({
     [discounts],
   );
   const grandTotal = itemsSubtotal - discountsTotal;
+  async function whileRecalculating(work: () => Promise<void>) {
+    setRecalculating((pending) => pending + 1);
+    try {
+      await work();
+    } finally {
+      setRecalculating((pending) => pending - 1);
+    }
+  }
+
   function canChooseProduct(item: QuoteItemResponse): boolean {
     return canEditProducts || (canResolve && item.match_status !== 'MATCHED');
   }
 
   async function handleDiscountSave(body: CreateDiscountBody) {
     if (!quoteId) return;
-    try {
-      if (editingDiscount) {
-        await updateDiscount(quoteId, editingDiscount.id, branchId, body);
-        toast.success(t('detail.items.discounts.toast.updated', { name: body.description }));
-      } else {
-        await addDiscount(quoteId, branchId, body);
-        toast.success(t('detail.items.discounts.toast.added', { name: body.description }));
+    await whileRecalculating(async () => {
+      try {
+        if (editingDiscount) {
+          await updateDiscount(quoteId, editingDiscount.id, branchId, body);
+          toast.success(t('detail.items.discounts.toast.updated', { name: body.description }));
+        } else {
+          await addDiscount(quoteId, branchId, body);
+          toast.success(t('detail.items.discounts.toast.added', { name: body.description }));
+        }
+        await onRefresh?.();
+        setDiscountDialogOpen(false);
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
       }
-      await onRefresh?.();
-      setDiscountDialogOpen(false);
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    });
   }
 
   function openAddDiscount() {
@@ -324,54 +339,62 @@ export function RfqItemsTable({
 
   async function handleToggleDiscount(discount: QuoteDiscountResponse) {
     if (!quoteId) return;
-    try {
-      const updated = await updateDiscount(quoteId, discount.id, branchId, {
-        suppressed_by_seller: !discount.suppressed_by_seller,
-      });
-      // The local swap first: the refresh then brings what the sweep re-earned around it.
-      onDiscountsChange?.(discounts.map((d) => (d.id === updated.id ? updated : d)));
-      await onRefresh?.();
-      toast.success(
-        t(
-          updated.suppressed_by_seller
-            ? 'detail.items.discounts.toast.suppressed'
-            : 'detail.items.discounts.toast.restored',
-          { name: discountName(updated) },
-        ),
-      );
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const updated = await updateDiscount(quoteId, discount.id, branchId, {
+          suppressed_by_seller: !discount.suppressed_by_seller,
+        });
+        // The local swap first: the refresh then brings what the sweep re-earned around it.
+        onDiscountsChange?.(discounts.map((d) => (d.id === updated.id ? updated : d)));
+        await onRefresh?.();
+        toast.success(
+          t(
+            updated.suppressed_by_seller
+              ? 'detail.items.discounts.toast.suppressed'
+              : 'detail.items.discounts.toast.restored',
+            { name: discountName(updated) },
+          ),
+        );
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
   }
 
   async function handleDeleteDiscount(discount: QuoteDiscountResponse) {
     if (!quoteId) return;
-    try {
-      await deleteDiscount(quoteId, discount.id, branchId);
-      onDiscountsChange?.(discounts.filter((d) => d.id !== discount.id));
-      await onRefresh?.();
-      toast.success(t('detail.items.discounts.toast.removed', { name: discountName(discount) }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        await deleteDiscount(quoteId, discount.id, branchId);
+        onDiscountsChange?.(discounts.filter((d) => d.id !== discount.id));
+        await onRefresh?.();
+        toast.success(t('detail.items.discounts.toast.removed', { name: discountName(discount) }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
   }
 
   async function handleConfirmMatch(item: QuoteItemResponse) {
     if (!quoteId) return;
-    try {
-      const updated = await updateQuoteItem(quoteId, item.id, branchId, { confirm_match: true });
-      const kept =
-        updated.alternatives.length > 0 ? updated : { ...updated, alternatives: item.alternatives };
-      onItemsChange(items.map((line) => (line.id === item.id ? kept : line)));
-      await onRefresh?.();
-      toast.success(
-        t('detail.items.toast.confirmed', {
-          name: item.product_name ?? item.requested_description,
-        }),
-      );
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const updated = await updateQuoteItem(quoteId, item.id, branchId, { confirm_match: true });
+        const kept =
+          updated.alternatives.length > 0
+            ? updated
+            : { ...updated, alternatives: item.alternatives };
+        onItemsChange(items.map((line) => (line.id === item.id ? kept : line)));
+        await onRefresh?.();
+        toast.success(
+          t('detail.items.toast.confirmed', {
+            name: item.product_name ?? item.requested_description,
+          }),
+        );
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
   }
 
   // The ambiguous lines carrying a proposed product, which «Confirmar sugeridos» settles at once.
@@ -423,20 +446,22 @@ export function RfqItemsTable({
       return;
     }
 
-    try {
-      const updated = await updateQuoteItem(quoteId, itemId, branchId, { quantity: normalized });
-      onItemsChange(items.map((item) => (item.id === itemId ? updated : item)));
-      // Every line change re-sweeps the promotions, so the discounts are read back too.
-      await onRefresh?.();
-      toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const updated = await updateQuoteItem(quoteId, itemId, branchId, { quantity: normalized });
+        onItemsChange(items.map((item) => (item.id === itemId ? updated : item)));
+        // Every line change re-sweeps the promotions, so the discounts are read back too.
+        await onRefresh?.();
+        toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
 
-    setEditingQuantity((prev) => {
-      const next = { ...prev };
-      delete next[itemId];
-      return next;
+      setEditingQuantity((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
     });
   }
 
@@ -455,22 +480,24 @@ export function RfqItemsTable({
       return;
     }
 
-    try {
-      const updated = await updateQuoteItem(quoteId, itemId, branchId, {
-        unit_price_snapshot: normalized,
-      });
-      onItemsChange(items.map((item) => (item.id === itemId ? updated : item)));
-      // Every line change re-sweeps the promotions, so the discounts are read back too.
-      await onRefresh?.();
-      toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const updated = await updateQuoteItem(quoteId, itemId, branchId, {
+          unit_price_snapshot: normalized,
+        });
+        onItemsChange(items.map((item) => (item.id === itemId ? updated : item)));
+        // Every line change re-sweeps the promotions, so the discounts are read back too.
+        await onRefresh?.();
+        toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
 
-    setEditingPrice((prev) => {
-      const next = { ...prev };
-      delete next[itemId];
-      return next;
+      setEditingPrice((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
     });
   }
 
@@ -647,34 +674,38 @@ export function RfqItemsTable({
   async function handleDelete(item: QuoteItemResponse) {
     if (!quoteId) return;
     setDeleting(item.id);
-    try {
-      await deleteQuoteItem(quoteId, item.id, branchId);
-      onItemsChange(items.filter((line) => line.id !== item.id));
-      await onRefresh?.();
-      setPendingDelete(null);
-      toast.success(t('detail.items.toast.deleted', { name: item.requested_description }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    } finally {
-      setDeleting(null);
-    }
+    await whileRecalculating(async () => {
+      try {
+        await deleteQuoteItem(quoteId, item.id, branchId);
+        onItemsChange(items.filter((line) => line.id !== item.id));
+        await onRefresh?.();
+        setPendingDelete(null);
+        toast.success(t('detail.items.toast.deleted', { name: item.requested_description }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      } finally {
+        setDeleting(null);
+      }
+    });
   }
 
   async function handleAddProduct(product: CatalogProduct) {
     if (!quoteId) return;
-    try {
-      const created = await addQuoteItem(quoteId, branchId, {
-        product_id: product.id,
-        requested_description: product.name,
-        quantity: '1',
-        unit: product.unit || null,
-      });
-      onItemsChange([...items, created]);
-      await onRefresh?.();
-      toast.success(t('detail.items.toast.added', { name: created.requested_description }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const created = await addQuoteItem(quoteId, branchId, {
+          product_id: product.id,
+          requested_description: product.name,
+          quantity: '1',
+          unit: product.unit || null,
+        });
+        onItemsChange([...items, created]);
+        await onRefresh?.();
+        toast.success(t('detail.items.toast.added', { name: created.requested_description }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
   }
 
   const editingItem = items.find((item) => item.id === editingProductItemId);
@@ -683,21 +714,25 @@ export function RfqItemsTable({
     if (!quoteId || !editingProductItemId) return;
     const item = items.find((i) => i.id === editingProductItemId);
     if (!item) return;
-    try {
-      const updated = await updateQuoteItem(quoteId, item.id, branchId, {
-        product_id: product.id,
-        requested_description: product.name,
-        unit: product.unit || null,
-      });
-      // The write answers with the line alone; what matching offered for it still stands.
-      const kept =
-        updated.alternatives.length > 0 ? updated : { ...updated, alternatives: item.alternatives };
-      onItemsChange(items.map((i) => (i.id === item.id ? kept : i)));
-      await onRefresh?.();
-      toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
-    } catch (error) {
-      toast.error(message(errorCodeOf(error)));
-    }
+    await whileRecalculating(async () => {
+      try {
+        const updated = await updateQuoteItem(quoteId, item.id, branchId, {
+          product_id: product.id,
+          requested_description: product.name,
+          unit: product.unit || null,
+        });
+        // The write answers with the line alone; what matching offered for it still stands.
+        const kept =
+          updated.alternatives.length > 0
+            ? updated
+            : { ...updated, alternatives: item.alternatives };
+        onItemsChange(items.map((i) => (i.id === item.id ? kept : i)));
+        await onRefresh?.();
+        toast.success(t('detail.items.toast.updated', { name: updated.requested_description }));
+      } catch (error) {
+        toast.error(message(errorCodeOf(error)));
+      }
+    });
   }
 
   if (items.length === 0) {
@@ -714,8 +749,14 @@ export function RfqItemsTable({
         </CardHeader>
         <EmptyState
           icon={PackageOpenIcon}
-          title={t('detail.items.empty')}
-          description={canEditProducts ? t('detail.items.emptyHint') : undefined}
+          title={t(processing ? 'detail.items.processing' : 'detail.items.empty')}
+          description={
+            processing
+              ? t('detail.items.processingHint')
+              : canEditProducts
+                ? t('detail.items.emptyHint')
+                : undefined
+          }
         />
         <ProductSearchDialog
           open={searchOpen}
@@ -1071,9 +1112,9 @@ export function RfqItemsTable({
               aria-hidden={!alternativesExpanded}
               className="-mt-3 overflow-hidden"
             >
-              <div className="flex flex-col pt-3 gap-y-3">
+              <div className="flex flex-col pt-2 gap-y-3">
                 {hasEmptySlot ? (
-                  <div className="flex flex-col items-start gap-y-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <PendingButton
                       variant="outline"
                       size="sm"
@@ -1084,7 +1125,7 @@ export function RfqItemsTable({
                     >
                       {t('detail.items.alternatives.fill.action')}
                     </PendingButton>
-                    <p className="text-paragraph-xs text-foreground-muted">
+                    <p className="min-w-0 flex-1 basis-60 text-paragraph-xs text-foreground-muted">
                       {t('detail.items.alternatives.fill.hint')}
                     </p>
                   </div>
@@ -1423,10 +1464,21 @@ export function RfqItemsTable({
               )}
 
               <div className="mt-1 flex items-center justify-between border-t border-border pt-2">
-                <span className="text-paragraph-sm-semibold text-foreground">
+                <span className="flex items-center gap-x-2 text-paragraph-sm-semibold text-foreground">
                   {t('detail.items.total')}
+                  <span className="inline-flex size-4 shrink-0">
+                    {recalculating > 0 ? (
+                      <Spinner size="sm" label={t('detail.items.summary.recalculating')} />
+                    ) : null}
+                  </span>
                 </span>
-                <span className="text-paragraph-sm-semibold tabular-nums text-foreground">
+                <span
+                  aria-busy={recalculating > 0}
+                  className={cn(
+                    'transition-opacity duration-200 ease-out-soft text-paragraph-sm-semibold tabular-nums text-foreground',
+                    recalculating > 0 && 'opacity-60',
+                  )}
+                >
                   {fmt.currency(String(Math.max(grandTotal, 0)))}
                 </span>
               </div>
