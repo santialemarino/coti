@@ -221,6 +221,24 @@ async function submit(view: RenderResult) {
 }
 
 describe('seller delivery destinations', () => {
+  it('removes an added email directly in the send dialog', async () => {
+    const view = renderDialog();
+    openDialog(view);
+    await ready(view);
+    fireEvent.click(view.getByRole('button', { name: copy.addEmail }));
+    fireEvent.change(view.getByLabelText(copy.addEmail), {
+      target: { value: 'otro@example.test' },
+    });
+    fireEvent.click(view.getByRole('button', { name: copy.add }));
+    fireEvent.click(await view.findByRole('button', { name: 'Quitar otro@example.test' }));
+    await submit(view);
+    expect(sendQuote).toHaveBeenCalledWith(
+      QUOTE_ID,
+      BRANCH_ID,
+      expect.objectContaining({ recipientEmails: [client.email] }),
+      expect.any(String),
+    );
+  });
   it('prefills both saved contacts and selects WhatsApp alone', async () => {
     const view = renderDialog();
     openDialog(view);

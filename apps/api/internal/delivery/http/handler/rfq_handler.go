@@ -974,6 +974,11 @@ func toConversationResponse(conversation domain.Conversation) dto.ConversationRe
 				seller := string(*review.SellerDecision)
 				decision.SellerDecision = &seller
 			}
+			if review.ReplyAcceptance != nil && *review.ReplyAcceptance == domain.ReplyAcceptanceUnconfirmed {
+				for _, hold := range review.AcceptanceHolds {
+					decision.AcceptanceHolds = append(decision.AcceptanceHolds, string(hold))
+				}
+			}
 			batch.Decision = &decision
 		}
 		resp.Batches = append(resp.Batches, batch)
@@ -994,8 +999,13 @@ func toConversationBatchResponse(batch domain.MessageBatch) dto.ConversationBatc
 func toConversationMessageResponses(messages []domain.QuoteMessage) []dto.ConversationMessageResponse {
 	resp := make([]dto.ConversationMessageResponse, 0, len(messages))
 	for _, message := range messages {
-		resp = append(resp, dto.ConversationMessageResponse{Author: string(message.AuthorType),
-			Body: message.Body, ReceivedAt: message.ReceivedAt, OtherLiveQuotes: message.OtherLiveQuotes})
+		response := dto.ConversationMessageResponse{Author: string(message.AuthorType),
+			Body: message.Body, ReceivedAt: message.ReceivedAt, OtherLiveQuotes: message.OtherLiveQuotes}
+		if message.ChannelType != nil {
+			channel := string(*message.ChannelType)
+			response.Channel = &channel
+		}
+		resp = append(resp, response)
 	}
 	return resp
 }

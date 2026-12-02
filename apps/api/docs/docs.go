@@ -1671,6 +1671,49 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "clients"
+                ],
+                "summary": "Delete a client profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Client id",
+                        "name": "clientId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/v1/clients/{clientId}/fiscal": {
@@ -14043,6 +14086,12 @@ const docTemplate = `{
         "dto.ConversationDecisionResponse": {
             "type": "object",
             "properties": {
+                "acceptance_holds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "adaptation": {
                     "$ref": "#/definitions/dto.HandlerAdaptationResponse"
                 },
@@ -14113,6 +14162,15 @@ const docTemplate = `{
                 },
                 "body": {
                     "type": "string"
+                },
+                "channel": {
+                    "type": "string",
+                    "enum": [
+                        "WHATSAPP",
+                        "EMAIL",
+                        "WEBAPP",
+                        "MANUAL_ENTRY"
+                    ]
                 },
                 "other_live_quotes": {
                     "description": "OtherLiveQuotes is how many other open quotes the client had when this message arrived.",

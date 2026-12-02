@@ -103,7 +103,7 @@ type inboundNameReplyResolver interface {
 
 type pendingNameStore interface {
 	MentionsCatalog(context.Context, repository.Querier, uuid.UUID, string) (bool, error)
-	PendingNameRequest(context.Context, repository.Querier, domain.InboundChannelRoute, domain.ChannelType, string, []string, time.Duration) (*domain.PendingNameRequest, error)
+	PendingNameRequest(context.Context, repository.Querier, domain.InboundChannelRoute, domain.ChannelType, string, []string, time.Duration, bool) (*domain.PendingNameRequest, error)
 }
 
 // NameReply returns the request a message answers with the sender's name, and that name, or nil when
@@ -128,7 +128,7 @@ func (s *ClientContactService) NameReply(ctx context.Context, q repository.Queri
 			return nil, "", nil
 		}
 	}
-	pending, err := store.PendingNameRequest(ctx, q, route, kind, value, destinations, whatsAppServiceWindow)
+	pending, err := store.PendingNameRequest(ctx, q, route, kind, value, destinations, whatsAppServiceWindow, explicitlyNamesContact(text))
 	if err != nil || pending == nil {
 		return nil, "", err
 	}

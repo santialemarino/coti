@@ -77,7 +77,7 @@ export function RfqDetailView({
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
   const message = useApiErrorMessage('rfqs.detail.items');
-  const { updateRecord } = useRfqList();
+  const { records = [], updateRecord } = useRfqList();
   const reduced = useReducedMotion();
   const [detail, setDetail] = useState(initialDetail);
   const [items, setItems] = useState<QuoteItemResponse[]>(initialDetail.items);
@@ -95,6 +95,7 @@ export function RfqDetailView({
   const [invoiceRevision, setInvoiceRevision] = useState(0);
   const clientId = detail.quote?.client_id;
   const rootRef = useRef<HTMLDivElement>(null);
+  const detailRequest = useRef(0);
 
   const quoteId = detail.quote?.id ?? null;
   // The order's own branch, which is what every write on this screen is scoped to.
@@ -170,8 +171,10 @@ export function RfqDetailView({
    */
   const refreshDetail = useCallback(
     async (silent = false) => {
+      const request = ++detailRequest.current;
       try {
         const fresh = await fetchRfqDetail(detail.rfq.id);
+        if (detailRequest.current !== request) return;
         if (
           fresh.quote?.client_id &&
           (fresh.quote.client_id !== clientId ||
@@ -191,6 +194,34 @@ export function RfqDetailView({
     },
     [archived, clientId, detail.rfq.id, quoteStatus, router, t, updateRecord],
   );
+
+  const queueRecord = records.find((record) => record.id === detail.rfq.id);
+  const queueStatus = queueRecord?.status;
+  const queueReplyAt = queueRecord?.customerReply?.createdAt;
+  const replyAt = customerReply?.createdAt;
+  const queueAcceptance = queueRecord?.acceptanceUnconfirmed ?? false;
+  const queueFollowup = queueRecord?.needsFollowup;
+  useEffect(() => {
+    if (queueStatus === undefined) return;
+    if (
+      queueStatus !== rfqStatus ||
+      queueReplyAt !== replyAt ||
+      queueAcceptance !== acceptanceUnconfirmed ||
+      queueFollowup !== detail.rfq.needs_followup
+    ) {
+      void refreshDetail(true);
+    }
+  }, [
+    queueStatus,
+    queueReplyAt,
+    queueAcceptance,
+    queueFollowup,
+    rfqStatus,
+    replyAt,
+    acceptanceUnconfirmed,
+    detail.rfq.needs_followup,
+    refreshDetail,
+  ]);
 
   useQueuePolling(() => refreshDetail(true), rfqStatus === 'RECEIVED');
 
@@ -372,6 +403,11 @@ export function RfqDetailView({
         <>
           {quoteId && (acceptanceUnconfirmed || replyUndoable) ? (
             <ReplyAcceptanceCallout
+              holds={
+                detail.conversation?.batches
+                  .filter((batch) => batch.decision?.acceptance_holds?.length)
+                  .at(-1)?.decision?.acceptance_holds
+              }
               quoteId={quoteId}
               branchId={branchId}
               reference={reference}

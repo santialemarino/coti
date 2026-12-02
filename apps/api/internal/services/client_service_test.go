@@ -77,6 +77,18 @@ func (f *fakeClientProfiles) GetSurvivor(_ context.Context, _ repository.Querier
 	return clientID, nil
 }
 
+func (f *fakeClientProfiles) LockNewClientContacts(context.Context, repository.Querier, uuid.UUID, domain.NewClient) error {
+	return nil
+}
+
+func (f *fakeClientProfiles) DestinationsBelongToAnotherClient(context.Context, repository.Querier, uuid.UUID, *uuid.UUID, []string, []string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeClientProfiles) Delete(context.Context, repository.Querier, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+
 func (f *fakeClientProfiles) FindByContacts(_ context.Context, _ repository.Querier,
 	_ uuid.UUID, phone, email *string) ([]domain.Client, error) {
 	f.findPhone, f.findEmail = phone, email

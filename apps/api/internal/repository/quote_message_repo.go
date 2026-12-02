@@ -20,11 +20,15 @@ func NewQuoteMessageRepository() *QuoteMessageRepository { return &QuoteMessageR
 const quoteMessageColumns = `id, account_id, quote_id, channel_id, batch_id, client_action_id,
 	author_type, author_user_id, body, received_at, other_live_quotes, created_at`
 
+const quoteMessageChannel = `(SELECT channel.type FROM channel
+	JOIN quote ON quote.account_id=channel.account_id AND quote.branch_id=channel.branch_id AND quote.id=quote_message.quote_id
+	WHERE channel.account_id=quote_message.account_id AND channel.id=quote_message.channel_id)`
+
 // ListByQuote returns every message of a quote's conversation in the order it was received.
 func (r *QuoteMessageRepository) ListByQuote(ctx context.Context, q Querier, accountID,
 	quoteID uuid.UUID,
 ) ([]domain.QuoteMessage, error) {
-	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`
+	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`, `+quoteMessageChannel+`
 		FROM quote_message
 		WHERE account_id = $1 AND quote_id = $2
 		ORDER BY received_at, created_at, id`,
@@ -35,7 +39,7 @@ func (r *QuoteMessageRepository) ListByQuote(ctx context.Context, q Querier, acc
 func (r *QuoteMessageRepository) ListByBatch(ctx context.Context, q Querier, accountID, quoteID,
 	batchID uuid.UUID,
 ) ([]domain.QuoteMessage, error) {
-	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`
+	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`, NULL::text
 		FROM quote_message
 		WHERE account_id = $1 AND quote_id = $2 AND batch_id = $3
 		ORDER BY received_at, created_at, id`,
@@ -46,7 +50,7 @@ func (r *QuoteMessageRepository) ListByBatch(ctx context.Context, q Querier, acc
 func (r *QuoteMessageRepository) ListClientSince(ctx context.Context, q Querier, accountID,
 	quoteID uuid.UUID, since time.Time,
 ) ([]domain.QuoteMessage, error) {
-	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`
+	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`, NULL::text
 		FROM quote_message
 		WHERE account_id = $1 AND quote_id = $2 AND author_type = 'CLIENT' AND created_at >= $3
 		ORDER BY received_at, created_at, id`,
@@ -58,7 +62,7 @@ func (r *QuoteMessageRepository) ListClientSince(ctx context.Context, q Querier,
 func (r *QuoteMessageRepository) ListContext(ctx context.Context, q Querier, accountID, quoteID,
 	batchID uuid.UUID, before time.Time, limit int,
 ) ([]domain.QuoteMessage, error) {
-	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+` FROM (
+	return queryQuoteMessages(ctx, q, `SELECT `+quoteMessageColumns+`, NULL::text FROM (
 		  SELECT `+quoteMessageColumns+` FROM quote_message
 		  WHERE account_id = $1 AND quote_id = $2 AND batch_id IS DISTINCT FROM $3
 		    AND received_at <= $4
@@ -86,7 +90,7 @@ func (r *QuoteMessageRepository) Create(ctx context.Context, q Querier, accountI
 		    SELECT 1 FROM channel
 		    WHERE channel.account_id = quote.account_id AND channel.branch_id = quote.branch_id
 		      AND channel.id = $5))
-		RETURNING `+quoteMessageColumns,
+		RETURNING `+quoteMessageColumns+`, NULL::text`,
 		accountID, branchID, in.QuoteID, in.ID, in.ChannelID, in.AuthorType, in.AuthorUserID,
 		in.Body, in.ReceivedAt, in.OtherLiveQuotes))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -143,7 +147,7 @@ func scanQuoteMessage(row pgx.Row) (*domain.QuoteMessage, error) {
 	var message domain.QuoteMessage
 	err := row.Scan(&message.ID, &message.AccountID, &message.QuoteID, &message.ChannelID,
 		&message.BatchID, &message.ClientActionID, &message.AuthorType, &message.AuthorUserID,
-		&message.Body, &message.ReceivedAt, &message.OtherLiveQuotes, &message.CreatedAt)
+		&message.Body, &message.ReceivedAt, &message.OtherLiveQuotes, &message.CreatedAt, &message.ChannelType)
 	if err != nil {
 		return nil, err
 	}

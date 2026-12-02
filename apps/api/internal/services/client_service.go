@@ -21,6 +21,9 @@ const (
 )
 
 type clientProfileRepository interface {
+	LockNewClientContacts(context.Context, repository.Querier, uuid.UUID, domain.NewClient) error
+	DestinationsBelongToAnotherClient(context.Context, repository.Querier, uuid.UUID, *uuid.UUID, []string, []string) (bool, error)
+	Delete(context.Context, repository.Querier, uuid.UUID, uuid.UUID) error
 	GetActivity(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (domain.ClientActivity, error)
 	UpdateNotes(context.Context, repository.Querier, uuid.UUID, uuid.UUID, *string) (*domain.Client, error)
 	GetRequestContact(context.Context, repository.Querier, uuid.UUID, uuid.UUID, uuid.UUID) (*domain.ClientContactHints, error)
@@ -315,7 +318,7 @@ func (s *ClientService) CreateTag(
 	if err != nil {
 		return nil, err
 	}
-	if strings.EqualFold(name, "Recurrente") || strings.EqualFold(name, "Abandonador") {
+	if strings.EqualFold(name, "Recurrente") || strings.EqualFold(name, "Abandonador") || strings.EqualFold(name, "Sin compras") {
 		return nil, fmt.Errorf("%w: automatic tag name is reserved", domain.ErrInvalidInput)
 	}
 	var tag *domain.ClientTag
@@ -384,6 +387,19 @@ func (s *ClientService) UpdateNotes(
 		return err
 	})
 	return client, err
+}
+
+// DeleteClient removes an unused profile after an administrator confirms it.
+func (s *ClientService) DeleteClient(ctx context.Context, tenant domain.Tenant, clientID uuid.UUID) error {
+	if tenant.Role != domain.UserRoleAdmin {
+		return domain.ErrForbidden
+	}
+	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		if err := s.tags.ReplaceClientTags(ctx, q, tenant.AccountID, clientID, nil); err != nil {
+			return err
+		}
+		return s.clients.Delete(ctx, q, tenant.AccountID, clientID)
+	})
 }
 
 func normalizeClientNotes(notes string) (*string, error) {

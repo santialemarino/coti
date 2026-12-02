@@ -309,6 +309,7 @@ type ConversationBatchResponse struct {
 
 // ConversationMessageResponse is one message of a quote's conversation, as received.
 type ConversationMessageResponse struct {
+	Channel    *string   `json:"channel,omitempty" enums:"WHATSAPP,EMAIL,WEBAPP,MANUAL_ENTRY"`
 	Author     string    `json:"author" enums:"CLIENT,SELLER,SYSTEM"`
 	Body       string    `json:"body"`
 	ReceivedAt time.Time `json:"received_at"`
@@ -328,10 +329,11 @@ type ConfirmSuggestedResponse struct {
 
 // ConversationDecisionResponse is the handler's run on a batch and the seller's decision on it.
 type ConversationDecisionResponse struct {
-	Interpretation string  `json:"interpretation"`
-	Outcome        string  `json:"outcome" enums:"APPLIED,NO_MATCH"`
-	NoMatchReason  *string `json:"no_match_reason" enums:"REQUIRES_SELLER,AI_DISABLED,PROPOSAL_REFUSED,PIPELINE_EXHAUSTED,PROMOTION_NOT_EARNED,CUSTOMER_ACCEPTS,CUSTOMER_REJECTS,CUSTOMER_QUESTION,NO_REQUEST,NEW_ORDER"`
-	SellerDecision *string `json:"seller_decision" enums:"APPROVED_AS_IS,EDITED,REJECTED,MANUAL_OVERRIDE"`
+	AcceptanceHolds []string `json:"acceptance_holds,omitempty"`
+	Interpretation  string   `json:"interpretation"`
+	Outcome         string   `json:"outcome" enums:"APPLIED,NO_MATCH"`
+	NoMatchReason   *string  `json:"no_match_reason" enums:"REQUIRES_SELLER,AI_DISABLED,PROPOSAL_REFUSED,PIPELINE_EXHAUSTED,PROMOTION_NOT_EARNED,CUSTOMER_ACCEPTS,CUSTOMER_REJECTS,CUSTOMER_QUESTION,NO_REQUEST,NEW_ORDER"`
+	SellerDecision  *string  `json:"seller_decision" enums:"APPROVED_AS_IS,EDITED,REJECTED,MANUAL_OVERRIDE"`
 	// StrategiesTried are the recipes run for a complex goal, in run order.
 	StrategiesTried []string                   `json:"strategies_tried" enums:"FIND_CHEAPER_ALTERNATIVES,IMPROVE_QUALITY,ADAPT_TO_REACH_DISCOUNT"`
 	Adaptation      *HandlerAdaptationResponse `json:"adaptation"`

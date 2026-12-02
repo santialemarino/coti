@@ -190,7 +190,7 @@ nothing is read until the sender stops. `rfq_intake_window` holds one row per or
 the window opened and when it closes. Each message pushes the close to
 `RFQ_INTAKE_WINDOW_IDLE_SECONDS` after it (90 by default), never past
 `RFQ_INTAKE_WINDOW_MAX_SECONDS` after the first (300). The attachment sweep skips an order whose
-window is still open and is woken just after it closes; it then reads the whole order at once.
+window is still open and is woken just after it closes; it then reads the whole order at once. The idle interval is the time before processing can begin. The total time to the receipt also includes scheduling, attachment reads, and draft generation.
 Messages from one sender are serialized by an advisory lock, so two delivered together never open
 two windows.
 
@@ -203,7 +203,7 @@ read together; provider failures retain the existing reclaim delay.
 What the window gathered decides what follows:
 
 - **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
-  for an unknown sender, the name question), in one message.
+  for an unknown sender, the name question), in one message. The acknowledgement refers to the entire order and is sent once.
 - **No material and no file** (a greeting or a question) is filed as a message that is not an order,
   and the order the window opened is removed.
 - **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.

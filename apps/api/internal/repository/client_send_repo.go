@@ -27,6 +27,32 @@ func (r *ClientRepository) FindByTaxID(ctx context.Context, q Querier, accountID
 	return result, rows.Err()
 }
 
+// DestinationsBelongToAnotherClient checks account-level contact associations for the recipient values.
+func (r *ClientRepository) DestinationsBelongToAnotherClient(ctx context.Context, q Querier, accountID uuid.UUID, clientID *uuid.UUID, phones, emails []string) (bool, error) {
+	var conflict bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM client_contact contact
+		JOIN client profile ON profile.account_id=contact.account_id AND profile.id=contact.client_id
+		WHERE contact.account_id=$1 AND contact.client_id IS DISTINCT FROM $2
+		  AND profile.merged_into IS NULL AND contact.verified_at IS NOT NULL AND contact.retired_at IS NULL
+		  AND ((contact.kind='WHATSAPP' AND contact.value=ANY($3::text[]))
+		    OR (contact.kind='EMAIL' AND contact.value=ANY($4::text[])))
+	)`, accountID, clientID, phones, emails).Scan(&conflict)
+	return conflict, err
+}
+
+// LockNewClientContacts serializes provisional profile creation with intake for the same contact.
+func (r *ClientRepository) LockNewClientContacts(ctx context.Context, q Querier, accountID uuid.UUID, in domain.NewClient) error {
+	keys := make([]string, 0, 2)
+	if in.Phone != nil {
+		keys = append(keys, "contact:WHATSAPP:"+*in.Phone)
+	}
+	if in.Email != nil {
+		keys = append(keys, "contact:EMAIL:"+*in.Email)
+	}
+	return (&ClientContactRepository{}).Lock(ctx, q, accountID, keys...)
+}
+
 // IsRegistered reports whether the profile has a customer account: an active identity with its CUIT.
 func (r *ClientRepository) IsRegistered(ctx context.Context, q Querier, accountID, clientID uuid.UUID) (bool, error) {
 	var result bool

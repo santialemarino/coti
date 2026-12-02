@@ -1155,6 +1155,10 @@ definitions:
     type: object
   dto.ConversationDecisionResponse:
     properties:
+      acceptance_holds:
+        items:
+          type: string
+        type: array
       adaptation:
         $ref: '#/definitions/dto.HandlerAdaptationResponse'
       created_at:
@@ -1208,6 +1212,13 @@ definitions:
         - SYSTEM
         type: string
       body:
+        type: string
+      channel:
+        enum:
+        - WHATSAPP
+        - EMAIL
+        - WEBAPP
+        - MANUAL_ENTRY
         type: string
       other_live_quotes:
         description: OtherLiveQuotes is how many other open quotes the client had
@@ -5632,6 +5643,33 @@ paths:
       tags:
       - clients
   /v1/clients/{clientId}:
+    delete:
+      parameters:
+      - description: Client id
+        in: path
+        name: clientId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a client profile
+      tags:
+      - clients
     get:
       description: Returns the profile, its manual and automatic labels, and currently
         accepted quotes in the caller's branch and seller reach.

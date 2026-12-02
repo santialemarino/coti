@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 
 	"github.com/santialemarino/coti/apps/api/internal/domain"
@@ -209,6 +210,32 @@ func (r *ClientRepository) UpdateNotes(ctx context.Context, q Querier, accountID
 	return scanClient(q.QueryRow(ctx, `UPDATE client SET notes = $3, updated_at = now()
 		WHERE account_id = $1 AND id = $2 AND merged_into IS NULL RETURNING `+clientColumns,
 		accountID, clientID, notes))
+}
+
+// Delete removes a profile only while its commercial and portal history can be preserved.
+func (r *ClientRepository) Delete(ctx context.Context, q Querier, accountID, clientID uuid.UUID) error {
+	tag, err := q.Exec(ctx, `DELETE FROM client
+		WHERE account_id=$1 AND id=$2 AND merged_into IS NULL AND tax_id IS NULL
+		  AND NOT EXISTS (
+		    SELECT 1 FROM client_contact contact
+		    JOIN customer_contact_ownership ownership ON ownership.account_id=contact.account_id AND ownership.contact_id=contact.id
+		    WHERE contact.account_id=$1 AND contact.client_id=$2
+		  )`, accountID, clientID)
+	var constraint *pgconn.PgError
+	if errors.As(err, &constraint) && constraint.Code == "23503" {
+		return domain.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		_, err := r.GetByID(ctx, q, accountID, clientID)
+		if err != nil {
+			return err
+		}
+		return domain.ErrConflict
+	}
+	return nil
 }
 
 func scanClient(row pgx.Row) (*domain.Client, error) {

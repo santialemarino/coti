@@ -23,7 +23,13 @@ const customerDeliveryContactProof = `EXISTS (
    AND delivered.tracking_status IN ('SENT','DELIVERED','VIEWED')
    AND contact.verified_at IS NOT NULL AND contact.retired_at IS NULL AND contact.kind=destination_channel.type
    AND contact.value=CASE WHEN destination_channel.type='EMAIL' THEN lower(delivered.destination) ELSE delivered.destination END
-   AND (delivered.sent_at>=ownership.verified_at OR (delivered.expires_at>now() AND EXISTS (
+   AND ((contact.client_id=cl.id AND delivered.sent_at>=ownership.verified_at) OR (delivered.expires_at>now()
+     AND (contact.client_id=cl.id OR EXISTS (
+       SELECT 1 FROM client_contact declared
+       WHERE declared.account_id=cl.account_id AND declared.client_id=cl.id
+         AND declared.kind=contact.kind AND declared.value=contact.value AND declared.retired_at IS NULL
+     ))
+     AND EXISTS (
      SELECT 1 FROM client_contact_challenge proof
      JOIN quote_send invited ON invited.account_id=proof.account_id AND invited.public_token=substr(proof.next_path,9)
      JOIN quote_version invited_version ON invited_version.account_id=invited.account_id AND invited_version.id=invited.version_id

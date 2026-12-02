@@ -84,6 +84,15 @@ func wordSet(words string) map[string]bool {
 	return set
 }
 
+func explicitlyNamesContact(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if nameReplyPrefix.MatchString(nameReplyGreeting.ReplaceAllString(strings.TrimSpace(line), "")) {
+			return true
+		}
+	}
+	return false
+}
+
 // contactNameReply recognizes a reply to the name prompt: one short line of two to five name words
 // that starts with a known given name, letters only, with no digits, link, order or confirmation
 // vocabulary, after greetings, «soy» and closings are removed. The account's own catalog is checked

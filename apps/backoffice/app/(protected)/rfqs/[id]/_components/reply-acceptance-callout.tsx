@@ -11,6 +11,7 @@ import { errorCodeOf } from '@/lib/api/errors';
 import { settleReplyAcceptance } from '@/lib/api/rfqs-client';
 
 interface ReplyAcceptanceCalloutProps {
+  holds?: string[];
   quoteId: string;
   branchId: string;
   reference: string;
@@ -31,6 +32,7 @@ export function ReplyAcceptanceCallout({
   branchId,
   reference,
   unconfirmed,
+  holds = [],
   undoable,
   readOnly = false,
   onChanged,
@@ -74,7 +76,7 @@ export function ReplyAcceptanceCallout({
   return (
     <>
       <Callout
-        tone={unconfirmed ? 'warning' : 'success'}
+        tone={unconfirmed ? 'info' : 'success'}
         icon={MessageCircleIcon}
         title={t(unconfirmed ? 'unconfirmedTitle' : 'confirmedTitle')}
         action={
@@ -105,6 +107,15 @@ export function ReplyAcceptanceCallout({
         }
       >
         {t(unconfirmed ? 'unconfirmed' : 'confirmed')}
+        {unconfirmed && holds.length > 0 ? (
+          <ul className="mt-1 list-inside list-disc">
+            {holds
+              .filter((hold) => t.has(`holds.${hold}`))
+              .map((hold) => (
+                <li key={hold}>{t(`holds.${hold}`)}</li>
+              ))}
+          </ul>
+        ) : null}
       </Callout>
 
       <ConfirmDialog

@@ -29,6 +29,8 @@ func (r *HandlerDecisionRepository) ListReviewsByQuote(ctx context.Context, q Qu
 		        decision.ai_proposal::jsonb ->> 'no_match_reason',
 		        decision.ai_proposal::jsonb -> 'strategies_tried',
 		        decision.ai_proposal::jsonb -> 'adaptation',
+		        decision.ai_proposal::jsonb -> 'acceptance_holds',
+		        decision.ai_proposal::jsonb ->> 'reply_acceptance',
 		        decision.seller_decision, decision.decided_at, decision.created_at
 		 FROM handler_decision decision
 		 JOIN quote_version version
@@ -46,9 +48,9 @@ func (r *HandlerDecisionRepository) ListReviewsByQuote(ctx context.Context, q Qu
 		var batchID uuid.UUID
 		var review domain.HandlerDecisionReview
 		var outcome *string
-		var strategies, adaptation []byte
+		var strategies, adaptation, holds []byte
 		if err := rows.Scan(&batchID, &review.VersionID, &review.Interpretation, &outcome,
-			&review.NoMatchReason, &strategies, &adaptation,
+			&review.NoMatchReason, &strategies, &adaptation, &holds, &review.ReplyAcceptance,
 			&review.SellerDecision, &review.DecidedAt, &review.CreatedAt); err != nil {
 			return nil, err
 		}
@@ -60,6 +62,11 @@ func (r *HandlerDecisionRepository) ListReviewsByQuote(ctx context.Context, q Qu
 		review.Outcome = domain.HandlerOutcomeApplied
 		if outcome != nil {
 			review.Outcome = domain.HandlerOutcome(*outcome)
+		}
+		if len(holds) > 0 {
+			if err := json.Unmarshal(holds, &review.AcceptanceHolds); err != nil {
+				return nil, err
+			}
 		}
 		reviews[batchID] = review
 	}

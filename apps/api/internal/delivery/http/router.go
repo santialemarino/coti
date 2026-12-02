@@ -332,6 +332,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 		clients.POST("/:clientId/merge", h.ClientContacts.MergeClients)
 	}
 	clients.GET("/:clientId", h.Client.Get)
+	clients.DELETE("/:clientId", middleware.RequireAdmin(), h.Client.Delete)
 	if h.Invoice != nil {
 		clients.GET("/:clientId/fiscal", h.Invoice.GetClientFiscal)
 		clients.PUT("/:clientId/fiscal", h.Invoice.UpdateClientFiscal)
