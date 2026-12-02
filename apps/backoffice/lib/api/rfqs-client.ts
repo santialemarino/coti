@@ -193,9 +193,10 @@ function branchHeaders(branchId: string, json = false): Record<string, string> {
  * Claim an unassigned order for the signed-in seller. The backend answers 409
  * when a peer took it first; the caller surfaces that as a conflict toast.
  */
-export async function assignRfqSeller(rfqId: string): Promise<QuoteResponse> {
+export async function assignRfqSeller(rfqId: string, branchId?: string): Promise<QuoteResponse> {
   const response = await fetch(`/api/rfqs/${rfqId}/assign`, {
     method: 'POST',
+    headers: branchId ? branchHeaders(branchId) : undefined,
     cache: 'no-store',
   });
 

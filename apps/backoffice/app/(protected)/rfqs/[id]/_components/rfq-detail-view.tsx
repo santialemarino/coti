@@ -44,6 +44,7 @@ import { RfqDetailHeader } from './rfq-detail-header';
 import { RfqItemsTable } from './rfq-items-table';
 import { RfqOriginalRequest } from './rfq-original-request';
 import { RfqStatusTimeline } from './rfq-status-timeline';
+import { QuoteLineIssues, SlowReadingNotice, TakeOrderButton } from './rfq-work-aids';
 import { SaleClosureCard } from './sale-closure-card';
 import { SplitOrderCallout } from './split-order-callout';
 
@@ -75,11 +76,12 @@ export function RfqDetailView({
 }: RfqDetailViewProps) {
   const router = useRouter();
   const [replacementOpen, setReplacementOpen] = useState(false);
+  const [readingCreateOpen, setReadingCreateOpen] = useState(false);
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
   const message = useApiErrorMessage('rfqs.detail.items');
-  const { records = [], updateRecord, reload } = useRfqList();
+  const { records = [], updateRecord, reload, isAdmin } = useRfqList();
   const reduced = useReducedMotion();
   const [detail, setDetail] = useState(initialDetail);
   const [items, setItems] = useState<QuoteItemResponse[]>(initialDetail.items);
@@ -332,6 +334,39 @@ export function RfqDetailView({
         onSent={refreshDetail}
         branchMissesEmail={branchMissesEmail}
       />
+
+      {!isAdmin && !archived && quoteId && !detail.rfq.seller_id ? (
+        <div className="flex justify-end">
+          <TakeOrderButton
+            id={detail.rfq.id}
+            branchId={branchId}
+            reference={reference}
+            onChanged={refreshDetail}
+          />
+        </div>
+      ) : null}
+
+      {!archived && rfqStatus === 'RECEIVED' ? (
+        <SlowReadingNotice
+          createdAt={detail.rfq.created_at}
+          onCreate={() => setReadingCreateOpen(true)}
+        />
+      ) : null}
+      {readingCreateOpen ? (
+        <CreateRfqDialog
+          open={readingCreateOpen}
+          onOpenChange={setReadingCreateOpen}
+          activeBranchId={branchId}
+          readingSource
+          onCreated={(rfqId) => {
+            if (!rfqId) return;
+            void reload();
+            router.push(ROUTES.rfqsDetail(rfqId));
+          }}
+        />
+      ) : null}
+
+      {rfqStatus === 'GENERATED' && !archived ? <QuoteLineIssues items={items} /> : null}
 
       {archived ? (
         <Callout

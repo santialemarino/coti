@@ -807,7 +807,7 @@ export function RfqItemsTable({
               ) : null;
 
               return (
-                <TableRow key={item.id}>
+                <TableRow key={item.id} id={`quote-line-${item.id}`} tabIndex={-1}>
                   <TableCell kind="index" className="text-foreground-subtle">
                     {index + 1}
                   </TableCell>
@@ -839,6 +839,7 @@ export function RfqItemsTable({
                         {canChooseProduct(item) ? (
                           <button
                             type="button"
+                            data-line-product
                             onClick={() => openProductSearch(item.id)}
                             className="group/product flex items-start gap-x-1 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:underline focus-visible:underline text-left text-paragraph-sm text-foreground underline-offset-2"
                           >
@@ -894,6 +895,7 @@ export function RfqItemsTable({
                         {canChooseProduct(item) && (
                           <button
                             type="button"
+                            data-line-product
                             onClick={() => openProductSearch(item.id)}
                             className={PRODUCT_TRIGGER}
                           >
@@ -906,6 +908,7 @@ export function RfqItemsTable({
                       canEditProducts ? (
                         <button
                           type="button"
+                          data-line-product
                           onClick={() => openProductSearch(item.id)}
                           className={PRODUCT_TRIGGER}
                         >
@@ -920,6 +923,7 @@ export function RfqItemsTable({
                     ) : canEditProducts ? (
                       <button
                         type="button"
+                        data-line-product
                         onClick={() => openProductSearch(item.id)}
                         className={PRODUCT_TRIGGER}
                       >
@@ -953,6 +957,7 @@ export function RfqItemsTable({
                       ) : null}
                       {canEditProducts ? (
                         <AmountInput
+                          data-line-quantity
                           aria-label={t('detail.items.columns.quantity')}
                           aria-invalid={isQuantityMissing(item)}
                           maxDecimals={QUANTITY_DECIMALS}

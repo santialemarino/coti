@@ -18,6 +18,11 @@ export const RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS = Math.max(
   readInt(process.env.NEXT_PUBLIC_RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS, 60),
 );
 
+export const RFQ_READING_SLOW_MINUTES = Math.max(
+  1,
+  readInt(process.env.NEXT_PUBLIC_RFQ_READING_SLOW_MINUTES, 5),
+);
+
 export const IMPORT_PREVIEW_PAGE_SIZE = Math.max(
   1,
   readInt(process.env.NEXT_PUBLIC_IMPORT_PREVIEW_PAGE_SIZE, DEFAULT_IMPORT_PREVIEW_PAGE_SIZE),
