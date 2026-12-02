@@ -15,6 +15,7 @@ import (
 
 type orderChoiceStore interface {
 	Get(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (*domain.WhatsAppOrderChoice, error)
+	PendingPromptForQuote(context.Context, repository.Querier, domain.Tenant, uuid.UUID, time.Time) (*domain.WhatsAppOrderChoice, error)
 	Pending(context.Context, repository.Querier, domain.InboundChannelRoute, string, time.Time) (*domain.WhatsAppOrderChoice, error)
 	LastInbound(context.Context, repository.Querier, domain.InboundChannelRoute, string, string) (*time.Time, error)
 	Create(context.Context, repository.Querier, domain.InboundChannelRoute, domain.WhatsAppOrderChoice) error

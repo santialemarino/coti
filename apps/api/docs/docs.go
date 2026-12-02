@@ -17263,6 +17263,23 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.RFQOrderChoiceResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "other_quote_number": {
+                    "type": "integer"
+                },
+                "prompt_sent_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RFQResponse": {
             "type": "object",
             "properties": {
@@ -17580,6 +17597,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.RFQNameSuggestionResponse"
                         }
                     ]
+                },
+                "order_choice": {
+                    "$ref": "#/definitions/dto.RFQOrderChoiceResponse"
                 },
                 "original_text": {
                     "type": "string"
