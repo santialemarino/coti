@@ -309,6 +309,7 @@ function viewTree(
   detail: RfqDetailResponse,
   activeBranchId: string | null = BRANCH_ID,
   invoicingEnabled = true,
+  queueRecord = draftRecord(),
 ) {
   return (
     <NextIntlClientProvider
@@ -318,7 +319,7 @@ function viewTree(
     >
       <RfqListProvider
         hasQueue
-        records={[draftRecord()]}
+        records={[queueRecord]}
         activeBranchId={activeBranchId}
         userName="Admin"
         userId="u-admin"
@@ -348,6 +349,19 @@ function sendOffered() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+it('refreshes a detail when a newer queue revision keeps the same status', async () => {
+  const original = { ...makeDetail('DRAFT', 'GENERATED'), revision: 6 };
+  const updated = { ...original, revision: 7, items: [] };
+  vi.mocked(fetchRfqDetail).mockResolvedValue(updated);
+  const view = render(viewTree(original, BRANCH_ID, true, { ...draftRecord(), revision: 6 }));
+  expect(fetchRfqDetail).not.toHaveBeenCalled();
+
+  view.rerender(viewTree(original, BRANCH_ID, true, { ...draftRecord(), revision: 7 }));
+  await act(async () => {});
+  expect(fetchRfqDetail).toHaveBeenCalledWith(RFQ_ID);
+  expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].items).toEqual([]);
 });
 
 it('refreshes a received order without a quote when AI generation finishes', async () => {

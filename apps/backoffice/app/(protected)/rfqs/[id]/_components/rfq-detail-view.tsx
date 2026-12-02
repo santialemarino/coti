@@ -207,6 +207,8 @@ export function RfqDetailView({
 
   const queueRecord = records.find((record) => record.id === detail.rfq.id);
   const queueStatus = queueRecord?.status;
+  const queueRevision = queueRecord?.revision;
+  const detailRevision = detail.revision ?? detail.rfq.revision;
   const queueReplyAt = queueRecord?.customerReply?.createdAt;
   const replyAt = customerReply?.createdAt;
   const queueAcceptance = queueRecord?.acceptanceUnconfirmed ?? false;
@@ -214,6 +216,9 @@ export function RfqDetailView({
   useEffect(() => {
     if (queueStatus === undefined) return;
     if (
+      (queueRevision !== undefined &&
+        detailRevision !== undefined &&
+        queueRevision > detailRevision) ||
       queueStatus !== rfqStatus ||
       queueReplyAt !== replyAt ||
       queueAcceptance !== acceptanceUnconfirmed ||
@@ -223,6 +228,8 @@ export function RfqDetailView({
     }
   }, [
     queueStatus,
+    queueRevision,
+    detailRevision,
     queueReplyAt,
     queueAcceptance,
     queueFollowup,
