@@ -55,15 +55,17 @@ func TestQuoteFollowup_FlagsOnlyTheStallsQuietPastTheirThreshold(t *testing.T) {
 	otherAccountID, otherBranchID := e.seedAccount(t, "Follow-up other")
 	threeDays, sixDays := 3*24*time.Hour, 6*24*time.Hour
 	lapsed := time.Now().Add(-24 * time.Hour)
+	live := time.Now().Add(24 * time.Hour)
 	boxed := time.Now().Add(-time.Hour)
 
 	eligible := map[string]uuid.UUID{
 		"DRAFT idle past the seller's threshold":  e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, threeDays, nil, nil),
 		"QUOTED idle in another account":          e.seedIdleQuote(t, otherAccountID, otherBranchID, domain.QuoteStatusQuoted, threeDays, nil, nil),
 		"SENT silent past the client's threshold": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, sixDays, nil, nil),
-		"SENT whose offer lapsed unanswered":      e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, sixDays, nil, &lapsed),
+		"SENT with an unexpired offer":            e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, sixDays, nil, &live),
 	}
 	left := map[string]uuid.UUID{
+		"SENT whose offer lapsed unanswered": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, sixDays, nil, &lapsed),
 		// Past the seller's threshold but short of the client's: each origin keeps its own.
 		"SENT silent three days": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, threeDays, nil, nil),
 		"DRAFT idle a day":       e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, 24*time.Hour, nil, nil),

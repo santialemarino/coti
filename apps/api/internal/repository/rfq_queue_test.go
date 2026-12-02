@@ -227,7 +227,10 @@ func TestQuoteRepository_FlagStalledSkipsExpiredOffers(t *testing.T) {
 		_, id := seedQueueOrder(t, db, account, branch, channel, old, &tc.status, tc.expiry)
 		want[id] = tc.flagged
 	}
-	if _, err := NewQuoteRepository().FlagStalledCrossAccount(ctx, db.CrossAccount(), []domain.QuoteStatus{sent, draft}, now.Add(-7*24*time.Hour), 10000); err != nil {
+	if err := db.InTenantTx(ctx, domain.Tenant{AccountID: account, BranchID: branch}, func(q Querier) error {
+		_, err := NewQuoteRepository().FlagStalledCrossAccount(ctx, q, []domain.QuoteStatus{sent, draft}, now.Add(-7*24*time.Hour), 10000)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	for id, expected := range want {
