@@ -25,6 +25,7 @@ export * from './form';
 export * from './hint';
 export * from './inline-link';
 export * from './jump-to-button';
+export * from './height-presence';
 export * from './input';
 export * from './label';
 export * from './meta-list';

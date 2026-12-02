@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PackagePlusIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -12,7 +12,9 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  HeightPresence,
   PendingButton,
+  Spinner,
 } from '@repo/ui/components';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { errorCodeOf } from '@/lib/api/errors';
@@ -31,6 +33,7 @@ interface ComboSuggestionsProps {
   branchId: string;
   /* The quote's lines; a change in which products it holds asks for the suggestions again. */
   items: QuoteItemResponse[];
+  initialSuggestions?: ComboSuggestion[] | null;
   /* Reloads the quote after lines were added, so totals and promotions come back together. */
   onAdded: () => Promise<void>;
 }
@@ -40,11 +43,18 @@ interface ComboSuggestionsProps {
  * ordinary priced lines; a bundle discount, when the supplier set one, is a promotion the engine
  * applies on its own. Nothing renders while there is nothing to suggest.
  */
-export function ComboSuggestions({ quoteId, branchId, items, onAdded }: ComboSuggestionsProps) {
+export function ComboSuggestions({
+  quoteId,
+  branchId,
+  items,
+  onAdded,
+  initialSuggestions = null,
+}: ComboSuggestionsProps) {
   const fmt = useFormatters();
   const t = useTranslations('rfqs.detail.combos');
   const message = useApiErrorMessage('rfqs.detail.combos');
-  const [suggestions, setSuggestions] = useState<ComboSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<ComboSuggestion[]>(initialSuggestions ?? []);
+  const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   // Bumped to ask for the suggestions again after an add was refused because the quote moved on.
   const [reload, setReload] = useState(0);
@@ -53,21 +63,31 @@ export function ComboSuggestions({ quoteId, branchId, items, onAdded }: ComboSug
   ]
     .sort()
     .join(',');
+  const serverProductKey = useRef(productKey);
 
   useEffect(() => {
+    if (initialSuggestions && productKey === serverProductKey.current && reload === 0) {
+      setSuggestions(initialSuggestions);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
     fetchComboSuggestions(quoteId, branchId)
       .then((found) => {
         if (!cancelled) setSuggestions(found);
       })
       // A suggestion is an extra: failing to load one must not get in the way of the quote.
       .catch(() => {
-        if (!cancelled) setSuggestions([]);
+        // A failed refresh leaves the suggestions already visible.
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [quoteId, branchId, productKey, reload]);
+  }, [quoteId, branchId, productKey, reload, initialSuggestions]);
 
   async function onAdd(suggestion: ComboSuggestion) {
     if (adding) return;
@@ -89,58 +109,61 @@ export function ComboSuggestions({ quoteId, branchId, items, onAdded }: ComboSug
     return t('line', { quantity: fmt.value(Number(item.quantity)) + unit, name: item.productName });
   }
 
-  if (suggestions.length === 0) return null;
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('title')}</CardTitle>
-        <CardDescription>{t('description')}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ul className="flex flex-col gap-y-4">
-          {suggestions.map((suggestion) => (
-            <li
-              key={suggestion.comboId}
-              className="flex flex-col p-4 gap-y-3 border border-border rounded-lg sm:flex-row sm:items-center sm:justify-between sm:gap-x-4"
-            >
-              <div className="flex flex-col min-w-0 gap-y-2">
-                <p className="text-paragraph-sm-medium text-foreground">{suggestion.name}</p>
-                {suggestion.description ? (
-                  <p className="text-paragraph-xs text-foreground-muted">
-                    {suggestion.description}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-paragraph-xs text-foreground-muted">{t('missing')}</span>
-                  {suggestion.missing.map((item) => (
-                    <Badge key={item.productId} tone="brand" size="sm">
-                      {line(item)}
-                    </Badge>
-                  ))}
-                </div>
-                <p className="text-paragraph-xs text-foreground-subtle">
-                  {t('present', {
-                    names: fmt.list(suggestion.present.map((item) => item.productName)),
-                  })}
-                </p>
-              </div>
-              <PendingButton
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                pending={adding === suggestion.comboId}
-                pendingLabel={t('adding')}
-                disabled={adding !== null}
-                onClick={() => void onAdd(suggestion)}
+    <HeightPresence show={suggestions.length > 0}>
+      <Card aria-busy={loading}>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-x-2">
+            {t('title')}
+            {loading ? <Spinner size="xs" label={t('refreshing')} /> : null}
+          </CardTitle>
+          <CardDescription>{t('description')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex flex-col gap-y-4">
+            {suggestions.map((suggestion) => (
+              <li
+                key={suggestion.comboId}
+                className="flex flex-col p-4 gap-y-3 border border-border rounded-lg sm:flex-row sm:items-center sm:justify-between sm:gap-x-4"
               >
-                <PackagePlusIcon aria-hidden="true" />
-                {t('add', { count: suggestion.missing.length })}
-              </PendingButton>
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
+                <div className="flex flex-col min-w-0 gap-y-2">
+                  <p className="text-paragraph-sm-medium text-foreground">{suggestion.name}</p>
+                  {suggestion.description ? (
+                    <p className="text-paragraph-xs text-foreground-muted">
+                      {suggestion.description}
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-paragraph-xs text-foreground-muted">{t('missing')}</span>
+                    {suggestion.missing.map((item) => (
+                      <Badge key={item.productId} tone="brand" size="sm">
+                        {line(item)}
+                      </Badge>
+                    ))}
+                  </div>
+                  <p className="text-paragraph-xs text-foreground-subtle">
+                    {t('present', {
+                      names: fmt.list(suggestion.present.map((item) => item.productName)),
+                    })}
+                  </p>
+                </div>
+                <PendingButton
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  pending={adding === suggestion.comboId}
+                  pendingLabel={t('adding')}
+                  disabled={adding !== null}
+                  onClick={() => void onAdd(suggestion)}
+                >
+                  <PackagePlusIcon aria-hidden="true" />
+                  {t('add', { count: suggestion.missing.length })}
+                </PendingButton>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </HeightPresence>
   );
 }

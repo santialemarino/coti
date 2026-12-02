@@ -10,6 +10,10 @@ import { apiRequest } from '@/lib/api/client';
 import { getClient } from '@/lib/api/clients';
 import { ApiError, errorCodeOf } from '@/lib/api/errors';
 import { listRfqAttachmentsServer } from '@/lib/api/rfq-attachments-server';
+import {
+  getInitialComboSuggestions,
+  getInitialInvoicePreview,
+} from '@/lib/api/rfq-detail-extras-server';
 import type { RfqDetailResponse } from '@/lib/api/rfqs';
 import { mapRfqDetail } from '@/lib/api/rfqs';
 import { generatePageMetadata } from '@/lib/utils/page';
@@ -62,12 +66,26 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
   // A branch the caller no longer reaches is not theirs to report on.
   const branch = branches.find((candidate) => candidate.id === detail.rfq.branch_id);
   const clientId = detail.quote?.client_id;
-  const initialAttachments = await listRfqAttachmentsServer(detail.rfq.id, detail.rfq.branch_id);
+  const quote = detail.quote;
+  const branchId = detail.rfq.branch_id;
+  const [initialAttachments, initialSuggestions, initialInvoicePreview] = await Promise.all([
+    listRfqAttachmentsServer(detail.rfq.id, branchId),
+    quote?.current_status === 'QUOTED' && !detail.rfq.archived_at
+      ? getInitialComboSuggestions(quote.id, branchId)
+      : null,
+    quote?.current_status === 'ACCEPTED' &&
+    account.invoicingEnabled &&
+    !detail.rfq.acceptance_unconfirmed
+      ? getInitialInvoicePreview(quote.id, branchId)
+      : null,
+  ]);
   return (
     <RfqQueuePane>
       <RfqDetailView
         detail={detail}
         initialAttachments={initialAttachments}
+        initialSuggestions={initialSuggestions}
+        initialInvoicePreview={initialInvoicePreview}
         clientProfileSection={
           clientId ? (
             <Suspense fallback={null}>

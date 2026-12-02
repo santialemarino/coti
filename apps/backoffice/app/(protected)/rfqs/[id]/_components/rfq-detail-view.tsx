@@ -7,7 +7,13 @@ import { useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
-import { Callout, ConfirmDialog, PendingButton } from '@repo/ui/components';
+import {
+  AnimatedHeight,
+  Callout,
+  ConfirmDialog,
+  HeightPresence,
+  PendingButton,
+} from '@repo/ui/components';
 import { followupDue } from '@/app/(protected)/rfqs/_components/followup-badge';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { ComboSuggestions } from '@/app/(protected)/rfqs/[id]/_components/combo-suggestions';
@@ -17,6 +23,7 @@ import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
 import { errorCodeOf } from '@/lib/api/errors';
+import type { InvoicePreview } from '@/lib/api/invoicing';
 import type { RfqAttachmentSnapshot } from '@/lib/api/rfq-attachments';
 import type { QuoteDiscountResponse, QuoteItemResponse, RfqDetailResponse } from '@/lib/api/rfqs';
 import { formatRfqReference, mapListItem, normalizeRfqStatus } from '@/lib/api/rfqs';
@@ -27,6 +34,7 @@ import {
   setFailedRfqArchived,
   setQuoteArchived,
   splitAppendedRfq,
+  type ComboSuggestion,
 } from '@/lib/api/rfqs-client';
 import { useFormatters } from '@/lib/i18n/formatters';
 import { AcceptSentVersionButton } from './accept-sent-version-button';
@@ -49,6 +57,8 @@ interface RfqDetailViewProps {
   detail: RfqDetailResponse;
   clientProfileSection?: React.ReactNode;
   initialAttachments?: RfqAttachmentSnapshot | null;
+  initialSuggestions?: ComboSuggestion[] | null;
+  initialInvoicePreview?: InvoicePreview | null;
   /* Whether the order's branch has no mailbox for a customer's reply to reach. */
   branchMissesEmail?: boolean;
   /* Whether the corralón invoices with Coti; off, an accepted order shows no invoice. */
@@ -69,6 +79,8 @@ export function RfqDetailView({
   detail: initialDetail,
   clientProfileSection,
   initialAttachments,
+  initialSuggestions,
+  initialInvoicePreview,
   branchMissesEmail = false,
   invoicingEnabled,
   invoiceOnPayment = false,
@@ -388,26 +400,30 @@ export function RfqDetailView({
         text={detail.publicRequest?.originalText || detail.originalText}
       />
 
-      {showFollowup ? (
-        <FollowupCallout
-          quoteId={quoteId}
-          branchId={branchId}
-          origin={followupOrigin}
-          quietSince={followupQuietSince}
-          detail={detail}
-          onSent={refreshDetail}
-        />
-      ) : null}
+      <HeightPresence show={Boolean(showFollowup)}>
+        {showFollowup ? (
+          <FollowupCallout
+            quoteId={quoteId}
+            branchId={branchId}
+            origin={followupOrigin}
+            quietSince={followupQuietSince}
+            detail={detail}
+            onSent={refreshDetail}
+          />
+        ) : null}
+      </HeightPresence>
 
-      {rfqStatus === 'SENT' && customerReply && quoteId && !archived ? (
-        <CustomerReplyCallout
-          quoteId={quoteId}
-          branchId={branchId}
-          reference={reference}
-          reply={customerReply}
-          onChanged={refreshDetail}
-        />
-      ) : null}
+      <HeightPresence show={Boolean(rfqStatus === 'SENT' && customerReply && quoteId && !archived)}>
+        {rfqStatus === 'SENT' && customerReply && quoteId && !archived ? (
+          <CustomerReplyCallout
+            quoteId={quoteId}
+            branchId={branchId}
+            reference={reference}
+            reply={customerReply}
+            onChanged={refreshDetail}
+          />
+        ) : null}
+      </HeightPresence>
 
       {rfqStatus === 'ACCEPTED' && (
         <>
@@ -448,6 +464,7 @@ export function RfqDetailView({
           ) : null}
           {quoteId && invoicingEnabled ? (
             <InvoiceCard
+              initialPreview={initialInvoicePreview}
               quoteId={quoteId}
               branchId={branchId}
               clientId={clientId}
@@ -465,14 +482,16 @@ export function RfqDetailView({
         </>
       )}
 
-      {rfqStatus === 'REJECTED' && (
-        <Callout tone="danger" title={t('detail.callouts.rejected.title')}>
-          {latestClientAction?.type === 'REJECT' &&
-          latestClientAction.version_id === detail.version?.id
-            ? latestClientAction.comment || t('detail.callouts.rejected.noReason')
-            : t('detail.callouts.rejected.description')}
-        </Callout>
-      )}
+      <HeightPresence show={Boolean(rfqStatus === 'REJECTED')}>
+        {rfqStatus === 'REJECTED' && (
+          <Callout tone="danger" title={t('detail.callouts.rejected.title')}>
+            {latestClientAction?.type === 'REJECT' &&
+            latestClientAction.version_id === detail.version?.id
+              ? latestClientAction.comment || t('detail.callouts.rejected.noReason')
+              : t('detail.callouts.rejected.description')}
+          </Callout>
+        )}
+      </HeightPresence>
 
       {detail.client_actions
         ?.filter((action) => action.type === 'REJECT')
@@ -550,30 +569,35 @@ export function RfqDetailView({
         </div>
       ) : null}
 
-      {rfqStatus === 'SENT' && detail.quote?.expires_at && (
-        <Callout tone="info" title={t('detail.callouts.sent.title')}>
-          {t('detail.callouts.sent.description', {
-            date: fmt.date(detail.quote.expires_at),
-          })}
-        </Callout>
-      )}
+      <HeightPresence show={Boolean(rfqStatus === 'SENT' && detail.quote?.expires_at)}>
+        {rfqStatus === 'SENT' && detail.quote?.expires_at && (
+          <Callout tone="info" title={t('detail.callouts.sent.title')}>
+            {t('detail.callouts.sent.description', {
+              date: fmt.date(detail.quote.expires_at),
+            })}
+          </Callout>
+        )}
+      </HeightPresence>
 
-      <RfqItemsTable
-        quoteId={quoteId}
-        quoteStatus={quoteStatus}
-        branchId={branchId}
-        items={items}
-        discounts={discounts}
-        onItemsChange={handleItemsChange}
-        onDiscountsChange={setDiscounts}
-        onRefresh={refreshDetail}
-        readOnly={archived || detail.version?.is_immutable === true}
-        boughtProductIds={detail.bought_product_ids}
-        learnedItems={detail.learned_items}
-      />
+      <AnimatedHeight trigger={items.length > 0 ? 'lines' : 'empty'}>
+        <RfqItemsTable
+          quoteId={quoteId}
+          quoteStatus={quoteStatus}
+          branchId={branchId}
+          items={items}
+          discounts={discounts}
+          onItemsChange={handleItemsChange}
+          onDiscountsChange={setDiscounts}
+          onRefresh={refreshDetail}
+          readOnly={archived || detail.version?.is_immutable === true}
+          boughtProductIds={detail.bought_product_ids}
+          learnedItems={detail.learned_items}
+        />
+      </AnimatedHeight>
 
       {quoteId && quoteStatus === 'QUOTED' && !archived ? (
         <ComboSuggestions
+          initialSuggestions={initialSuggestions}
           quoteId={quoteId}
           branchId={branchId}
           items={items}
