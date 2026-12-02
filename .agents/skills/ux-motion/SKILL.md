@@ -329,6 +329,9 @@ panel enters from the trigger and then dissolves in place.
   space. Give the wrapper a negative margin equal to the gap and restore the gap as padding _inside_
   the animated box (`-mt-2` + `pt-2` for a `gap-y-2` parent). Getting this wrong is the difference
   between a form that breathes and one with a mystery 8px under every field.
+- **Read visible sections with the page.** During a reread, keep the content with `aria-busy`
+  and an appropriately labelled spinner beside the heading. Use `AnimatedHeight` for a late
+  section whose contents change height, and `HeightPresence` when a section enters or leaves.
 - **Reserve space for conditional content** and use fixed icon sizes.
 - **A hover-lift must not move the element that owns the `:hover`.** When it does, the pointer falls
   outside it at the boundary and the state oscillates hover→un-hover forever. Drive the lift from a
