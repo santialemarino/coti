@@ -179,7 +179,11 @@ function association(
   > = {},
 ) {
   return {
-    currentClient: { client: { ...client, ...overrides }, tags: [] },
+    currentClient: {
+      registered: false,
+      client: { ...client, ...overrides },
+      tags: [],
+    },
     suggestions: [],
     availableTags: [],
     contactHints: { name: null, phone: null, email: null },
@@ -379,6 +383,7 @@ describe('seller delivery destinations', () => {
     vi.mocked(getQuoteClientAssociation).mockResolvedValue({
       ...association(),
       currentClient: {
+        registered: false,
         client: {
           ...client,
           contacts: [

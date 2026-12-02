@@ -669,3 +669,12 @@ reach as the profile's sales history. Open metrics use unarchived quotes, and pu
 use confirmed acceptances. PostgreSQL rounds the average to
 two decimal places and the API returns it as a decimal string. The quote workspace displays
 this activity, the profile's tags, and the shared notes editor for an associated client.
+
+## Directory filters
+
+The staff client directory starts with every profile, in the API order. Its registration scope
+and text search filter the same in-memory list without changing that order or fetching again.
+Provisional rows have a neutral badge; an unfinished name request is shown only while the profile
+is unregistered. Empty scopes and unsuccessful searches have separate messages. List, detail and
+quotation-association mappers preserve registration and pending-name flags from the API. Deploy
+the API fields before the directory that consumes them.

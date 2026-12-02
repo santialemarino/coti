@@ -29,6 +29,8 @@ describe('client profile API mapping', () => {
     expect(
       mapClientSummary({
         ...CLIENT,
+        registered: true,
+        name_pending: true,
         tags: [TAG],
         accepted_quote_count: 3,
         last_accepted_at: '2026-09-22T12:00:00Z',
@@ -36,6 +38,8 @@ describe('client profile API mapping', () => {
     ).toEqual({
       id: 'client-1',
       taxId: null,
+      registered: true,
+      namePending: true,
       name: 'Constructora Horizonte',
       phone: '+5491155550101',
       email: 'compras@horizonte.test',
@@ -52,12 +56,15 @@ describe('client profile API mapping', () => {
   it('turns a directory summary into an association candidate', () => {
     const summary = mapClientSummary({
       ...CLIENT,
+      registered: true,
+      name_pending: true,
       tags: [TAG],
       accepted_quote_count: 3,
       last_accepted_at: '2026-09-22T12:00:00Z',
     });
 
     expect(clientMatchFromSummary(summary)).toEqual({
+      registered: true,
       client: {
         id: CLIENT.id,
         taxId: null,
@@ -75,9 +82,10 @@ describe('client profile API mapping', () => {
 
   it('maps whether a customer account manages the profile', () => {
     for (const registered of [false, true]) {
-      expect(mapClientProfile({ client: CLIENT, registered, tags: [], sales: [] }).registered).toBe(
-        registered,
-      );
+      expect(
+        mapClientProfile({ client: CLIENT, registered, name_pending: false, tags: [], sales: [] })
+          .registered,
+      ).toBe(registered);
     }
   });
 
@@ -86,6 +94,7 @@ describe('client profile API mapping', () => {
       mapClientProfile({
         client: CLIENT,
         registered: false,
+        name_pending: false,
         tags: [TAG],
         sales: [
           {
@@ -115,7 +124,7 @@ describe('client profile API mapping', () => {
   it('keeps suggestions distinct from the confirmed client', () => {
     const mapped = mapQuoteClientAssociation({
       current_client: null,
-      suggestions: [{ client: CLIENT, tags: [TAG] }],
+      suggestions: [{ registered: true, client: CLIENT, tags: [TAG] }],
       contact_hints: { phone: CLIENT.phone, email: CLIENT.email },
       available_tags: [TAG],
     });
@@ -123,6 +132,7 @@ describe('client profile API mapping', () => {
     expect(mapped.currentClient).toBeNull();
     expect(mapped.suggestions).toHaveLength(1);
     expect(mapped.suggestions[0]?.client.id).toBe(CLIENT.id);
+    expect(mapped.suggestions[0]?.registered).toBe(true);
     expect(mapped.contactHints).toEqual({
       taxId: null,
       name: null,
@@ -130,4 +140,15 @@ describe('client profile API mapping', () => {
       email: CLIENT.email,
     });
   });
+});
+
+it.each([false, true])('maps the pending-name flag as %s on individual profiles', (pending) => {
+  const profile = mapClientProfile({
+    client: CLIENT,
+    registered: false,
+    name_pending: pending,
+    tags: [],
+    sales: [],
+  });
+  expect(profile.namePending).toBe(pending);
 });

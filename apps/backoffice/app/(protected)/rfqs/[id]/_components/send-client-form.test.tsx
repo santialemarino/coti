@@ -18,6 +18,7 @@ vi.mock('@/lib/api/clients-client', () => ({
 const copy = messages.rfqs.detail.send;
 const taxId = '20123456786';
 const candidate: ClientMatch = {
+  registered: false,
   client: {
     id: 'client-1',
     taxId,
