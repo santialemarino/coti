@@ -266,7 +266,7 @@ func (h *QuoteHandler) DeliveryPreset(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string				true	"Active branch"
 //	@Param			Idempotency-Key	header		string				true	"Delivery operation UUID"
 //	@Param			quoteId		path		string				true	"Quote id"
-//	@Param	If-Match	header	string	false	"Quoted revision the seller reviewed"
+//	@Param	If-Match	header	string	true	"Quoted revision the seller reviewed"
 //	@Param			request		body		dto.QuoteSendRequest	true	"Delivery destinations and validity"
 //	@Success		201			{object}	dto.QuoteSendResponse
 //	@Success		200			{object}	dto.QuoteSendResponse	"Idempotent replay"
@@ -302,6 +302,10 @@ func (h *QuoteHandler) Send(c *gin.Context) {
 	var email *string
 	if request.EmailDelivery != nil {
 		email = &request.EmailDelivery.Address
+	}
+	if request.VersionID == nil || *request.VersionID == uuid.Nil {
+		Respond(c, domain.WithCode(domain.CodeOrderChanged, domain.ErrConflict))
+		return
 	}
 	review, err := orderReview(c, request.VersionID)
 	if err != nil {

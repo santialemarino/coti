@@ -127,6 +127,8 @@ export function SendQuoteDialog({
   const presetKey = useRef<string | null>(null);
   const associationResolved = useRef(false);
   const templateRequest = useRef(0);
+  const reviewedOrder = useRef<{ revision: number; versionId: string } | undefined>(undefined);
+  const keepDestinations = useRef(false);
   const sendAttempt = useRef<{ payload: string; key: string } | null>(null);
   const followup = mode === 'FOLLOWUP';
   const quoteId = detail.quote?.id ?? null;
@@ -221,6 +223,15 @@ export function SendQuoteDialog({
     ++presetRequest.current;
     const request = ++templateRequest.current;
     if (next) {
+      const revision = detail.revision ?? detail.rfq.revision;
+      const versionId = detail.version?.id;
+      reviewedOrder.current =
+        revision !== undefined && versionId ? { revision, versionId } : undefined;
+      if (keepDestinations.current) {
+        keepDestinations.current = false;
+        setOpen(true);
+        return;
+      }
       touched.current = false;
       associationResolved.current = false;
       presetKey.current = null;
@@ -265,10 +276,8 @@ export function SendQuoteDialog({
         clientAssociation: mode === 'FIRST' ? (clientSelection ?? undefined) : undefined,
         ...(followup ? { followupMessage: draft.trim() } : {}),
       };
-      const revision = detail.revision ?? detail.rfq.revision;
-      const versionId = detail.version?.id;
-      const review = revision !== undefined && versionId ? { revision, versionId } : undefined;
-      const payload = JSON.stringify({ body, versionId });
+      const review = reviewedOrder.current;
+      const payload = JSON.stringify({ body, review });
       const key =
         sendAttempt.current?.payload === payload ? sendAttempt.current.key : crypto.randomUUID();
       sendAttempt.current = { payload, key };
@@ -281,7 +290,13 @@ export function SendQuoteDialog({
     } catch (error) {
       const code = errorCodeOf(error);
       toast.error(message(code));
-      if (code === 'ORDER_CHANGED') await onSent();
+      if (code === 'ORDER_CHANGED') {
+        keepDestinations.current = true;
+        touched.current = true;
+        sendAttempt.current = null;
+        setOpen(false);
+        await onSent();
+      }
     } finally {
       setSending(false);
     }

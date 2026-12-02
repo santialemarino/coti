@@ -11523,6 +11523,7 @@ paths:
       - description: Quoted revision the seller reviewed
         in: header
         name: If-Match
+        required: true
         type: string
       - description: Delivery destinations and validity
         in: body

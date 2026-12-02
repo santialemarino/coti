@@ -15,7 +15,7 @@ func orderReview(c *gin.Context, versionID *uuid.UUID) (domain.OrderReview, erro
 	review := domain.OrderReview{VersionID: versionID}
 	value := strings.TrimSpace(c.GetHeader("If-Match"))
 	if value == "" {
-		return review, nil
+		return review, domain.WithCode(domain.CodeOrderChanged, domain.ErrConflict)
 	}
 	if len(value) < 3 || value[0] != '"' || value[len(value)-1] != '"' {
 		return review, fmt.Errorf("%w: If-Match must contain a quoted order revision", domain.ErrInvalidInput)

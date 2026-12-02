@@ -10539,7 +10539,8 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Quoted revision the seller reviewed",
                         "name": "If-Match",
-                        "in": "header"
+                        "in": "header",
+                        "required": true
                     },
                     {
                         "description": "Delivery destinations and validity",
