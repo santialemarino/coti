@@ -174,6 +174,7 @@ func openPool(ctx context.Context, cfg config.DatabaseConfig, url string) (*pgxp
 	poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
 	poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
 	poolCfg.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
+	poolCfg.ConnConfig.Tracer = requestQueryTracer{}
 
 	// Both codecs have to be registered per connection, not once in main: the pool opens
 	// connections on its own schedule, replacements for dead ones included. The vector one
