@@ -529,6 +529,20 @@ func (r *RFQRepository) CreateManualEntry(
 	ctx context.Context, q Querier, tenant domain.Tenant, channelID uuid.UUID,
 	in domain.NewRfq, now time.Time,
 ) (*domain.RfqCreation, error) {
+	if in.ReplacesFailedRFQID != nil {
+		result, err := q.Exec(ctx, `UPDATE rfq SET archived_at = $4
+      WHERE account_id = $1 AND branch_id = $2 AND id = $3
+        AND status = 'FAILED' AND archived_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM quote WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3
+        )`, tenant.AccountID, tenant.BranchID, *in.ReplacesFailedRFQID, now)
+		if err != nil {
+			return nil, err
+		}
+		if result.RowsAffected() != 1 {
+			return nil, domain.ErrConflict
+		}
+	}
 	var creation domain.RfqCreation
 
 	err := q.QueryRow(ctx,

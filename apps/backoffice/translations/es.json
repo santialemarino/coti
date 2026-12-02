@@ -1577,6 +1577,8 @@
         "channelOnly": "Es el único canal abierto de la sucursal."
       },
       "manual": {
+        "cancelReplacement": "Cancelar",
+        "replaceFailedDescription": "Al guardar el nuevo pedido se archiva el original.",
         "clientLabel": "Cliente",
         "clientPlaceholder": "Nombre del cliente",
         "sellerLabel": "Vendedor",
@@ -1607,6 +1609,7 @@
         "imported": "{count, plural, one {La IA leyó # ítem del archivo.} other {La IA leyó # ítems del archivo.}}",
         "importedEmpty": "No encontramos materiales en el archivo. Revisá el pedido y cargalos a mano.",
         "created": "El pedido se creó correctamente.",
+        "replaced": "Creamos el pedido {number} y archivamos el que no se pudo leer.",
         "error": "No se pudo crear el pedido. Intentá de nuevo."
       }
     },
@@ -1658,6 +1661,11 @@
         "orderChoice": {
           "title": "Coti le preguntó al cliente si es un pedido nuevo",
           "description": "Le escribió {time} y espera que conteste 1 o 2. Si no responde antes del {expires}, sigue como pedido nuevo."
+        },
+        "failed": {
+          "title": "No pudimos leer este pedido",
+          "description": "Revisá el pedido original abajo. Si podés identificar los materiales, cargalos a mano.",
+          "manual": "Cargar a mano"
         },
         "appendedOrder": {
           "title": "Se sumaron mensajes que llegaron después",

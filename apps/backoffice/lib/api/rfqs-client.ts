@@ -49,6 +49,7 @@ export async function fillQuoteRecommendations(
 }
 
 interface CreateRfqBody {
+  replaces_failed_rfq_id?: string;
   client_label?: string | null;
   work_type?: string | null;
   seller_id?: string | null;
@@ -74,6 +75,7 @@ export interface CreateRfqResponse {
   };
   quote: {
     id: string;
+    number: number;
     branch_id: string;
     rfq_id: string;
     seller_id: string | null;
@@ -89,10 +91,16 @@ export interface CreateRfqResponse {
  * session and branch cookies server-side and forwards them as auth headers.
  * This module has no server-only imports and is safe to use from Client Components.
  */
-export async function createRfq(body: CreateRfqBody): Promise<CreateRfqResponse> {
+export async function createRfq(
+  body: CreateRfqBody,
+  branchId?: string,
+): Promise<CreateRfqResponse> {
   const response = await fetch('/api/rfqs', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(branchId ? { 'X-Branch-Id': branchId } : {}),
+    },
     body: JSON.stringify(body),
     cache: 'no-store',
   });
