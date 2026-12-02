@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PencilIcon } from 'lucide-react';
+import { NotebookPenIcon, PencilIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import {
   Button,
+  EmptyState,
   Form,
   FormControl,
   FormDescription,
@@ -176,7 +177,7 @@ export function ClientNotesEditor({ clientId, name, notes }: ClientNotesEditorPr
               {displayed}
             </p>
           ) : (
-            <p className="text-paragraph-sm text-foreground-subtle">{t('empty')}</p>
+            <EmptyState icon={NotebookPenIcon} size="inline" title={t('empty')} />
           )}
         </motion.div>
       )}

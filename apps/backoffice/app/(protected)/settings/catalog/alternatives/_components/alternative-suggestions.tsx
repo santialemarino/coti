@@ -1,10 +1,19 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { PackageOpenIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
-import { Badge, Callout, Card, CardContent, Checkbox, PendingButton } from '@repo/ui/components';
+import {
+  Badge,
+  Callout,
+  Card,
+  CardContent,
+  Checkbox,
+  EmptyState,
+  PendingButton,
+} from '@repo/ui/components';
 import {
   approveAlternatives,
   suggestAlternatives,
@@ -187,7 +196,7 @@ export function AlternativeSuggestions({ branchId }: AlternativeSuggestionsProps
                                 </span>
                               </label>
                             ) : (
-                              <p className="text-paragraph-sm text-foreground-muted">{t('none')}</p>
+                              <EmptyState icon={PackageOpenIcon} size="inline" title={t('none')} />
                             )}
                           </div>
                         );

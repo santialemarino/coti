@@ -22,7 +22,7 @@ export default async function SettingsIndexPage() {
 
   return (
     <div className="flex flex-1 items-center justify-center py-16">
-      <EmptyState icon={SettingsIcon} title={t('title')} description={t('indexHint')} />
+      <EmptyState size="lg" icon={SettingsIcon} title={t('title')} description={t('indexHint')} />
     </div>
   );
 }
