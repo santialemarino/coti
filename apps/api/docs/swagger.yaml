@@ -11329,6 +11329,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/dto.ReactivateQuoteRequest'
+      - description: Order revision reviewed by the seller
+        in: header
+        name: If-Match
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -11349,7 +11354,8 @@ paths:
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
         "409":
-          description: QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED
+          description: QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED; ORDER_CHANGED if
+            the revision is stale
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
         "422":
@@ -11591,6 +11597,11 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/dto.TransitionQuoteRequest'
+      - description: Order revision reviewed by the seller
+        in: header
+        name: If-Match
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -11612,7 +11623,7 @@ paths:
             $ref: '#/definitions/dto.ErrorResponse'
         "409":
           description: QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED
-            on an archived quote
+            on an archived quote; ORDER_CHANGED if the revision is stale
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
         "422":

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -169,6 +170,48 @@ func TestFirstOperationalFlow_PlainTextOrderReachesRejection(t *testing.T) {
 	assertFlowLedger(t, e, run, domain.QuoteStatusRejected)
 }
 
+func TestFirstOperationalFlow_OnlyTransitionsTheReviewedOrder(t *testing.T) {
+	e := newEnv(t)
+	run := firstOperationalFlow(t, e, "Reviewed transition")
+	ctx := context.Background()
+	getRevision := func() int64 {
+		t.Helper()
+		var revision int64
+		if err := e.db.CrossAccount().QueryRow(ctx, `SELECT revision FROM rfq_revision WHERE account_id=$1 AND rfq_id=$2`, run.seller.AccountID, run.draft.RFQ.ID).Scan(&revision); err != nil {
+			t.Fatal(err)
+		}
+		return revision
+	}
+	call := func(path, body string, revision int64) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/quotes/"+run.draft.Quote.ID.String()+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+e.tokenFor(t, run.seller))
+		req.Header.Set("X-Branch-Id", run.draft.Quote.BranchID.String())
+		req.Header.Set("If-Match", fmt.Sprintf("%q", fmt.Sprint(revision)))
+		rec := httptest.NewRecorder()
+		e.router.ServeHTTP(rec, req)
+		return rec
+	}
+	first := getRevision()
+	if _, err := e.db.CrossAccount().Exec(ctx, `UPDATE rfq SET client_label='Updated by another seller' WHERE account_id=$1 AND id=$2`, run.seller.AccountID, run.draft.RFQ.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path, body string
+		stale      int64
+	}{
+		{"/transition", `{"status":"REJECTED"}`, first},
+		{"/reactivate", `{"mode":"RESEND"}`, first},
+	} {
+		if rec := call(tc.path, tc.body, tc.stale); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ORDER_CHANGED") {
+			t.Fatalf("stale %s = %d %s", tc.path, rec.Code, rec.Body)
+		}
+		if rec := call(tc.path, tc.body, getRevision()); rec.Code != http.StatusOK {
+			t.Fatalf("current %s = %d %s", tc.path, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestFirstOperationalFlow_AcceptedQuoteReactivatesForResend(t *testing.T) {
 	e := newEnv(t)
 	run := firstOperationalFlow(t, e, "Reactivation resend")
@@ -249,15 +292,27 @@ func TestFirstOperationalFlow_ExpiredQuoteReactivatesWithAnEditableVersion(t *te
 	}
 }
 
+func quoteIfMatch(t *testing.T, e *env, accountID, quoteID uuid.UUID) string {
+	t.Helper()
+	var revision int64
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT rv.revision FROM rfq_revision rv JOIN quote q ON q.account_id=rv.account_id AND q.rfq_id=rv.rfq_id WHERE q.account_id=$1 AND q.id=$2`,
+		accountID, quoteID).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%q", fmt.Sprint(revision))
+}
+
 func reactivateThroughAPI(t *testing.T, e *env, run flowRun,
 	mode domain.QuoteReactivationMode) reactivatedQuote {
 	t.Helper()
 	rec := e.do(t, request{
-		method: http.MethodPost,
-		path:   "/v1/quotes/" + run.draft.Quote.ID.String() + "/reactivate",
-		token:  e.tokenFor(t, run.seller),
-		branch: run.draft.Quote.BranchID.String(),
-		body:   map[string]any{"mode": mode},
+		method:  http.MethodPost,
+		path:    "/v1/quotes/" + run.draft.Quote.ID.String() + "/reactivate",
+		token:   e.tokenFor(t, run.seller),
+		branch:  run.draft.Quote.BranchID.String(),
+		body:    map[string]any{"mode": mode},
+		ifMatch: quoteIfMatch(t, e, run.seller.AccountID, run.draft.Quote.ID),
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reactivate POST = %d, want 200: %s", rec.Code, rec.Body)

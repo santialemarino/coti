@@ -617,15 +617,22 @@ export async function fetchDeliveryPreset(
   };
 }
 
+function quoteReviewHeaders(branchId: string, revision?: number) {
+  const headers = new Headers(branchHeaders(branchId, true));
+  if (revision !== undefined) headers.set('If-Match', '"' + revision + '"');
+  return headers;
+}
+
 // Record an offline customer outcome from the seller workspace.
 export async function transitionQuote(
   quoteId: string,
   branchId: string,
   status: 'ACCEPTED' | 'REJECTED',
+  revision?: number,
 ): Promise<QuoteResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/transition`, {
     method: 'POST',
-    headers: branchHeaders(branchId, true),
+    headers: quoteReviewHeaders(branchId, revision),
     body: JSON.stringify({ status }),
     cache: 'no-store',
   });
@@ -693,10 +700,11 @@ export async function reactivateQuote(
   quoteId: string,
   branchId: string,
   mode: QuoteReactivationMode,
+  revision?: number,
 ): Promise<QuoteResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/reactivate`, {
     method: 'POST',
-    headers: branchHeaders(branchId, true),
+    headers: quoteReviewHeaders(branchId, revision),
     body: JSON.stringify({ mode }),
     cache: 'no-store',
   });

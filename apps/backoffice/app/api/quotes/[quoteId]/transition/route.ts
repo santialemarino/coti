@@ -6,6 +6,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ quo
   return forwardToApi(request, {
     path: `/v1/quotes/${quoteId}/transition`,
     method: 'POST',
+    headers: { 'If-Match': request.headers.get('if-match') ?? '' },
     body: await request.text(),
   });
 }

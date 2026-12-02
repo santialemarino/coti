@@ -59,6 +59,7 @@ func TestQuoteArchive_EveryEditRouteRefusesAnArchivedQuote(t *testing.T) {
 	}
 	for _, edit := range edits {
 		edit.token, edit.branch = token, branch
+		edit.ifMatch = quoteIfMatch(t, e, accountID, seeded.quoteID)
 		t.Run(edit.method+" "+edit.path[len(quotePath):], func(t *testing.T) {
 			rec := e.do(t, edit)
 			if rec.Code != http.StatusConflict || errorCode(t, rec) != "QUOTE_ARCHIVED" {

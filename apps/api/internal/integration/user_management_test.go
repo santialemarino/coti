@@ -471,11 +471,12 @@ func (e *env) tokenFor(t *testing.T, user domain.AppUser) string {
 }
 
 type request struct {
-	method string
-	path   string
-	token  string
-	branch string
-	body   any
+	method  string
+	path    string
+	token   string
+	branch  string
+	ifMatch string
+	body    any
 }
 
 func (e *env) do(t *testing.T, r request) *httptest.ResponseRecorder {
@@ -500,6 +501,9 @@ func (e *env) do(t *testing.T, r request) *httptest.ResponseRecorder {
 		req.Header.Set("X-Branch-Id", r.branch)
 	}
 
+	if r.ifMatch != "" {
+		req.Header.Set("If-Match", r.ifMatch)
+	}
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
 	return rec

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CheckCircle2Icon,
   PencilLineIcon,
@@ -33,6 +33,7 @@ interface QuoteLifecycleActionsProps {
   quoteId: string;
   branchId: string;
   status: string;
+  revision?: number;
   expiredSent?: boolean;
   onChanged: () => Promise<void>;
 }
@@ -41,12 +42,14 @@ export function QuoteLifecycleActions({
   quoteId,
   branchId,
   status,
+  revision,
   expiredSent = false,
   onChanged,
 }: QuoteLifecycleActionsProps) {
   const t = useTranslations('rfqs.detail.lifecycle');
   const tCommon = useTranslations('common');
   const errorMessage = useApiErrorMessage('rfqs.detail.lifecycle.errors');
+  const reviewedRevision = useRef<number | undefined>(undefined);
   const [closure, setClosure] = useState<ClosureStatus | null>(null);
   const [closing, setClosing] = useState(false);
   const [reactivateOpen, setReactivateOpen] = useState(false);
@@ -56,16 +59,31 @@ export function QuoteLifecycleActions({
   const canReactivate = status === 'ACCEPTED' || status === 'REJECTED';
   const closureKey = closure === 'ACCEPTED' ? 'accept' : 'reject';
 
+  function openClosure(next: ClosureStatus) {
+    reviewedRevision.current = revision;
+    setClosure(next);
+  }
+
+  function openReactivation() {
+    reviewedRevision.current = revision;
+    setReactivateOpen(true);
+  }
+
   async function handleClosure() {
     if (!closure) return;
     setClosing(true);
     try {
-      await transitionQuote(quoteId, branchId, closure);
+      await transitionQuote(quoteId, branchId, closure, reviewedRevision.current);
       toast.success(t(`${closureKey}.success`));
       setClosure(null);
       await onChanged();
     } catch (error) {
-      toast.error(errorMessage(errorCodeOf(error)));
+      const code = errorCodeOf(error);
+      toast.error(errorMessage(code));
+      if (code === 'ORDER_CHANGED') {
+        setClosure(null);
+        await onChanged();
+      }
     } finally {
       setClosing(false);
     }
@@ -74,12 +92,17 @@ export function QuoteLifecycleActions({
   async function handleReactivate(mode: QuoteReactivationMode) {
     setReactivating(mode);
     try {
-      await reactivateQuote(quoteId, branchId, mode);
+      await reactivateQuote(quoteId, branchId, mode, reviewedRevision.current);
       toast.success(t(`reactivate.${mode === 'RESEND' ? 'resend' : 'edit'}.success`));
       setReactivateOpen(false);
       await onChanged();
     } catch (error) {
-      toast.error(errorMessage(errorCodeOf(error)));
+      const code = errorCodeOf(error);
+      toast.error(errorMessage(code));
+      if (code === 'ORDER_CHANGED') {
+        setReactivateOpen(false);
+        await onChanged();
+      }
     } finally {
       setReactivating(null);
     }
@@ -90,24 +113,24 @@ export function QuoteLifecycleActions({
   return (
     <>
       {expiredSent ? (
-        <Button type="button" onClick={() => setReactivateOpen(true)}>
+        <Button type="button" onClick={openReactivation}>
           <RotateCcwIcon />
           {t('reactivate.expired.button')}
         </Button>
       ) : null}
       {canClose ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setClosure('REJECTED')}>
+          <Button type="button" variant="outline" onClick={() => openClosure('REJECTED')}>
             <XCircleIcon />
             {t('reject.button')}
           </Button>
-          <Button type="button" onClick={() => setClosure('ACCEPTED')}>
+          <Button type="button" onClick={() => openClosure('ACCEPTED')}>
             <CheckCircle2Icon />
             {t('accept.button')}
           </Button>
         </div>
       ) : canReactivate ? (
-        <Button type="button" variant="outline" onClick={() => setReactivateOpen(true)}>
+        <Button type="button" variant="outline" onClick={openReactivation}>
           <RotateCcwIcon />
           {t('reactivate.button')}
         </Button>
