@@ -15,6 +15,7 @@ import { PublicRequestCard } from '@/app/(protected)/rfqs/[id]/_components/publi
 import { SendQuoteDialog } from '@/app/(protected)/rfqs/[id]/_components/send-quote-dialog';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
+import { useNow } from '@/hooks/use-now';
 import { useQueuePolling } from '@/hooks/use-queue-polling';
 import type { ClientProfile } from '@/lib/api/client-profiles';
 import { errorCodeOf } from '@/lib/api/errors';
@@ -73,6 +74,7 @@ export function RfqDetailView({
   invoiceOnPayment = false,
 }: RfqDetailViewProps) {
   const router = useRouter();
+  const now = useNow();
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
@@ -364,6 +366,17 @@ export function RfqDetailView({
 
       {detail.intake_appended_at && !archived && (!quoteId || quoteStatus === 'DRAFT') ? (
         <AppendedOrderCallout splitting={splitting} onSplit={handleSplitAppended} />
+      ) : null}
+
+      {!archived &&
+      detail.order_choice &&
+      (now === null || Date.parse(detail.order_choice.expires_at) > now) ? (
+        <Callout tone="info" title={t('detail.callouts.orderChoice.title')}>
+          {t('detail.callouts.orderChoice.description', {
+            time: fmt.timestamp(detail.order_choice.prompt_sent_at),
+            expires: fmt.timestamp(detail.order_choice.expires_at),
+          })}
+        </Callout>
       ) : null}
 
       <RfqStatusTimeline detail={detail} />

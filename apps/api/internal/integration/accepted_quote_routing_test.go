@@ -215,6 +215,49 @@ func TestConversationRouting_AnOpenQuoteComesBeforeAnAcceptedOne(t *testing.T) {
 
 // While the customer has not answered, a message naming a quote or holding no material goes on to
 // its quote, and an unanswered question ends as a new order.
+func TestWhatsAppOrderChoice_PendingPromptIsScopedToItsQuote(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	account, branch := e.seedAccount(t, "Pending prompt")
+	channel := e.seedWhatsAppInbox(t, account, branch)
+	quoteID := e.seedSentQuote(t, sentQuote{accountID: account, branchID: branch, channel: channel,
+		destination: "+" + conversationSender, status: domain.QuoteStatusAccepted,
+		sentAgo: 8 * time.Hour, expiresIn: 48 * time.Hour})
+	e.cleanChoices(t, account)
+	rig := e.choiceRig(t, false)
+	if err := rig.inbound.Ingest(ctx, []domain.InboundTextMessage{
+		whatsAppReply(channel, "new-material-with-question", conversationSender, "Quiero 10 bolsas de cemento"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := repository.NewWhatsAppOrderChoiceRepository()
+	tenant := domain.Tenant{AccountID: account, BranchID: branch}
+	now := time.Now()
+	choice, err := repo.PendingPromptForQuote(ctx, e.db.CrossAccount(), tenant, quoteID, now)
+	if err != nil || choice == nil || choice.PromptSentAt == nil {
+		t.Fatalf("pending prompt = %+v, %v", choice, err)
+	}
+	for _, tc := range []struct {
+		name   string
+		target domain.Tenant
+		id     uuid.UUID
+		at     time.Time
+	}{
+		{"other account", domain.Tenant{AccountID: uuid.New(), BranchID: branch}, quoteID, now},
+		{"other branch", domain.Tenant{AccountID: account, BranchID: uuid.New()}, quoteID, now},
+		{"other quote", tenant, uuid.New(), now},
+		{"expired", tenant, quoteID, choice.ExpiresAt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			found, err := repo.PendingPromptForQuote(ctx, e.db.CrossAccount(), tc.target, tc.id, tc.at)
+			if err != nil || found != nil {
+				t.Fatalf("pending prompt = %+v, %v, want no prompt", found, err)
+			}
+		})
+	}
+}
+
 func TestWhatsAppOrderChoice_AWaitLetsOtherMessagesThroughAndExpires(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

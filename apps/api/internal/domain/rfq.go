@@ -274,6 +274,7 @@ type SplitOrder struct {
 type RfqDetail struct {
 	Rfq           RfqListItem
 	PublicContact *PublicRFQContact
+	OrderChoice   *WhatsAppOrderChoice
 	// SplitFrom is the nearest other open order the same sender opened shortly before or after this one.
 	SplitFrom *SplitOrder
 	// BoughtProductIDs are the products offered on doubtful lines that the client bought before.
