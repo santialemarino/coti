@@ -1578,6 +1578,7 @@
       },
       "manual": {
         "cancelReplacement": "Cancelar",
+        "readingSourceDescription": "El pedido original sigue en lectura. Si guardás, se crea otro pedido.",
         "replaceFailedDescription": "Al guardar el nuevo pedido se archiva el original.",
         "clientLabel": "Cliente",
         "clientPlaceholder": "Nombre del cliente",
@@ -1656,6 +1657,21 @@
         "low": "Baja",
         "manual": "Manual",
         "none": "Sin datos"
+      },
+      "workAids": {
+        "slow": {
+          "title": "La lectura está tardando más de lo normal",
+          "description": "Si en unos minutos todavía no aparecen los materiales, podés cargarlos a mano.",
+          "manual": "Cargar a mano"
+        },
+        "lines": {
+          "title": "Revisá los materiales",
+          "ambiguous": "{count, plural, one {# línea ambigua: elegí el producto} other {# líneas ambiguas: elegí el producto}}",
+          "unmatched": "{count, plural, one {# línea sin producto en el catálogo} other {# líneas sin producto en el catálogo}}",
+          "quantity": "{count, plural, one {A # línea le falta la cantidad} other {A # líneas les falta la cantidad}}"
+        },
+        "take": "Tomar pedido",
+        "taking": "Tomando pedido…"
       },
       "callouts": {
         "orderChoice": {
