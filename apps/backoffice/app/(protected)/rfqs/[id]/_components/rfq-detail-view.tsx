@@ -396,7 +396,7 @@ export function RfqDetailView({
 
       {state.originalOnSurface ? (
         <RfqOriginalRequest
-          key={detail.rfq.id}
+          key={`original:${detail.rfq.id}`}
           rfqId={detail.rfq.id}
           branchId={branchId}
           initialAttachments={initialAttachments}
@@ -623,7 +623,7 @@ export function RfqDetailView({
         </div>
       )}
       <RfqReference
-        key={detail.rfq.id}
+        key={`reference:${detail.rfq.id}`}
         state={state}
         detail={detail}
         initialAttachments={initialAttachments}
