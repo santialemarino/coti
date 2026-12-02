@@ -626,8 +626,9 @@ type JobConfig struct {
 	Timeout time.Duration
 }
 
-// RFQConfig bounds one run of the RFQ text pipeline.
+// RFQConfig bounds RFQ intake and the queue's inactivity interval.
 type RFQConfig struct {
+	QueueStaleAfter time.Duration
 	// MaxTextCharacters caps the order the extractor is asked to read. rfq.raw_text is unbounded,
 	// so without this a pasted document would be sent to the model whole.
 	MaxTextCharacters int
@@ -1059,6 +1060,7 @@ func Load() (*Config, error) {
 			TrustedProxies:      getCIDRs("RATE_LIMIT_TRUSTED_PROXY_CIDRS", &problems),
 		},
 		RFQ: RFQConfig{
+			QueueStaleAfter:    getDuration("QUEUE_STALE_AFTER_DAYS", 7*24*time.Hour, &problems),
 			MaxTextCharacters:  getInt("RFQ_MAX_TEXT_CHARACTERS", 20000, &problems),
 			MaxItems:           getInt("RFQ_MAX_ITEMS", 200, &problems),
 			MaxSpreadsheetRows: getInt("RFQ_MAX_SPREADSHEET_ROWS", 500, &problems),
@@ -1398,6 +1400,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.QuoteArchive.BatchSize < 1 {
 		problems = append(problems, "QUOTE_AUTO_ARCHIVE_BATCH_SIZE must be greater than zero")
+	}
+	if cfg.RFQ.QueueStaleAfter <= 0 {
+		problems = append(problems, "QUEUE_STALE_AFTER_DAYS must be greater than zero")
 	}
 	// A quote has to be flagged before the archive sweep can put it away.
 	if cfg.QuoteFollowup.SellerIdleAfter <= 0 {

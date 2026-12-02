@@ -42,7 +42,7 @@ func TestQuoteFollowupDraft_DraftsASentQuoteAndWritesNothing(t *testing.T) {
 		t.Fatalf("seed client: %v", err)
 	}
 	if _, err := e.db.CrossAccount().Exec(ctx,
-		`UPDATE quote SET current_status = 'SENT', client_id = $2, expires_at = now() - interval '1 day'
+		`UPDATE quote SET current_status = 'SENT', client_id = $2, expires_at = now() + interval '1 day'
 		 WHERE id = $1`, seeded.quoteID, clientID); err != nil {
 		t.Fatalf("send the quote: %v", err)
 	}

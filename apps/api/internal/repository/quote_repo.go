@@ -378,6 +378,7 @@ func (r *QuoteRepository) FlagStalledCrossAccount(
 		   WHERE archived_at IS NULL
 		     AND NOT needs_followup
 		     AND current_status = ANY($1::quote_status[])
+		     AND (current_status <> 'SENT' OR expires_at IS NULL OR expires_at > now())
 		     AND updated_at < $2
 		   ORDER BY updated_at, id
 		   LIMIT $3

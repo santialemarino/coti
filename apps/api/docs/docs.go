@@ -17725,6 +17725,9 @@ const docTemplate = `{
                 "item_count": {
                     "type": "integer"
                 },
+                "last_activity_at": {
+                    "type": "string"
+                },
                 "last_delivery_status": {
                     "description": "LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.",
                     "type": "string"
@@ -17759,6 +17762,9 @@ const docTemplate = `{
                 "seller_id": {
                     "type": "string"
                 },
+                "stale": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string"
                 },
@@ -17767,6 +17773,9 @@ const docTemplate = `{
                 },
                 "viewed_at": {
                     "description": "ViewedAt is when the customer first saw a delivery of the quote; null until they did.",
+                    "type": "string"
+                },
+                "waiting_since": {
                     "type": "string"
                 }
             }

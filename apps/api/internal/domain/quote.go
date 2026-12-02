@@ -151,8 +151,7 @@ type ArchivedQuote struct {
 // FollowupSellerStatuses are the stalls waiting on the seller, flagged when nobody moves the quote.
 var FollowupSellerStatuses = []QuoteStatus{QuoteStatusDraft, QuoteStatusQuoted}
 
-// FollowupCustomerStatuses are the stalls waiting on the client, flagged when the client does not
-// answer; an offer that lapsed unanswered is still worth chasing.
+// FollowupCustomerStatuses wait for a client reply; expired offers require resending, not a reminder.
 var FollowupCustomerStatuses = []QuoteStatus{QuoteStatusSent}
 
 // FlaggedQuote is one quote the follow-up sweep flagged, with the activity it went quiet after.
