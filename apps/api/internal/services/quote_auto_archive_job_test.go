@@ -38,8 +38,6 @@ type fakeInactiveArchiver struct {
 	closedBatches [][]domain.ArchivedQuote
 	closedErr     error
 	closedCalls   []closedArchiveCall
-	failedBefore  []time.Time
-	expiredBefore []time.Time
 }
 
 func (f *fakeInactiveArchiver) ArchiveClosedCrossAccount(
@@ -70,16 +68,6 @@ func (f *fakeInactiveArchiver) ArchiveInactiveCrossAccount(
 	return f.batches[len(f.calls)-1], nil
 }
 
-func (f *fakeInactiveArchiver) ArchiveFailedInactiveCrossAccount(_ context.Context, _ repository.Querier, before time.Time, _ int) (int, error) {
-	f.failedBefore = append(f.failedBefore, before)
-	return 0, nil
-}
-
-func (f *fakeInactiveArchiver) ArchiveExpiredSentCrossAccount(_ context.Context, _ repository.Querier, before time.Time, _ int) (int, error) {
-	f.expiredBefore = append(f.expiredBefore, before)
-	return 0, nil
-}
-
 func archivedQuotes(n int) []domain.ArchivedQuote {
 	quotes := make([]domain.ArchivedQuote, n)
 	for i := range quotes {
@@ -90,7 +78,7 @@ func archivedQuotes(n int) []domain.ArchivedQuote {
 }
 
 func newTestAutoArchiveJob(archiver *fakeInactiveArchiver, batch int) *QuoteAutoArchiveJob {
-	job := NewQuoteAutoArchiveJob(archiver, archiver,
+	job := NewQuoteAutoArchiveJob(archiver,
 		config.QuoteArchiveConfig{InactiveAfter: 30 * 24 * time.Hour, ClosedAfter: 45 * 24 * time.Hour,
 			BatchSize: batch},
 		domain.ARCAEnvironmentProduction, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -121,7 +109,7 @@ func TestQuoteAutoArchiveJob_Run_AsksForTheFollowupStallsQuietPastTheThreshold(t
 		t.Errorf("limit = %d, want 50", call.limit)
 	}
 	want := []domain.QuoteStatus{domain.QuoteStatusDraft, domain.QuoteStatusQuoted,
-		domain.QuoteStatusSent, domain.QuoteStatusChangeRequested}
+		domain.QuoteStatusSent}
 	if !slices.Equal(call.statuses, want) {
 		t.Errorf("statuses = %v, want %v", call.statuses, want)
 	}
@@ -231,28 +219,5 @@ func TestQuoteAutoArchiveJob_Run_DrainsTheClosedSweepToo(t *testing.T) {
 	failing := &fakeInactiveArchiver{closedErr: boom}
 	if _, err := newTestAutoArchiveJob(failing, 2).Run(context.Background(), nil); !errors.Is(err, boom) {
 		t.Fatalf("Run() = %v, want %v", err, boom)
-	}
-}
-
-func TestQuoteAutoArchiveJob_Run_UsesSeparateCutoffsForFailedRequestsAndExpiredOffers(t *testing.T) {
-	for _, days := range []int{0, 7} {
-		archiver := &fakeInactiveArchiver{}
-		job := newTestAutoArchiveJob(archiver, 50)
-		job.cfg.ExpiredSentAfter = time.Duration(days) * 24 * time.Hour
-		if _, err := job.Run(context.Background(), nil); err != nil {
-			t.Fatal(err)
-		}
-		if len(archiver.failedBefore) != 1 || !archiver.failedBefore[0].Equal(job.now().AddDate(0, 0, -30)) {
-			t.Fatalf("failed request cutoffs = %v", archiver.failedBefore)
-		}
-		if days == 0 {
-			if len(archiver.expiredBefore) != 0 {
-				t.Fatalf("disabled expired sweep used %v", archiver.expiredBefore)
-			}
-			continue
-		}
-		if len(archiver.expiredBefore) != 1 || !archiver.expiredBefore[0].Equal(job.now().AddDate(0, 0, -7)) {
-			t.Fatalf("expired offer cutoffs = %v", archiver.expiredBefore)
-		}
 	}
 }
