@@ -360,22 +360,6 @@ func (r *QuoteRepository) ArchiveInactiveCrossAccount(
 	return archived, rows.Err()
 }
 
-// ArchiveExpiredSentCrossAccount archives sent offers that expired before the cutoff.
-func (r *QuoteRepository) ArchiveExpiredSentCrossAccount(ctx context.Context, q Querier, before time.Time, limit int) (int, error) {
-	result, err := q.Exec(ctx, `WITH expired AS (
-		SELECT account_id, branch_id, id
-		FROM quote
-		WHERE current_status='SENT' AND archived_at IS NULL AND expires_at < $1
-		ORDER BY expires_at, id
-		LIMIT $2
-		FOR UPDATE SKIP LOCKED
-	)
-	UPDATE quote SET archived_at = now()
-	FROM expired
-	WHERE quote.account_id = expired.account_id AND quote.branch_id = expired.branch_id AND quote.id = expired.id`, before, limit)
-	return int(result.RowsAffected()), err
-}
-
 // FlagStalledCrossAccount raises the follow-up flag on up to limit quotes, across every account,
 // that sit unarchived and unflagged in one of statuses and whose row has not changed since before.
 // The flag write leaves quote.updated_at alone (set_quote_updated_at), and the next write to the
