@@ -172,30 +172,33 @@ func TestQuoteAutoArchive_ArchivesOnlyTheStallsQuietPastTheThreshold(t *testing.
 	accountID, branchID := e.seedAccount(t, "Auto archive")
 	otherAccountID, otherBranchID := e.seedAccount(t, "Auto archive other")
 	idle, recent := 40*24*time.Hour, 10*24*time.Hour
+	expiredEightDays, expiredSixDays := time.Now().AddDate(0, 0, -8), time.Now().AddDate(0, 0, -6)
 	boxedBefore := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	// The reviewer's case: sent 40 days ago on a 60-day validity, so the link is still live.
 	lapsed, live := time.Now().Add(-24*time.Hour), time.Now().Add(20*24*time.Hour)
 
 	eligible := map[string]uuid.UUID{
-		"idle DRAFT":                            e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, idle, nil, nil),
-		"idle QUOTED":                           e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusQuoted, idle, nil, nil),
-		"idle SENT, lapsed, in another account": e.seedIdleQuote(t, otherAccountID, otherBranchID, domain.QuoteStatusSent, idle, nil, &lapsed),
+		"recent quote with an offer expired eight days ago": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, recent, nil, &expiredEightDays),
+		"idle CHANGE_REQUESTED":                             e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusChangeRequested, idle, nil, nil),
+		"idle DRAFT":                                        e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, idle, nil, nil),
+		"idle QUOTED":                                       e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusQuoted, idle, nil, nil),
+		"idle SENT, lapsed, in another account":             e.seedIdleQuote(t, otherAccountID, otherBranchID, domain.QuoteStatusSent, idle, nil, &lapsed),
 	}
 	left := map[string]uuid.UUID{
-		"idle CHANGE_REQUESTED": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusChangeRequested, idle, nil, nil),
-		"idle ACCEPTED":         e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusAccepted, idle, nil, nil),
-		"idle REJECTED":         e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusRejected, idle, nil, nil),
-		"recent DRAFT":          e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, recent, nil, nil),
-		"recent SENT":           e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, recent, nil, &lapsed),
-		"idle SENT, link live":  e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, idle, nil, &live),
-		"idle SENT, no expiry":  e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, idle, nil, nil),
+		"recent quote with an offer expired six days ago": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, recent, nil, &expiredSixDays),
+		"idle ACCEPTED":        e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusAccepted, idle, nil, nil),
+		"idle REJECTED":        e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusRejected, idle, nil, nil),
+		"recent DRAFT":         e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, recent, nil, nil),
+		"recent SENT":          e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, recent, nil, &lapsed),
+		"idle SENT, link live": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, idle, nil, &live),
+		"idle SENT, no expiry": e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusSent, idle, nil, nil),
 	}
 	alreadyBoxed := e.seedIdleQuote(t, accountID, branchID, domain.QuoteStatusDraft, idle,
 		&boxedBefore, nil)
 
 	// The closed window is longer than the idle REJECTED quote has waited, so it is left for now.
-	job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(),
-		config.QuoteArchiveConfig{InactiveAfter: 30 * 24 * time.Hour, ClosedAfter: 60 * 24 * time.Hour,
+	job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(), repository.NewRFQRepository(),
+		config.QuoteArchiveConfig{InactiveAfter: 30 * 24 * time.Hour, ExpiredSentAfter: 7 * 24 * time.Hour, ClosedAfter: 60 * 24 * time.Hour,
 			BatchSize: 2},
 		domain.ARCAEnvironmentHomologation, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	jobs := e.jobService(t, job)
@@ -281,7 +284,7 @@ func (e *env) backdateQuote(t *testing.T, quoteID uuid.UUID, idleFor time.Durati
 
 func (e *env) autoArchiveJobs(t *testing.T) (*services.JobService, string) {
 	t.Helper()
-	job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(),
+	job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(), repository.NewRFQRepository(),
 		config.QuoteArchiveConfig{InactiveAfter: 30 * 24 * time.Hour, ClosedAfter: 30 * 24 * time.Hour,
 			BatchSize: 100},
 		domain.ARCAEnvironmentHomologation, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -468,11 +471,11 @@ func TestQuoteAutoArchive_ArchivesClosedOutcomesPastTheirOwnWindow(t *testing.T)
 		"paid, invoice pending in ARCA":                                  e.closedSale(t, pending.quoteID, seller, true, false, closedQuiet),
 		"paid, credit note pending in ARCA":                              crediting.quoteID,
 		"paid, invoice cancelled by a credit note, never invoiced again": credited.quoteID,
-		"CHANGE_REQUESTED":                                               e.seedIdleQuote(t, invoicingID, invoicingBranch, domain.QuoteStatusChangeRequested, closedQuiet, nil, nil),
+		"CHANGE_REQUESTED inside the inactivity window":                  e.seedIdleQuote(t, invoicingID, invoicingBranch, domain.QuoteStatusChangeRequested, 29*24*time.Hour, nil, nil),
 	}
 
 	archiveJob := func(env domain.ARCAEnvironment) (*services.JobService, string) {
-		job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(),
+		job := services.NewQuoteAutoArchiveJob(repository.NewQuoteRepository(), repository.NewRFQRepository(),
 			config.QuoteArchiveConfig{InactiveAfter: 30 * 24 * time.Hour, ClosedAfter: 60 * 24 * time.Hour,
 				BatchSize: 100},
 			env, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -594,5 +597,45 @@ func TestQuoteArchive_APublicLinkStopsOfferingAnArchivedQuote(t *testing.T) {
 		domain.ClientActionInput{Type: domain.ClientActionAccept})
 	if domain.CodeOf(err) != domain.CodeQuoteArchived {
 		t.Fatalf("RespondPublic() = %v, want QUOTE_ARCHIVED", err)
+	}
+}
+
+func TestQuoteAutoArchive_ArchivesOnlyFailedSourcesWithoutQuotesPastTheThreshold(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	account, branch := e.seedAccount(t, "Archive failed source")
+	channel := e.seedIntakeChannel(t, account, branch)
+	seed := func(status domain.RFQStatus, days int) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		err := e.db.CrossAccount().QueryRow(ctx, `INSERT INTO rfq
+			(account_id, branch_id, channel_id, status, received_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $5) RETURNING id`, account, branch, channel, status, time.Now().AddDate(0, 0, -days)).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.dropDraft(t, id)
+		return id
+	}
+	idle := seed(domain.RFQStatusFailed, 31)
+	recent := seed(domain.RFQStatusFailed, 29)
+	received := seed(domain.RFQStatusReceived, 31)
+	linked := seed(domain.RFQStatusFailed, 31)
+	if _, err := e.db.CrossAccount().Exec(ctx, `INSERT INTO quote
+		(account_id, branch_id, rfq_id, number, current_status) VALUES ($1, $2, $3, 1, 'DRAFT')`, account, branch, linked); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewRFQRepository()
+	if _, err := repo.ArchiveFailedInactiveCrossAccount(ctx, e.db.CrossAccount(), time.Now().AddDate(0, 0, -30), 100); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{idle, recent, received, linked} {
+		var archived bool
+		if err := e.db.CrossAccount().QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM rfq WHERE account_id=$1 AND id=$2`, account, id).Scan(&archived); err != nil {
+			t.Fatal(err)
+		}
+		if archived != (id == idle) {
+			t.Errorf("request %s archived = %t", id, archived)
+		}
 	}
 }
