@@ -472,16 +472,6 @@
       "description": "Revisión de la cotización del pedido."
     },
     "clients": {
-      "delete": {
-        "title": "Eliminar cliente",
-        "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
-        "confirm": "Eliminar",
-        "cancel": "Cancelar",
-        "pending": "Eliminando…",
-        "success": "Eliminaste la ficha del cliente.",
-        "conflict": "La ficha tiene historial asociado y no se puede eliminar.",
-        "error": "No pudimos eliminar la ficha."
-      },
       "title": "Clientes",
       "description": "Listado y detalle de clientes del corralón."
     },
@@ -2268,7 +2258,17 @@
   },
   "clients": {
     "title": "Clientes",
-    "description": "Perfiles asociados a ventas aceptadas y su historial comercial.",
+    "description": "Las fichas de tus clientes: se crean solas cuando alguien te escribe.",
+    "delete": {
+      "title": "Eliminar ficha",
+      "description": "Vas a eliminar la ficha de {name}. Si está vinculada a pedidos, contactos del portal u otro historial, la ficha se conserva.",
+      "confirm": "Eliminar ficha",
+      "cancel": "Cancelar",
+      "pending": "Eliminando…",
+      "success": "Eliminaste la ficha del cliente.",
+      "conflict": "La ficha tiene pedidos u otro historial y no se puede eliminar.",
+      "error": "No pudimos eliminar la ficha."
+    },
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
@@ -2289,8 +2289,8 @@
       "title": "Fichas de clientes"
     },
     "empty": {
-      "title": "Todavía no hay clientes asociados",
-      "description": "Cuando una cotización sea aceptada, vas a poder asociarla a una ficha desde el pedido."
+      "title": "Todavía no hay clientes",
+      "description": "Cuando un cliente te escriba por WhatsApp o correo, su ficha aparece acá."
     },
     "noResults": {
       "title": "No encontramos clientes",
