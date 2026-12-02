@@ -106,6 +106,14 @@ type BatchChangeHandler struct {
 	acceptance *replyAcceptance
 	// newOrders takes a batch asking for a separate order to intake; nil records it only.
 	newOrders newOrderIntake
+	// receipts tells the customer the separate order arrived, as intake does for a first message.
+	receipts newOrderReceipts
+}
+
+// newOrderReceipts sends the receipt acknowledgement for an order a conversation opened.
+type newOrderReceipts interface {
+	AcknowledgeConversationOrder(ctx context.Context, tenant domain.Tenant,
+		messageIDs []uuid.UUID, rfqID uuid.UUID) error
 }
 
 // newOrderIntake turns a customer's text into an order on its channel, resuming the one with the
@@ -121,6 +129,12 @@ var newOrderNamespace = uuid.MustParse("6f1d7a4e-3c2b-4e8a-9b5d-2a7c1e0f4d63")
 // WithNewOrders sends a batch the customer meant as a separate order to normal intake.
 func (h *BatchChangeHandler) WithNewOrders(intake newOrderIntake) *BatchChangeHandler {
 	h.newOrders = intake
+	return h
+}
+
+// WithNewOrderReceipts acknowledges every order a batch opens to the customer who asked for it.
+func (h *BatchChangeHandler) WithNewOrderReceipts(receipts newOrderReceipts) *BatchChangeHandler {
+	h.receipts = receipts
 	return h
 }
 
@@ -149,6 +163,16 @@ func (h *BatchChangeHandler) takeNewOrder(ctx context.Context, batch domain.Mess
 		return err
 	}
 	record.NewOrderRFQID = &rfqID
+	if h.receipts != nil {
+		ids := make([]uuid.UUID, len(prepared.messages))
+		for i, message := range prepared.messages {
+			ids[i] = message.ID
+		}
+		// The order exists either way; a receipt that failed is not worth re-reading the batch.
+		if err := h.receipts.AcknowledgeConversationOrder(ctx, prepared.tenant, ids, rfqID); err != nil {
+			h.log.WarnContext(ctx, "new order receipt not sent", slog.Any("error", err))
+		}
+	}
 	return nil
 }
 

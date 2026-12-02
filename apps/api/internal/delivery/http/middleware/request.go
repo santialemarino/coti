@@ -7,6 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
+	"github.com/santialemarino/coti/apps/api/internal/repository"
 )
 
 // requestIDHeader is both read and echoed, so a request keeps one identity across
@@ -38,7 +40,10 @@ func RequestIDFrom(c *gin.Context) string {
 func Logger(log *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
+		ctx := repository.WithQueryMetrics(c.Request.Context())
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
+		queries, dbTime := repository.QueryMetricsFrom(ctx)
 
 		attrs := []any{
 			slog.String("method", c.Request.Method),
@@ -46,6 +51,8 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 			slog.Int("status", c.Writer.Status()),
 			slog.Duration("latency", time.Since(start)),
 			slog.String("request_id", RequestIDFrom(c)),
+			slog.Int("db_queries", queries),
+			slog.Duration("db_time", dbTime),
 		}
 		if tenant, ok := TenantFrom(c); ok {
 			attrs = append(attrs, slog.String("account_id", tenant.AccountID.String()))

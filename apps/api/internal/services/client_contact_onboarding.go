@@ -44,6 +44,11 @@ func (s *ClientContactService) WithPromptLease(lease time.Duration) *ClientConta
 	return s
 }
 
+// conversationSenderStore finds who wrote a conversation's messages and through which channel.
+type conversationSenderStore interface {
+	ConversationSender(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID, messageIDs []uuid.UUID) (*domain.ConversationSender, error)
+}
+
 type orderAcknowledgementStore interface {
 	ClaimOrderAcknowledgement(context.Context, repository.Querier, domain.InboundChannelRoute, uuid.UUID) (bool, error)
 }
@@ -104,6 +109,35 @@ type inboundNameReplyResolver interface {
 type pendingNameStore interface {
 	MentionsCatalog(context.Context, repository.Querier, uuid.UUID, string) (bool, error)
 	PendingNameRequest(context.Context, repository.Querier, domain.InboundChannelRoute, domain.ChannelType, string, []string, time.Duration, bool) (*domain.PendingNameRequest, error)
+}
+
+// AcknowledgeConversationOrder sends the receipt for an order a customer's conversation opened, to
+// the sender of its latest message, exactly as a first message opening it would get.
+func (s *ClientContactService) AcknowledgeConversationOrder(ctx context.Context, tenant domain.Tenant,
+	messageIDs []uuid.UUID, rfqID uuid.UUID) error {
+	store, ok := s.contacts.(conversationSenderStore)
+	if !ok || len(messageIDs) == 0 {
+		return nil
+	}
+	var sender *domain.ConversationSender
+	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		var err error
+		sender, err = store.ConversationSender(ctx, q, tenant.AccountID, tenant.BranchID, messageIDs)
+		return err
+	}); err != nil || sender == nil {
+		return err
+	}
+	route := domain.InboundChannelRoute{AccountID: tenant.AccountID, BranchID: tenant.BranchID,
+		ChannelID: sender.ChannelID, ChannelType: sender.ChannelType}
+	reply := domain.ContactReplyContext{ReceivedRFQ: &rfqID}
+	value := sender.SenderID
+	if sender.ChannelType == domain.ChannelTypeWhatsApp {
+		value = "+" + strings.TrimPrefix(value, "+")
+	} else {
+		reply.Automated = automatedEmailSender(value)
+		reply.MessageID, reply.Subject = sender.EmailMessageID, sender.Subject
+	}
+	return s.CompleteInbound(ctx, route, sender.ChannelType, value, reply)
 }
 
 // NameReply returns the request a message answers with the sender's name, and that name, or nil when

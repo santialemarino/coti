@@ -24,6 +24,10 @@ function renderSummary(status: string, version = 1, multiBranch = false) {
     quote: { client_id: 'cliente-1', expires_at: null },
     version: { version_number: version, total: '1500.25' },
     inbound_whatsapp_phone: '+5491122233333',
+    inbound_email: null,
+    items: [],
+    alternatives: [],
+    rfq_status_history: [],
     deliveries: [],
     quote_status_history: [],
   } as RfqDetailResponse;
