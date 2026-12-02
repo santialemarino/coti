@@ -137,6 +137,7 @@ export function SendQuoteDialog({
   const canSend =
     !!quoteId &&
     preset !== null &&
+    clientReady &&
     !loadingTemplate &&
     (clientSelection !== null || mode !== 'FIRST') &&
     (selection.whatsapp || selection.email) &&

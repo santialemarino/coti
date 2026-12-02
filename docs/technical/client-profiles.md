@@ -678,3 +678,19 @@ Provisional rows have a neutral badge; an unfinished name request is shown only 
 is unregistered. Empty scopes and unsuccessful searches have separate messages. List, detail and
 quotation-association mappers preserve registration and pending-name flags from the API. Deploy
 the API fields before the directory that consumes them.
+
+## Client confirmation when sending
+
+The send dialog keeps an already associated client fixed in every delivery mode. It shows the
+name, registration badge and primary contact. A registered profile has no identity actions there.
+On a provisional profile, sellers can complete the name through the existing rename endpoint;
+only a first send also offers the shared merge dialog, including orders from the customer portal.
+Later sends allow correcting the name without changing the association.
+
+After a rename or merge, the dialog reloads the quotation association and delivery preset before
+enabling send again. The merge response identifies the survivor; the dialog stays on the order and
+uses the refreshed client and contacts. Contact conflicts and reach restrictions remain enforced
+by the existing merge API. The client-detail page keeps its navigation after merging.
+
+When no client is associated, contact suggestions precede the directory and a sole suggestion is
+preselected. Sellers may choose another profile or create one even when suggestions exist.

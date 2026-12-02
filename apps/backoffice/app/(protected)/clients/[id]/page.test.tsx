@@ -43,7 +43,7 @@ vi.mock('@/app/(protected)/clients/[id]/_components/client-name-editor', () => (
     <div data-testid="name-editor" data-registered={String(registered)} />
   ),
 }));
-vi.mock('@/app/(protected)/clients/[id]/_components/client-merge-dialog', () => ({
+vi.mock('@/components/client-merge-dialog', () => ({
   ClientMergeDialog: () => <div data-testid="merge-dialog" />,
 }));
 vi.mock('@/app/(protected)/clients/[id]/_components/client-delete-dialog', () => ({

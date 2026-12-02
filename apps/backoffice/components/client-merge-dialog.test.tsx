@@ -2,7 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClientMergeDialog } from '@/app/(protected)/clients/[id]/_components/client-merge-dialog';
+import { ClientMergeDialog } from '@/components/client-merge-dialog';
 import type { Client } from '@/lib/api/client-profiles';
 import { getMergeCandidates, mergeClient } from '@/lib/api/clients-client';
 import messages from '@/translations/es.json';
@@ -34,11 +34,11 @@ function candidate(overrides: Partial<Client>): Client {
   } as Client;
 }
 
-async function pick(taxId: string | null, other: Client) {
+async function pick(taxId: string | null, other: Client, onMerged?: (id: string) => void) {
   vi.mocked(getMergeCandidates).mockResolvedValue([other]);
   const view = render(
     <NextIntlClientProvider locale="es" messages={messages}>
-      <ClientMergeDialog clientId="this" name="Juan Web" taxId={taxId} />
+      <ClientMergeDialog clientId="this" name="Juan Web" taxId={taxId} onMerged={onMerged} />
     </NextIntlClientProvider>,
   );
   fireEvent.click(view.getByRole('button', { name: t.open }));
@@ -87,3 +87,16 @@ describe('ClientMergeDialog', () => {
     );
   });
 });
+
+it.each(['this', 'other'])(
+  'reports survivor %s to the embedding dialog without navigation',
+  async (survivor) => {
+    vi.mocked(mergeClient).mockResolvedValue(survivor);
+    const onMerged = vi.fn();
+    const view = await pick(null, candidate({}), onMerged);
+    fireEvent.click(view.getByRole('button', { name: t.submit }));
+    await waitFor(() => expect(onMerged).toHaveBeenCalledWith(survivor));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  },
+);
