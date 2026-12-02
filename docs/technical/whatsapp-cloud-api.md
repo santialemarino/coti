@@ -8,6 +8,23 @@ link through the same branch channel. The AI never sends a message or approves a
 For how a teammate receives least-privilege Meta access, registers a personal test phone, and
 tests this shared development integration, see [Meta App development access and phone testing](meta-app-development-testing.md).
 
+## Sender names and legacy labels
+
+The webhook keeps the WhatsApp profile name as the sender label and stores the phone separately
+in the sender identifier. Intake preserves the provider name without removing parenthesized text.
+Original provider payloads remain unchanged.
+
+Migration `00102_clean_legacy_whatsapp_labels.sql` repairs historical numeric suffixes only when
+the suffix matches a live WhatsApp contact on the same account and profile. It preserves merged
+profiles, empty results and numbers belonging only to another profile or account. Customer-managed
+profile names remain unchanged; legacy fiscal profiles without an active identity can be repaired.
+Request-label repair applies only to WhatsApp channels, including labels on registered clients'
+requests. Other channels and original message bodies are preserved.
+
+The migration changes data only and is idempotent. Its Down step is intentionally a no-op because
+the former labels cannot be reconstructed. The quotation greeting keeps its legacy suffix fallback
+until this repair has been deployed to production.
+
 ## Configuration
 
 The API needs one app-level secret and every active branch channel needs its own Meta number

@@ -136,7 +136,7 @@ func TestWhatsAppInboundService_IngestReservesRouteBeforeDrafting(t *testing.T) 
 		routes: map[string]domain.InboundChannelRoute{"phone-id": route},
 	}, messages, nil, rfqs, nil, nil)
 	service.now = func() time.Time { return time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC) }
-	label := "Obra Norte (5491112345678)"
+	label := "Obra Norte"
 
 	err := service.Ingest(context.Background(), []domain.InboundTextMessage{{
 		ExternalMessageID: "wamid.inbound", DestinationIdentifier: " phone-id ",
