@@ -545,12 +545,18 @@ export async function sendQuote(
   branchId: string,
   body: QuoteSendBody,
   idempotencyKey: string = crypto.randomUUID(),
+  review?: { revision: number; versionId: string },
 ): Promise<QuoteSendResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/sends`, {
     method: 'POST',
-    headers: { ...branchHeaders(branchId, true), 'Idempotency-Key': idempotencyKey },
+    headers: {
+      ...branchHeaders(branchId, true),
+      'Idempotency-Key': idempotencyKey,
+      ...(review ? { 'If-Match': JSON.stringify(String(review.revision)) } : {}),
+    },
     body: JSON.stringify({
       mode: body.mode,
+      version_id: review?.versionId,
       recipient_phone: body.recipient_phone,
       recipient_phones: body.recipientPhones,
       recipient_emails: body.recipientEmails,

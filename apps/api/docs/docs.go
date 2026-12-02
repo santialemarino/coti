@@ -10536,6 +10536,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Quoted revision the seller reviewed",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
                         "description": "Delivery destinations and validity",
                         "name": "request",
                         "in": "body",
@@ -17104,6 +17110,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "version_id": {
+                    "type": "string"
                 }
             }
         },

@@ -216,6 +216,48 @@ func (e *env) realQualityEvaluator(embedder domain.Embedder) services.QuoteQuali
 		WithCorrectionLearning(corrections)
 }
 
+func TestQuoteDelivery_SendsOnlyTheReviewedRevisionAndKeepsReplay(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	seed := e.seedSendableQuote(t, "Reviewed delivery", false)
+	sender := &captureWhatsAppSender{}
+	service := e.quoteDeliveryService(t, sender, &stagedQuoteEmailSender{}, nil)
+	quote := seed.draft.Quote
+	versionID := seed.draft.Version.ID
+	var revision int64
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT revision FROM rfq_revision WHERE account_id = $1 AND rfq_id = $2`, quote.AccountID, quote.RFQID).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	oldRevision := revision - 1
+	otherVersion := uuid.New()
+	for _, review := range []domain.OrderReview{
+		{VersionID: &versionID, Revision: &oldRevision}, {VersionID: &otherVersion, Revision: &revision},
+	} {
+		if _, err := service.Send(ctx, seed.tenant, quote.ID, domain.QuoteDeliveryInput{
+			IdempotencyKey: uuid.New(), Phone: "+5491155550101", Review: review,
+		}); domain.CodeOf(err) != domain.CodeOrderChanged {
+			t.Fatalf("stale review=%+v: %v", review, err)
+		}
+	}
+	var frozen bool
+	if err := e.db.CrossAccount().QueryRow(ctx, `SELECT is_immutable FROM quote_version WHERE account_id = $1 AND id = $2`, quote.AccountID, versionID).Scan(&frozen); err != nil {
+		t.Fatal(err)
+	}
+	if frozen || sender.count() != 0 {
+		t.Fatalf("stale input froze=%v and contacted %d recipient(s)", frozen, sender.count())
+	}
+	input := domain.QuoteDeliveryInput{IdempotencyKey: uuid.New(), Phone: "+5491155550101",
+		Review: domain.OrderReview{VersionID: &versionID, Revision: &revision}}
+	result, err := service.Send(ctx, seed.tenant, quote.ID, input)
+	if err != nil || result.VersionID != versionID {
+		t.Fatalf("reviewed send=%+v, %v", result, err)
+	}
+	retried, err := service.Send(ctx, seed.tenant, quote.ID, input)
+	if err != nil || !retried.Replay || sender.count() != 1 || retried.Deliveries[0].PublicURL == "" {
+		t.Fatalf("reviewed replay=%+v, %v, sends=%d", retried, err, sender.count())
+	}
+}
+
 func TestQuoteDelivery_SuccessFreezesSendsAndEvaluatesUnchangedQuote(t *testing.T) {
 	e := newEnv(t)
 	seed := e.seedSendableQuote(t, "Delivery unchanged", false)

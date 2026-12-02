@@ -66,6 +66,7 @@ const (
 	// CodeWhatsAppNumberUnusable refuses a number picked in Meta's signup that the Cloud API cannot
 	// serve: it lives on the WhatsApp Business app or is not in the selected business account.
 	CodeWhatsAppNumberUnusable ErrorCode = "WHATSAPP_NUMBER_UNUSABLE"
+	CodeOrderChanged           ErrorCode = "ORDER_CHANGED"
 	CodeQuoteNotSendable       ErrorCode = "QUOTE_NOT_SENDABLE"
 	// CodeQuoteNotSent refuses a customer answering a quote that is not out for an answer.
 	CodeQuoteNotSent     ErrorCode = "QUOTE_NOT_SENT"

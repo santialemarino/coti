@@ -265,16 +265,23 @@ export function SendQuoteDialog({
         clientAssociation: mode === 'FIRST' ? (clientSelection ?? undefined) : undefined,
         ...(followup ? { followupMessage: draft.trim() } : {}),
       };
-      const payload = JSON.stringify(body);
+      const revision = detail.revision ?? detail.rfq.revision;
+      const versionId = detail.version?.id;
+      const review = revision !== undefined && versionId ? { revision, versionId } : undefined;
+      const payload = JSON.stringify({ body, versionId });
       const key =
         sendAttempt.current?.payload === payload ? sendAttempt.current.key : crypto.randomUUID();
       sendAttempt.current = { payload, key };
-      const result = await sendQuote(quoteId, branchId, body, key);
+      const result = review
+        ? await sendQuote(quoteId, branchId, body, key, review)
+        : await sendQuote(quoteId, branchId, body, key);
       reportOutcome(result.deliveries);
       setOpen(false);
       await onSent();
     } catch (error) {
-      toast.error(message(errorCodeOf(error)));
+      const code = errorCodeOf(error);
+      toast.error(message(code));
+      if (code === 'ORDER_CHANGED') await onSent();
     } finally {
       setSending(false);
     }
