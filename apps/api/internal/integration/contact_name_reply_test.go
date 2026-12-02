@@ -80,6 +80,7 @@ type nameReplyInbox struct {
 	channel   inboundChannel
 	rfqs      *rowInboundRFQs
 	messenger *captureContactMessenger
+	contacts  *services.ClientContactService
 	service   *services.WhatsAppInboundService
 }
 
@@ -91,6 +92,7 @@ func (e *env) nameReplyInbox(t *testing.T, name string, messaging bool) *nameRep
 	if messaging {
 		contacts.WithMessaging(box.messenger)
 	}
+	box.contacts = contacts
 	conversations := services.NewConversationService(repository.NewQuoteRepository(), repository.NewQuoteSendRepository(), repository.NewQuoteMessageRepository(),
 		repository.NewMessageBatchRepository(), config.ConversationConfig{WindowReset: 2 * time.Minute, WindowMax: 10 * time.Minute, ContextMessages: 10})
 	box.service = services.NewWhatsAppInboundService(e.db, services.NewInboundRoutingService(e.db, repository.NewChannelRepository()),
