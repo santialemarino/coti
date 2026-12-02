@@ -38,6 +38,12 @@ function renderSuggestions() {
   );
 }
 
+async function clickReadyButton(name: string) {
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+}
+
 beforeEach(() => vi.resetAllMocks());
 
 describe('AlternativeSuggestions', () => {
@@ -53,13 +59,13 @@ describe('AlternativeSuggestions', () => {
     vi.mocked(approveAlternatives).mockResolvedValue({ ok: true, approved: 1, skipped: 0 });
     renderSuggestions();
 
-    fireEvent.click(screen.getByRole('button', { name: copy.search }));
+    await clickReadyButton(copy.search);
     const boxes = await screen.findAllByRole('checkbox');
     expect(boxes.map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'true']);
     expect(screen.getByText(copy.done, { exact: false })).toBeTruthy();
 
     fireEvent.click(boxes[1]!);
-    fireEvent.click(screen.getByRole('button', { name: copy.approve }));
+    await clickReadyButton(copy.approve);
 
     await waitFor(() =>
       expect(approveAlternatives).toHaveBeenCalledWith(BRANCH, [
@@ -90,8 +96,8 @@ describe('AlternativeSuggestions', () => {
     vi.mocked(approveAlternatives).mockResolvedValue({ ok: true, approved: 0, skipped: 1 });
     renderSuggestions();
 
-    fireEvent.click(screen.getByRole('button', { name: copy.search }));
-    fireEvent.click(await screen.findByRole('button', { name: copy.approve }));
+    await clickReadyButton(copy.search);
+    await clickReadyButton(copy.approve);
 
     expect(await screen.findByText(/1 sugerencia ya no aplicaba/)).toBeTruthy();
     expect(screen.getByText(copy.allDecided)).toBeTruthy();
@@ -105,15 +111,15 @@ describe('AlternativeSuggestions', () => {
     vi.mocked(suggestAlternatives).mockResolvedValueOnce({ error: 'NOT_CONFIGURED' });
     renderSuggestions();
 
-    fireEvent.click(screen.getByRole('button', { name: copy.search }));
+    await clickReadyButton(copy.search);
     expect(await screen.findByText(copy.errors.NOT_CONFIGURED)).toBeTruthy();
 
     vi.mocked(suggestAlternatives).mockResolvedValueOnce({
       ok: true,
       page: { items: [], reviewed: 50, nextAfter: 'p9' },
     });
-    fireEvent.click(screen.getByRole('button', { name: copy.search }));
-    fireEvent.click(await screen.findByRole('button', { name: copy.more }));
+    await clickReadyButton(copy.search);
+    await clickReadyButton(copy.more);
     await waitFor(() => expect(suggestAlternatives).toHaveBeenLastCalledWith(BRANCH, 'p9'));
   });
 });
