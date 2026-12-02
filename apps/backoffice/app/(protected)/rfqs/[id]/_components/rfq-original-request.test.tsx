@@ -15,14 +15,22 @@ function stubAttachments(attachments: unknown[]) {
   return fetcher;
 }
 
-function renderCard(text?: string) {
+function renderCard(
+  text?: string,
+  initialAttachments?: React.ComponentProps<typeof RfqOriginalRequest>['initialAttachments'],
+) {
   return render(
     <NextIntlClientProvider
       locale="es"
       messages={messages}
       timeZone="America/Argentina/Buenos_Aires"
     >
-      <RfqOriginalRequest rfqId="rfq-1" branchId="branch-1" text={text} />
+      <RfqOriginalRequest
+        rfqId="rfq-1"
+        branchId="branch-1"
+        text={text}
+        initialAttachments={initialAttachments}
+      />
     </NextIntlClientProvider>,
   );
 }
@@ -74,7 +82,7 @@ it('keeps the collapsed source section when a legacy order has no saved content'
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-it('fetches fresh links every time the section opens and offers a retry only on failure', async () => {
+it('retries a failed first read and reuses the fresh links when reopened', async () => {
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce(new Response('{}', { status: 500 }))
@@ -88,5 +96,37 @@ it('fetches fresh links every time the section opens and offers a retry only on 
   await waitFor(() => expect(screen.queryByText(messages.rfqs.originalRequest.error)).toBeNull());
   fireEvent.click(trigger);
   fireEvent.click(trigger);
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('opens with the attachments prepared by the page and refreshes aged links without dropping them', () => {
+  const fetcher = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal('fetch', fetcher);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  try {
+    renderCard(undefined, {
+      fetchedAt: now,
+      files: [
+        {
+          id: 'one',
+          name: 'lista.jpg',
+          type: 'IMAGE',
+          status: 'DONE',
+          url: 'https://storage.example/lista',
+        },
+      ],
+    });
+    const trigger = screen.getByRole('button', { name: messages.rfqs.originalRequest.title });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('img', { name: 'lista.jpg' })).toBeTruthy();
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    clock.mockReturnValue(now + 10 * 60_000);
+    fireEvent.click(trigger);
+    expect(screen.getByRole('img', { name: 'lista.jpg' })).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+  }
 });

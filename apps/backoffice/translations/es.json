@@ -1364,6 +1364,7 @@
       }
     },
     "originalRequest": {
+      "refreshing": "Actualizando enlaces…",
       "title": "Pedido original",
       "files": "Archivos recibidos",
       "download": "Descargar",
