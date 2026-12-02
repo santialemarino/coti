@@ -735,3 +735,21 @@ func (r *RFQRepository) SetFailedArchived(ctx context.Context, q Querier, accoun
 	}
 	return nil
 }
+
+// ArchiveFailedInactiveCrossAccount archives unreadable requests that have no quote.
+func (r *RFQRepository) ArchiveFailedInactiveCrossAccount(ctx context.Context, q Querier, before time.Time, limit int) (int, error) {
+	result, err := q.Exec(ctx, `WITH idle AS (
+		SELECT rfq.account_id, rfq.branch_id, rfq.id
+		FROM rfq
+		WHERE rfq.status = 'FAILED' AND rfq.archived_at IS NULL AND rfq.updated_at < $1
+		  AND NOT EXISTS (SELECT 1 FROM quote WHERE quote.account_id = rfq.account_id
+		    AND quote.branch_id = rfq.branch_id AND quote.rfq_id = rfq.id)
+		ORDER BY rfq.updated_at, rfq.id
+		LIMIT $2
+		FOR UPDATE OF rfq SKIP LOCKED
+	)
+	UPDATE rfq SET archived_at = now()
+	FROM idle
+	WHERE rfq.account_id = idle.account_id AND rfq.branch_id = idle.branch_id AND rfq.id = idle.id`, before, limit)
+	return int(result.RowsAffected()), err
+}
