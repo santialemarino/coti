@@ -39,9 +39,11 @@ const SELLER_DECISION_TONES = {
   MANUAL_OVERRIDE: 'neutral',
 } as const satisfies Record<HandlerSellerDecision, string>;
 
+const SEND_GROUP_WINDOW_SECONDS = 120;
+
 type TimelineEntry =
   | { kind: 'batch'; at: number; batch: ConversationBatch }
-  | { kind: 'send'; at: number; message: ConversationMessage };
+  | { kind: 'send'; at: number; messages: ConversationMessage[] };
 
 interface MessageListProps {
   messages: ConversationMessage[];
@@ -88,8 +90,60 @@ function MessageList({ messages }: MessageListProps) {
   );
 }
 
+interface SentGroupProps {
+  messages: ConversationMessage[];
+}
+
+function SentGroup({ messages }: SentGroupProps) {
+  const fmt = useFormatters();
+  const t = useTranslations('rfqs.detail.conversation');
+  const tChannel = useTranslations('rfqs.channels');
+  const [open, setOpen] = useState(false);
+
+  const channels = [...new Set(messages.flatMap((message) => message.channel ?? []))];
+  const sameBody = messages.every((message) => message.body === messages[0]!.body);
+
+  return (
+    <div className="flex flex-col px-3 py-2 gap-y-1 bg-accent rounded-lg">
+      <MetaList
+        className="text-paragraph-xs"
+        items={[
+          t('seller'),
+          channels.length
+            ? fmt.list(channels.map((channel) => tChannel(channel.toLowerCase())))
+            : null,
+          fmt.timestamp(messages[0]!.received_at),
+        ]}
+      />
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger className="group/message flex items-center gap-x-1 rounded-md outline-none transition-colors duration-200 ease-out-soft hover:text-primary focus-visible:text-primary active:text-primary-active disabled:pointer-events-none disabled:opacity-50 text-paragraph-xs text-foreground-muted">
+          {t(open ? 'hideMessage' : 'showMessage')}
+          <DropdownChevron className="group-focus-visible/message:animate-focus-bump-soft group-data-[state=open]/message:rotate-180" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="pt-2">
+            {sameBody ? (
+              <p className="text-paragraph-sm text-foreground whitespace-pre-line wrap-anywhere">
+                {messages[0]!.body.replaceAll(QUOTE_LINK_PLACEHOLDER, t('quoteLink'))}
+              </p>
+            ) : (
+              <MessageList messages={messages} />
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  );
+}
+
 // A batch sits where its first message arrived, so each send lands between the rounds it split.
 function timelineOf(conversation: ConversationResponse): TimelineEntry[] {
+  const customerTimes = [
+    ...conversation.batches.flatMap((batch) => batch.messages),
+    ...conversation.pending,
+  ]
+    .filter((message) => message.author === 'CLIENT')
+    .map((message) => Date.parse(message.received_at));
   const entries: TimelineEntry[] = [
     ...conversation.batches.map((batch) => ({
       kind: 'batch' as const,
@@ -99,10 +153,24 @@ function timelineOf(conversation: ConversationResponse): TimelineEntry[] {
     ...conversation.seller_messages.map((message) => ({
       kind: 'send' as const,
       at: Date.parse(message.received_at),
-      message,
+      messages: [message],
     })),
   ];
-  return entries.sort((a, b) => (a.at || 0) - (b.at || 0));
+  return entries
+    .sort((a, b) => (a.at || 0) - (b.at || 0))
+    .reduce<TimelineEntry[]>((groups, entry) => {
+      const previous = groups.at(-1);
+      if (entry.kind === 'send' && previous?.kind === 'send') {
+        const lastSentAt = Date.parse(previous.messages.at(-1)!.received_at);
+        const interrupted = customerTimes.some((at) => at >= lastSentAt && at <= entry.at);
+        if (!interrupted && entry.at - lastSentAt < SEND_GROUP_WINDOW_SECONDS * 1000) {
+          previous.messages.push(...entry.messages);
+          return groups;
+        }
+      }
+      groups.push(entry);
+      return groups;
+    }, []);
 }
 
 interface BatchOutcomeProps {
@@ -217,9 +285,12 @@ export function RfqConversation({
     <ol className="flex flex-col gap-y-4">
       {timeline.map((entry, index) =>
         entry.kind === 'send' ? (
-          <li key={`send-${entry.message.received_at}-${index}`} className="flex flex-col gap-y-3">
+          <li
+            key={`send-${entry.messages[0]!.received_at}-${index}`}
+            className="flex flex-col gap-y-3"
+          >
             {index > 0 ? <Separator /> : null}
-            <MessageList messages={[entry.message]} />
+            <SentGroup messages={entry.messages} />
           </li>
         ) : (
           <li key={entry.batch.id} className="flex flex-col gap-y-3">

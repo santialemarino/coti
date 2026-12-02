@@ -6,6 +6,11 @@ collapsed on every channel and lifecycle state; images and audio open inside tha
 Structured manual orders retain their entered lines as source text. Legacy requests without
 retained content show an unavailable state.
 
+Conversation history groups consecutive seller sends less than 120 seconds apart, unless a customer
+message interrupts them. Each entry lists its distinct delivery channels and keeps its message body
+collapsed until requested. Identical bodies appear once; different bodies retain their channel labels.
+Customer messages remain expanded.
+
 ## Recipients
 
 The seller selects a client once. Creating a provisional client uses a separate dialog prefilled
