@@ -446,7 +446,6 @@ export function RfqDetailView({
         <AppendedOrderCallout splitting={splitting} onSplit={handleSplitAppended} />
       ) : null}
 
-
       {!archived &&
       detail.order_choice &&
       (now === null || Date.parse(detail.order_choice.expires_at) > now) ? (
@@ -457,7 +456,6 @@ export function RfqDetailView({
           })}
         </Callout>
       ) : null}
-
 
       {state.originalOnSurface ? (
         <RfqOriginalRequest
