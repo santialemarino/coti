@@ -1462,6 +1462,7 @@ CREATE UNIQUE INDEX uq_inbound_channel_message_quote_message ON inbound_channel_
 CREATE INDEX idx_inbound_channel_message_open_non_order ON inbound_channel_message(account_id, branch_id, provider_received_at DESC) WHERE kind IS NOT NULL AND dismissed_at IS NULL;
 CREATE INDEX idx_rfq_branch_status ON rfq(branch_id, status);
 CREATE INDEX idx_rfq_account_branch_received ON rfq(account_id, branch_id, received_at);
+CREATE INDEX idx_rfq_account_open_created ON rfq(account_id, created_at DESC) WHERE archived_at IS NULL;
 CREATE INDEX idx_rfq_attachment_pending ON rfq_attachment(processing_status) WHERE processing_status IN ('PENDING', 'PROCESSING');
 CREATE INDEX idx_rfq_attachment_account_rfq ON rfq_attachment(account_id, rfq_id);
 
@@ -1488,6 +1489,8 @@ CREATE INDEX idx_quote_status_change_client_tag_activity
 
 CREATE INDEX idx_quote_status_change_report ON quote_status_change(account_id, new_status, changed_at, quote_id) WHERE new_status IN ('SENT', 'ACCEPTED');
 CREATE INDEX idx_quote_status_change_quote_report ON quote_status_change(account_id, quote_id, new_status, changed_at) WHERE new_status IN ('SENT', 'ACCEPTED');
+CREATE INDEX idx_rfq_status_change_rfq ON rfq_status_change(account_id, rfq_id, new_status, changed_at DESC);
+CREATE INDEX idx_quote_status_change_quote ON quote_status_change(account_id, quote_id, new_status, changed_at DESC);
 CREATE INDEX idx_quote_send_report ON quote_send(account_id, version_id, sent_at DESC) WHERE tracking_status IN ('SENT', 'DELIVERED', 'VIEWED');
 CREATE INDEX idx_client_action_report ON client_action(account_id, version_id, created_at DESC) WHERE type = 'ACCEPT';
 CREATE INDEX idx_quote_ai_generation_item_account_generation ON quote_ai_generation_item(account_id, generation_id);
