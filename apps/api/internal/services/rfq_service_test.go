@@ -443,6 +443,10 @@ func testRFQConfig() config.RFQConfig {
 	}
 }
 
+func (f *fakeRFQDB) InTenantReadTx(ctx context.Context, tenant domain.Tenant, fn func(repository.Querier) error) error {
+	return f.InTenantTx(ctx, tenant, fn)
+}
+
 type fakeRFQDB struct {
 	scopes             []uuid.UUID
 	activeTransactions int
@@ -1132,6 +1136,10 @@ func (f *fakeQuoteDrafts) GetByID(
 		return nil, f.quoteByIDErr
 	}
 	return f.quoteByID, nil
+}
+
+func (f *fakeQuoteDrafts) ReadCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return f.GetCurrentVersion(ctx, q, accountID, branchID, quoteID)
 }
 
 func (f *fakeQuoteDrafts) GetCurrentVersion(

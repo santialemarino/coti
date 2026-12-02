@@ -53,6 +53,7 @@ type CreateRfqResponse struct {
 
 // RfqListItemResponse is one row of the RFQ list the Backoffice dashboard consumes.
 type RfqListItemResponse struct {
+	Revision       int64      `json:"revision"`
 	ID             uuid.UUID  `json:"id"`
 	ClientID       *uuid.UUID `json:"client_id"`
 	Client         *string    `json:"client"`
@@ -205,6 +206,7 @@ type RFQOrderChoiceResponse struct {
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
+	Revision         int64                   `json:"revision"`
 	OrderChoice      *RFQOrderChoiceResponse `json:"order_choice,omitempty"`
 	SplitFrom        *SplitOrderResponse     `json:"split_from,omitempty"`
 	IntakeAppendedAt *time.Time              `json:"intake_appended_at,omitempty"`

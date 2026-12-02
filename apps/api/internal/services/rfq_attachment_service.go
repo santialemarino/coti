@@ -64,13 +64,21 @@ func (s *RFQAttachmentService) List(
 	var stored []domain.RFQAttachment
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var listErr error
-		stored, listErr = s.attachments.ListByRFQ(ctx, q, tenant.AccountID, tenant.BranchID, rfqID)
+		stored, listErr = s.readForLinks(ctx, q, tenant, rfqID)
 		return listErr
 	})
 	if err != nil {
 		return nil, err
 	}
 
+	return s.signLinks(ctx, stored)
+}
+
+func (s *RFQAttachmentService) readForLinks(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID) ([]domain.RFQAttachment, error) {
+	return s.attachments.ListByRFQ(ctx, q, tenant.AccountID, tenant.BranchID, rfqID)
+}
+
+func (s *RFQAttachmentService) signLinks(ctx context.Context, stored []domain.RFQAttachment) ([]domain.AttachmentLink, error) {
 	// Signing runs outside the transaction: the local adapter touches the filesystem and the
 	// bucket one signs in memory, and neither belongs inside a database transaction.
 	links := make([]domain.AttachmentLink, 0, len(stored))

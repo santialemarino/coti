@@ -1,5 +1,8 @@
 # The plain-text RFQ pipeline
 
+The database maintains an order revision independently of activity timestamps. Queue rows and
+order details expose that revision. Detail projections read from one consistent tenant snapshot.
+
 What happens between a client's informal message and a quote a seller can review. One text goes in;
 one `quote` in `DRAFT`, its first unfrozen `quote_version`, and one `quote_item` per material come
 out, each line carrying the product it matched, how confident that is, why its quantity is what it

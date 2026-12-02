@@ -57,6 +57,10 @@ func (f *fakeDB) InTenantTx(_ context.Context, tenant domain.Tenant, fn func(rep
 	return fn(nil)
 }
 
+func (f *fakeDB) InTenantReadTx(ctx context.Context, tenant domain.Tenant, fn func(repository.Querier) error) error {
+	return f.InTenantTx(ctx, tenant, fn)
+}
+
 func (f *fakeDB) CrossAccount() repository.Querier { return nil }
 
 type fakeUsers struct {

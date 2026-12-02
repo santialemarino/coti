@@ -31,6 +31,7 @@ export function normalizeRfqStatus(status: string): RfqStatus {
 export type RfqChannel = 'whatsapp' | 'email' | 'webapp' | 'manual_entry';
 
 export interface RfqRecord {
+  revision?: number;
   id: string;
   quoteNumber: number | null;
   client: string;
@@ -105,6 +106,7 @@ interface CustomerReplyRaw {
 
 // Raw shape returned by GET /v1/rfqs; mapListItem turns it into an RfqRecord.
 export interface RfqListItem {
+  revision?: number;
   id: string;
   quote_number: number | null;
   client: string | null;
@@ -140,6 +142,7 @@ export interface RfqListItem {
 export function mapListItem(item: RfqListItem): RfqRecord {
   return {
     id: item.id,
+    revision: item.revision,
     quoteNumber: item.quote_number,
     client: item.client ?? '',
     createdAt: item.created_at,
@@ -184,6 +187,7 @@ export function formatRfqReference(quoteNumber: number | null | undefined): stri
 
 // Raw shape returned by GET /v1/rfqs/:rfqId — the detail view projection.
 export interface RfqDetailResponse {
+  revision?: number;
   // The order exactly as it arrived, on every channel.
   originalText?: string;
   publicRequest?: PublicRfqRequest;

@@ -607,6 +607,7 @@ func toRfqResponse(r domain.RFQ) dto.RfqResponse {
 
 func toListItemResponse(item domain.RfqListItem) dto.RfqListItemResponse {
 	return dto.RfqListItemResponse{
+		Revision:          item.Revision,
 		ID:                item.ID,
 		ClientID:          item.ClientID,
 		Client:            item.ClientLabel,
@@ -888,6 +889,7 @@ func toRfqDetailResponse(
 	detail domain.RfqDetail, highConfidence decimal.Decimal,
 ) dto.RfqDetailResponse {
 	resp := dto.RfqDetailResponse{
+		Revision:             detail.Rfq.Revision,
 		Rfq:                  toListItemResponse(detail.Rfq),
 		OriginalText:         detail.OriginalText,
 		InboundWhatsAppPhone: detail.InboundWhatsAppPhone,

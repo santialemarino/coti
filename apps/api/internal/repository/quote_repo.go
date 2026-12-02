@@ -509,20 +509,20 @@ func (r *QuoteRepository) SetExpiry(
 	return nil
 }
 
-// GetCurrentVersion loads the version the quote points at. Returns domain.ErrNotFound when the
-// quote is absent, sits in another branch, or points at nothing. The branch is in the predicate
-// because quoteID reaches this from a request, and row level security guards only the account.
-func (r *QuoteRepository) GetCurrentVersion(
-	ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID,
-) (*domain.QuoteVersion, error) {
-	return scanQuoteVersion(q.QueryRow(ctx,
-		`SELECT `+quoteVersionColumns+`
-		 FROM quote_version
-		 WHERE account_id = $1
-		   AND id = (SELECT current_version_id FROM quote
-		             WHERE account_id = $1 AND branch_id = $2 AND id = $3)
-		 FOR UPDATE`,
-		accountID, branchID, quoteID))
+const currentQuoteVersionSQL = `SELECT ` + quoteVersionColumns + `
+  FROM quote_version
+  WHERE account_id = $1 AND id = (
+    SELECT current_version_id FROM quote WHERE account_id = $1 AND branch_id = $2 AND id = $3
+  )`
+
+// ReadCurrentVersion loads the current version in a read snapshot.
+func (r *QuoteRepository) ReadCurrentVersion(ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return scanQuoteVersion(q.QueryRow(ctx, currentQuoteVersionSQL, accountID, branchID, quoteID))
+}
+
+// GetCurrentVersion locks the current version of the scoped quote for a write.
+func (r *QuoteRepository) GetCurrentVersion(ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return scanQuoteVersion(q.QueryRow(ctx, currentQuoteVersionSQL+" FOR UPDATE", accountID, branchID, quoteID))
 }
 
 // GetPreviousVersion loads the newest frozen version older than the given number for

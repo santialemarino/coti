@@ -196,7 +196,7 @@ func (r *RFQRepository) GetByRFQID(
 }
 
 // rfqListColumns is one order as the list and the detail read it; scanRfqListItem scans it.
-const rfqListColumns = `r.id, r.client_id,
+const rfqListColumns = `r.id, r.client_id, COALESCE(rv.revision, 0),
 		        COALESCE(cl.name, r.client_label), r.created_at,
 		        activity.waiting_since, activity.last_activity_at,
 		        activity.last_activity_at < now() - $7::interval,
@@ -224,6 +224,7 @@ const rfqListColumns = `r.id, r.client_id,
 // rfqListJoins reaches every table rfqListColumns reads. It binds the invoice environment at $5 and
 // the record-only reply reasons at $6; rfqListColumns binds the stale interval at $7.
 var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.account_id
+		 LEFT JOIN rfq_revision rv ON rv.account_id = r.account_id AND rv.rfq_id = r.id
 		 JOIN account a ON a.id = r.account_id
 		 LEFT JOIN client cl ON cl.id = r.client_id AND cl.account_id = r.account_id
 		 LEFT JOIN quote q ON q.rfq_id = r.id AND q.account_id = r.account_id
@@ -371,7 +372,7 @@ func scanRfqListItem(row pgx.Row) (*domain.RfqListItem, error) {
 	var replyReason, replyAcceptance *string
 	var replyAt *time.Time
 	if err := row.Scan(
-		&item.ID, &item.ClientID,
+		&item.ID, &item.ClientID, &item.Revision,
 		&item.ClientLabel, &item.CreatedAt,
 		&item.WaitingSince, &item.LastActivityAt, &item.Stale,
 		&item.Channel, &item.SellerID, &item.SellerName,
