@@ -189,9 +189,15 @@ function renderDashboard(records: RfqRecord[] = RFQS) {
 }
 
 // The dashboard as the page mounts it: on the list the provider holds, so a re-read reaches it.
-function ConnectedDashboard() {
+function ConnectedDashboard({ initialStatusFilter }: { initialStatusFilter?: string }) {
   const { records } = useRfqList();
-  return <RfqDashboard initialRecords={records} activeBranchId={null} />;
+  return (
+    <RfqDashboard
+      initialRecords={records}
+      activeBranchId={null}
+      initialStatusFilter={initialStatusFilter}
+    />
+  );
 }
 
 // Renders the dashboard with explicit roles; useful for assign flow tests.
@@ -329,6 +335,61 @@ describe('RfqDashboard archived filter', () => {
     await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
     expect(view.queryByText(copy.list.archived.loading)).toBeNull();
     expect(view.queryByText('#01')).toBeNull();
+  });
+
+  // The rail's link into the archive opens the table already filtered to it.
+  it('opens on the archive when the link asks for it', async () => {
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
+    const view = render(
+      <NextIntlClientProvider
+        locale="es"
+        messages={messages}
+        timeZone="America/Argentina/Buenos_Aires"
+      >
+        <RfqListProvider
+          hasQueue
+          records={RFQS}
+          activeBranchId={null}
+          userName="Ana"
+          userId="me"
+          isAdmin
+        >
+          <ConnectedDashboard initialStatusFilter="ARCHIVED" />
+        </RfqListProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(fetchQueue).toHaveBeenCalledExactlyOnceWith(true);
+    await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
+    expect(view.queryByText('#01')).toBeNull();
+  });
+
+  it('ignores a status the table does not know', () => {
+    const view = render(
+      <NextIntlClientProvider
+        locale="es"
+        messages={messages}
+        timeZone="America/Argentina/Buenos_Aires"
+      >
+        <RfqListProvider
+          hasQueue
+          records={RFQS}
+          activeBranchId={null}
+          userName="Ana"
+          userId="me"
+          isAdmin
+        >
+          <ConnectedDashboard initialStatusFilter="NOPE" />
+        </RfqListProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(fetchQueue).not.toHaveBeenCalled();
+    expect(view.getByText('#01')).toBeTruthy();
   });
 
   it('says the archive could not be read, and reads it again on request', async () => {
