@@ -225,6 +225,56 @@ describe('RfqSidebarList closing', () => {
     ).toBeTruthy();
   });
 
+  // A closed outcome has nothing left to do, so its heading counts every card it holds.
+  it('counts every closed sale and rejection, stale ones included', () => {
+    renderClosing([
+      sale('done', 31, { paidAt: PAID_AT, saleComplete: true }),
+      sale('old', 32, { paidAt: PAID_AT, saleComplete: true, stale: true }),
+      { ...order('lost', 33, 'REJECTED'), stale: true },
+    ]);
+
+    expect(within(stackGroup(stacks.COMPLETED)).getByRole('heading').textContent).toBe(
+      `${stacks.COMPLETED}2`,
+    );
+    expect(within(stackGroup(copy.status.REJECTED)).getByRole('heading').textContent).toBe(
+      `${copy.status.REJECTED}1`,
+    );
+  });
+
+  // The rail holds the archive's last days; the rest is reached through the table.
+  it('keeps only the recent archive in the rail and links to the older one', () => {
+    const archived = (id: string, quoteNumber: number, stale: boolean): RfqRecord => ({
+      ...order(id, quoteNumber, 'SENT'),
+      archived: true,
+      stale,
+    });
+    renderClosing([
+      archived('new', 41, false),
+      archived('old1', 42, true),
+      archived('old2', 43, true),
+    ]);
+
+    const archive = stackGroup(stacks.ARCHIVED);
+    expect(within(archive).getByRole('heading').textContent).toBe(`${stacks.ARCHIVED}1`);
+    expect(within(archive).queryByRole('link')).toBeNull();
+
+    fireEvent.click(within(archive).getByRole('button', { name: copy.list.groups.show }));
+    expect(within(archive).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(archive).getByText('#41')).toBeTruthy();
+    expect(within(archive).queryByText('#42')).toBeNull();
+    const older = within(archive).getByRole('link', { name: 'Ver los 2 archivados anteriores' });
+    expect(older.getAttribute('href')).toBe(ROUTES.rfqsArchived);
+  });
+
+  it('offers no link when the whole archive is recent', () => {
+    renderClosing([{ ...order('new', 41, 'SENT'), archived: true }]);
+    const archive = stackGroup(stacks.ARCHIVED);
+
+    fireEvent.click(within(archive).getByRole('button', { name: copy.list.groups.show }));
+    expect(within(archive).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(archive).queryByRole('link')).toBeNull();
+  });
+
   it('offers an unpaid sale its payment, and opens the confirmation without opening the order', async () => {
     renderClosing([sale('open', 41)], false);
 

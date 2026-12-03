@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 
@@ -14,6 +15,7 @@ import {
 } from '@/app/(protected)/rfqs/_components/rfq-queue-groups';
 import { STATUS_DOT } from '@/app/(protected)/rfqs/_components/rfq-status-badge';
 import type { SaleNextStep } from '@/app/(protected)/rfqs/_components/sale-closure';
+import { ROUTES } from '@/config/routes';
 import type { RfqRecord } from '@/lib/api/rfqs';
 
 // Cards that show behind the top of a folded stack, and how far each one shows below the last.
@@ -73,10 +75,15 @@ export function RfqQueueGroup({
   const headingId = useId();
   const listId = useId();
 
-  const { stack, records } = group;
-  const count = records.filter((record) => !record.stale).length;
-  const showCount = stack !== 'RECEIVED';
+  const { stack } = group;
   const foldsAway = FOLDED_STACKS.has(stack);
+  // The archive keeps only its last days in the rail; the rest is one link away, in the table.
+  const records =
+    stack === 'ARCHIVED' ? group.records.filter((record) => !record.stale) : group.records;
+  const olderArchived = group.records.length - records.length;
+  // Work stacks count what is still fresh; a closed outcome counts every card it holds.
+  const count = foldsAway ? records.length : records.filter((record) => !record.stale).length;
+  const showCount = stack !== 'RECEIVED';
   const stackable = !foldsAway && records.length > 1;
   const stacked = stackable && !expanded;
   const peeks = Math.min(records.length - 1, PEEK_COUNT);
@@ -176,6 +183,14 @@ export function RfqQueueGroup({
           })}
         </AnimatePresence>
       </motion.ul>
+      {expanded && olderArchived > 0 ? (
+        <Link
+          href={ROUTES.rfqsArchived}
+          className="self-start px-3 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:text-foreground focus-visible:text-foreground text-paragraph-mini-medium text-foreground-muted"
+        >
+          {t('list.groups.olderArchived', { count: olderArchived })}
+        </Link>
+      ) : null}
     </motion.div>
   );
 }
