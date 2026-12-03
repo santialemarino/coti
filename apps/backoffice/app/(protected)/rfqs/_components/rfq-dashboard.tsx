@@ -80,6 +80,7 @@ import {
 import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
+import { useMenuTooltip } from '@/hooks/use-menu-tooltip';
 import { errorCodeOf } from '@/lib/api/errors';
 import {
   formatRfqReference,
@@ -347,6 +348,7 @@ function RowActions({
   closingBusy,
 }: RowActionsProps) {
   const t = useTranslations('rfqs');
+  const menuTooltip = useMenuTooltip();
   const archived = rfq.archived === true;
   const reference = formatRfqReference(rfq.quoteNumber) ?? t('list.numberPending');
 
@@ -360,8 +362,8 @@ function RowActions({
   if (closing.length > 0) {
     const menuLabel = t('list.closing.menu', { id: reference });
     return (
-      <DropdownMenu>
-        <Tooltip>
+      <DropdownMenu {...menuTooltip.menu}>
+        <Tooltip {...menuTooltip.tooltip}>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <Button
@@ -376,7 +378,7 @@ function RowActions({
           </TooltipTrigger>
           <TooltipContent>{menuLabel}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" {...menuTooltip.content}>
           {closing.map((action) => {
             const Icon = CLOSING_ICON[action];
             return (
