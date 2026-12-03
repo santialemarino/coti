@@ -45,10 +45,17 @@ services:
       - key: CONVERSATION_AUTO_ACCEPT_MAX_WORDS
         scope: RUN_TIME
         value: '8'
-      # Wait for follow-up messages before reading a WhatsApp order, up to five minutes total.
+      # Read a customer's reply 15 s after their last message, checking every 5 s.
+      - key: CONVERSATION_WINDOW_RESET_SECONDS
+        scope: RUN_TIME
+        value: '15'
+      - key: CONVERSATION_TICKER_SECONDS
+        scope: RUN_TIME
+        value: '5'
+      # Wait 15 s for follow-up messages before reading a WhatsApp order, up to five minutes total.
       - key: RFQ_INTAKE_WINDOW_IDLE_SECONDS
         scope: RUN_TIME
-        value: '90'
+        value: '15'
       - key: RFQ_INTAKE_WINDOW_MAX_SECONDS
         scope: RUN_TIME
         value: '300'
