@@ -273,7 +273,7 @@ func TestSaleClosure_ReactivationNeedsTheMarkTakenBack(t *testing.T) {
 		}
 	}
 	reactivate := request{method: http.MethodPost, path: quotePath(sale.quoteID, "reactivate"), token: token, branch: branch,
-		body: map[string]any{"mode": "RESEND"}}
+		body: map[string]any{"mode": "RESEND"}, ifMatch: quoteIfMatch(t, e, accountID, sale.quoteID)}
 
 	rec := e.do(t, reactivate)
 	if row := e.closureOf(t, sale.quoteID); rec.Code != http.StatusConflict || errorCode(t, rec) != string(domain.CodeQuoteAlreadyPaid) ||
@@ -284,6 +284,7 @@ func TestSaleClosure_ReactivationNeedsTheMarkTakenBack(t *testing.T) {
 	if rec := e.do(t, request{method: http.MethodDelete, path: quotePath(sale.quoteID, "payment"), token: token, branch: branch}); rec.Code != http.StatusOK {
 		t.Fatalf("unmark: status = %d, body = %s", rec.Code, rec.Body)
 	}
+	reactivate.ifMatch = quoteIfMatch(t, e, accountID, sale.quoteID)
 	rec = e.do(t, reactivate)
 	if row := e.closureOf(t, sale.quoteID); rec.Code != http.StatusOK || row.status != "QUOTED" || row.waivedAt != nil || row.waivedBy != nil {
 		t.Fatalf("unpaid: status = %d, body = %s, row = %+v, want QUOTED with the waiver cleared", rec.Code, rec.Body, row)
