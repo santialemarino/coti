@@ -93,7 +93,8 @@ type RfqListItemResponse struct {
 	// AcceptanceUnconfirmed is an acceptance read from the customer's reply waiting for the seller.
 	AcceptanceUnconfirmed bool `json:"acceptance_unconfirmed"`
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; null when none.
-	CustomerReply *CustomerReplyResponse `json:"customer_reply"`
+	CustomerReply        *CustomerReplyResponse `json:"customer_reply"`
+	UnreadHeldMaterialAt *time.Time             `json:"unread_held_material_at,omitempty"`
 	// ViewedAt is when the customer first saw a delivery of the quote; null until they did.
 	ViewedAt *time.Time `json:"viewed_at"`
 	// ExpiresAt is when the latest sent delivery expires; null until one was sent.
@@ -107,6 +108,11 @@ type CustomerReplyResponse struct {
 	Reason          string    `json:"reason" enums:"CUSTOMER_ACCEPTS,CUSTOMER_REJECTS,CUSTOMER_QUESTION,NO_REQUEST"`
 	ReplyAcceptance *string   `json:"reply_acceptance" enums:"SIGNAL"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+// ReadHeldMaterialRequest identifies the newest material the seller saw.
+type ReadHeldMaterialRequest struct {
+	SeenThrough time.Time `json:"seen_through" binding:"required"`
 }
 
 // ReadCustomerReplyRequest names the newest reply the seller saw: later ones stay unread.

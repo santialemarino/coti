@@ -243,6 +243,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, h Handlers, auth Auth, rl R
 	rfqs.PUT("/:rfqId/archive", h.Rfq.SetFailedArchived)
 	rfqs.POST("/:rfqId/split-appended", h.Rfq.SplitAppended)
 	rfqs.POST("/:rfqId/name-suggestion/dismiss", h.Rfq.DismissNameSuggestion)
+	rfqs.POST("/:rfqId/held-material/read", h.Rfq.ReadHeldMaterial)
 	rfqs.GET("/:rfqId/attachments", h.RFQAttachment.List)
 	rfqs.POST("/:rfqId/attachments", h.RFQAttachment.Upload)
 	inbound := verified.Group("/inbound-messages")

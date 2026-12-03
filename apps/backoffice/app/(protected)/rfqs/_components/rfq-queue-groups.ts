@@ -61,13 +61,19 @@ export interface QueueStatusGroup {
 export function queueStackOf(
   record: Pick<
     RfqRecord,
-    'status' | 'saleComplete' | 'archived' | 'acceptanceUnconfirmed' | 'customerReply'
+    | 'status'
+    | 'saleComplete'
+    | 'archived'
+    | 'acceptanceUnconfirmed'
+    | 'customerReply'
+    | 'unreadHeldMaterialAt'
   >,
 ): QueueStack {
   if (record.archived) return 'ARCHIVED';
+  if (record.status === 'ACCEPTED' && record.acceptanceUnconfirmed) return 'ACCEPTANCE_TO_CONFIRM';
+  if (record.unreadHeldMaterialAt) return 'CUSTOMER_WROTE';
   if (record.status === 'SENT' && record.customerReply) return 'CUSTOMER_WROTE';
   if (record.status !== 'ACCEPTED') return record.status;
-  if (record.acceptanceUnconfirmed) return 'ACCEPTANCE_TO_CONFIRM';
   return record.saleComplete ? 'COMPLETED' : 'TO_CLOSE';
 }
 

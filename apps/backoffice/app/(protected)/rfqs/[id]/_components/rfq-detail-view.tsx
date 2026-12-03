@@ -33,6 +33,7 @@ import {
   discardAIChanges,
   fetchRfqDetail,
   generateQuote,
+  readHeldMaterial,
   setFailedRfqArchived,
   setQuoteArchived,
   splitAppendedRfq,
@@ -206,6 +207,22 @@ export function RfqDetailView({
   );
 
   const queueRecord = records.find((record) => record.id === detail.rfq.id);
+  const orderId = detail.rfq.id;
+  const heldMaterialAt = detail.rfq.unread_held_material_at;
+  useEffect(() => {
+    if (!heldMaterialAt) return;
+    let active = true;
+    void readHeldMaterial(orderId, branchId, heldMaterialAt)
+      .then(() => {
+        if (active) void refreshDetail(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [orderId, branchId, heldMaterialAt, refreshDetail]);
+
+  const queueHeldMaterialAt = queueRecord?.unreadHeldMaterialAt;
   const queueStatus = queueRecord?.status;
   const queueReplyAt = queueRecord?.customerReply?.createdAt;
   const replyAt = customerReply?.createdAt;
@@ -215,6 +232,7 @@ export function RfqDetailView({
     if (queueStatus === undefined) return;
     if (
       queueStatus !== rfqStatus ||
+      Boolean(queueHeldMaterialAt && queueHeldMaterialAt !== heldMaterialAt) ||
       queueReplyAt !== replyAt ||
       queueAcceptance !== acceptanceUnconfirmed ||
       queueFollowup !== detail.rfq.needs_followup
@@ -223,6 +241,8 @@ export function RfqDetailView({
     }
   }, [
     queueStatus,
+    queueHeldMaterialAt,
+    heldMaterialAt,
     queueReplyAt,
     queueAcceptance,
     queueFollowup,

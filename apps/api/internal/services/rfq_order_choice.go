@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,6 +15,19 @@ import (
 func (s *RFQService) WithOrderChoices(choices *WhatsAppOrderChoices) *RFQService {
 	s.orderChoices = choices
 	return s
+}
+
+// MarkHeldMaterialSeen clears the unread marker through the timestamp the seller saw.
+func (s *RFQService) MarkHeldMaterialSeen(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID, seenThrough time.Time) error {
+	if err := requireBranch(tenant, "marking held material seen"); err != nil {
+		return err
+	}
+	if s.orderChoices == nil {
+		return domain.ErrNotConfigured
+	}
+	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+		return s.orderChoices.store.MarkHeldMaterialSeen(ctx, q, tenant, rfqID, seenThrough)
+	})
 }
 
 func (s *RFQService) foldPreviousOrder(ctx context.Context, tenant domain.Tenant, rfq *domain.RFQ, blocks []domain.Content) (bool, error) {

@@ -171,7 +171,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 			if err := e.db.CrossAccount().QueryRow(ctx, `SELECT current_status,needs_followup FROM quote WHERE id=$1`, previous).Scan(&status, &flagged); err != nil {
 				t.Fatal(err)
 			}
-			if status != string(tc.status) || !flagged {
+			if status != string(tc.status) || flagged == asks {
 				t.Fatalf("previous = %s, followup=%v", status, flagged)
 			}
 			tenant := domain.Tenant{AccountID: account, BranchID: branch}
@@ -183,6 +183,58 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				return err
 			}); err != nil {
 				t.Fatal(err)
+			}
+			if asks && tc.status == domain.QuoteStatusSent {
+				var previousRFQ uuid.UUID
+				if err := e.db.CrossAccount().QueryRow(ctx, "SELECT rfq_id FROM quote WHERE id=$1", previous).Scan(&previousRFQ); err != nil {
+					t.Fatal(err)
+				}
+				admin := domain.Tenant{AccountID: account, BranchID: branch, Role: domain.UserRoleAdmin}
+				orderChoiceRepo := repository.NewWhatsAppOrderChoiceRepository()
+				unread := func() *time.Time {
+					t.Helper()
+					var at *time.Time
+					if err := e.db.InTenantTx(ctx, admin, func(q repository.Querier) error {
+						record, err := rfqRepo.GetByRFQID(ctx, q, admin, previousRFQ, domain.ARCAEnvironmentHomologation, 7*24*time.Hour)
+						if err == nil {
+							at = record.UnreadHeldMaterialAt
+						}
+						return err
+					}); err != nil {
+						t.Fatal(err)
+					}
+					return at
+				}
+				mark := func(scope domain.Tenant, at time.Time) {
+					t.Helper()
+					if err := e.db.InTenantTx(ctx, scope, func(q repository.Querier) error {
+						return orderChoiceRepo.MarkHeldMaterialSeen(ctx, q, scope, previousRFQ, at)
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				first := unread()
+				if first == nil {
+					t.Fatal("held material was absent from the previous order")
+				}
+				if err := inbound.Ingest(ctx, []domain.InboundTextMessage{whatsAppReply(channel, "choice-more", conversationSender, "3 bolsas de cal")}); err != nil {
+					t.Fatal(err)
+				}
+				mark(admin, *first)
+				second := unread()
+				if second == nil || !second.After(*first) {
+					t.Fatal("marking the old notice cleared the new material")
+				}
+				other := admin
+				other.BranchID = uuid.New()
+				mark(other, *second)
+				if unread() == nil {
+					t.Fatal("another branch cleared the notice")
+				}
+				mark(admin, *second)
+				if unread() != nil {
+					t.Fatal("opening the order left the notice unread")
+				}
 			}
 			reply := whatsAppReply(channel, "choice-answer", conversationSender, tc.reply)
 			if asks {

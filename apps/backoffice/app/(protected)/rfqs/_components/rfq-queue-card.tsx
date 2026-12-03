@@ -61,6 +61,8 @@ export function RfqQueueCard({
     rfq.status === 'SENT' && rfq.customerReply ? customerReplyKind(rfq.customerReply) : null;
   // Null on the server: what the time decides renders in the browser only, in the seller's day.
   const now = useNow();
+  const heldAge =
+    rfq.unreadHeldMaterialAt && now !== null ? elapsedSince(rfq.unreadHeldMaterialAt, now) : null;
   const age = now === null ? null : elapsedSince(rfq.createdAt, now);
   const sent = rfq.status === 'SENT' && !behind && now !== null;
   const seen = sent && rfq.viewedAt && now !== null ? elapsedSince(rfq.viewedAt, now) : null;
@@ -133,6 +135,12 @@ export function RfqQueueCard({
           {reply ? (
             <Badge tone={CUSTOMER_REPLY_TONES[reply]} size="sm">
               {t(`list.reply.${reply}`)}
+            </Badge>
+          ) : null}
+          {rfq.unreadHeldMaterialAt ? (
+            <Badge tone="brand" size="sm">
+              {t('list.groups.stacks.CUSTOMER_WROTE')}
+              {heldAge ? ' · ' + t('list.age.' + heldAge.unit, { count: heldAge.count }) : null}
             </Badge>
           ) : null}
           {rfq.reviewCount > 0 ? (

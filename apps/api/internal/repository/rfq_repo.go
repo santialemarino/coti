@@ -218,7 +218,7 @@ const rfqListColumns = `r.id, r.client_id, COALESCE(rv.revision, 0),
 		        COALESCE(lines.to_review, 0),
 		        ` + rfqClosureColumns + `,
 		        q.acceptance_unconfirmed_at IS NOT NULL,
-		        reply.reason, reply.reply_acceptance, reply.created_at,
+		        reply.reason, reply.reply_acceptance, reply.created_at, held.latest_at,
 		        delivery.viewed_at, delivery.expires_at, operation.last_status`
 
 // rfqListJoins reaches every table rfqListColumns reads. It binds the invoice environment at $5 and
@@ -234,8 +234,18 @@ var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.acc
 		 ` + rfqCurrentLineCounts + `
 		 ` + rfqClosureJoins + `
 		 ` + rfqCustomerReply + `
+		 ` + rfqHeldMaterial + `
 		 ` + rfqDelivery + `
 		 ` + rfqActivity
+
+const rfqHeldMaterial = `LEFT JOIN LATERAL (
+		   SELECT max(COALESCE(choice.last_material_at, choice.created_at)) AS latest_at
+		   FROM whatsapp_order_choice choice
+		   WHERE choice.account_id = r.account_id AND choice.branch_id = r.branch_id AND choice.quote_id = q.id
+		     AND q.archived_at IS NULL AND q.current_status IN ('DRAFT', 'QUOTED', 'SENT', 'CHANGE_REQUESTED', 'ACCEPTED')
+		     AND ` + waitingChoice + `
+		     AND (choice.seller_seen_at IS NULL OR choice.seller_seen_at < COALESCE(choice.last_material_at, choice.created_at))
+		 ) held ON TRUE`
 
 // rfqActivity separates state waiting from writes and counts replies that leave the quote unchanged.
 const rfqActivity = `LEFT JOIN LATERAL (
@@ -382,10 +392,13 @@ func scanRfqListItem(row pgx.Row) (*domain.RfqListItem, error) {
 		&item.ItemCount, &item.ReviewCount,
 		&item.Closure.PaidAt, &item.Closure.PaidBy, &item.Closure.InvoiceWaivedAt,
 		&item.Closure.InvoiceWaivedBy, &item.Closure.Invoiced, &item.Closure.InvoicePending, &item.Closure.InvoicingEnabled,
-		&item.AcceptanceUnconfirmed, &replyReason, &replyAcceptance, &replyAt,
+		&item.AcceptanceUnconfirmed, &replyReason, &replyAcceptance, &replyAt, &item.UnreadHeldMaterialAt,
 		&item.ViewedAt, &item.ExpiresAt, &item.LastDeliveryStatus,
 	); err != nil {
 		return nil, err
+	}
+	if item.SaleComplete() {
+		item.UnreadHeldMaterialAt = nil
 	}
 	if !total.IsZero() {
 		s := total.String()

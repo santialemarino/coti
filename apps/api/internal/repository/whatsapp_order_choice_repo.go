@@ -102,6 +102,30 @@ func (r *WhatsAppOrderChoiceRepository) MarkPromptSent(ctx context.Context, q Qu
 	return err
 }
 
+const waitingChoice = `choice.status = 'WAITING' AND choice.prompt_sent_at IS NOT NULL AND choice.expires_at > now()`
+
+// RecordHeldMaterial raises a fresh unread signal for additional material in the waiting choice.
+func (r *WhatsAppOrderChoiceRepository) RecordHeldMaterial(ctx context.Context, q Querier, tenant domain.Tenant, rfqID uuid.UUID) error {
+	_, err := q.Exec(ctx, `UPDATE whatsapp_order_choice SET last_material_at = clock_timestamp()
+		WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3 AND status = 'WAITING'`, tenant.AccountID, tenant.BranchID, rfqID)
+	return err
+}
+
+// MarkHeldMaterialSeen records the timestamp the seller saw, leaving later arrivals unread.
+func (r *WhatsAppOrderChoiceRepository) MarkHeldMaterialSeen(ctx context.Context, q Querier, tenant domain.Tenant, rfqID uuid.UUID, seenThrough time.Time) error {
+	_, err := q.Exec(ctx, `UPDATE whatsapp_order_choice choice
+		SET seller_seen_at = COALESCE(choice.last_material_at, choice.created_at)
+		FROM quote qt
+		WHERE qt.account_id = $1 AND qt.branch_id = $2 AND qt.rfq_id = $3
+		  AND ($4::uuid IS NULL OR qt.seller_id = $4 OR qt.seller_id IS NULL)
+		  AND choice.account_id = qt.account_id AND choice.branch_id = qt.branch_id AND choice.quote_id = qt.id
+		  AND `+waitingChoice+`
+		  AND COALESCE(choice.last_material_at, choice.created_at) <= $5
+		  AND (choice.seller_seen_at IS NULL OR choice.seller_seen_at < COALESCE(choice.last_material_at, choice.created_at))`,
+		tenant.AccountID, tenant.BranchID, rfqID, sellerParam(tenant), seenThrough)
+	return err
+}
+
 // FlagIncoming makes newly retained information visible in the seller's follow-up queue.
 func (r *WhatsAppOrderChoiceRepository) FlagIncoming(ctx context.Context, q Querier, tenant domain.Tenant, quoteID uuid.UUID) error {
 	_, err := q.Exec(ctx, `UPDATE quote SET needs_followup = TRUE, followup_flagged_at = now()

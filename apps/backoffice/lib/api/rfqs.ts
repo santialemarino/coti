@@ -71,6 +71,7 @@ export interface RfqRecord {
   saleComplete: boolean;
   // An acceptance read from the customer's reply that waits for the seller's confirmation.
   acceptanceUnconfirmed?: boolean;
+  unreadHeldMaterialAt?: string | null;
   // The latest unread reply that left a sent quote as it was; null when there is none.
   customerReply?: CustomerReply | null;
   // When the customer first saw a delivery of the quote; null until they did.
@@ -133,6 +134,7 @@ export interface RfqListItem {
   invoice_pending: boolean;
   sale_complete: boolean;
   acceptance_unconfirmed?: boolean;
+  unread_held_material_at?: string | null;
   customer_reply?: CustomerReplyRaw | null;
   viewed_at?: string | null;
   expires_at?: string | null;
@@ -165,6 +167,7 @@ export function mapListItem(item: RfqListItem): RfqRecord {
     invoicePending: item.invoice_pending,
     saleComplete: item.sale_complete,
     acceptanceUnconfirmed: item.acceptance_unconfirmed ?? false,
+    unreadHeldMaterialAt: item.unread_held_material_at ?? null,
     customerReply: item.customer_reply
       ? {
           reason: item.customer_reply.reason,

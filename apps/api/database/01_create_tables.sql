@@ -2132,6 +2132,8 @@ CREATE TABLE whatsapp_order_choice (
   status whatsapp_order_choice_status NOT NULL DEFAULT 'WAITING',
   prompt_sent_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ NOT NULL,
+  last_material_at TIMESTAMPTZ,
+  seller_seen_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   FOREIGN KEY (account_id, rfq_id) REFERENCES rfq(account_id, id) ON DELETE CASCADE,
   FOREIGN KEY (account_id, branch_id, quote_id) REFERENCES quote(account_id, branch_id, id),
@@ -2139,6 +2141,8 @@ CREATE TABLE whatsapp_order_choice (
 );
 CREATE UNIQUE INDEX uq_whatsapp_order_choice_waiting
   ON whatsapp_order_choice(account_id, branch_id, channel_id, sender_id) WHERE status = 'WAITING';
+CREATE INDEX idx_whatsapp_order_choice_waiting_quote
+  ON whatsapp_order_choice(account_id, branch_id, quote_id) WHERE status = 'WAITING';
 ALTER TABLE whatsapp_order_choice ENABLE ROW LEVEL SECURITY;
 CREATE POLICY whatsapp_order_choice_account_isolation ON whatsapp_order_choice
   USING (account_id = app_current_account_id()) WITH CHECK (account_id = app_current_account_id());
