@@ -679,6 +679,8 @@ definitions:
         $ref: '#/definitions/dto.ClientActivityResponse'
       client:
         $ref: '#/definitions/dto.ClientResponse'
+      deletable:
+        type: boolean
       excluded_tags:
         items:
           $ref: '#/definitions/dto.ClientTagResponse'

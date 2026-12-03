@@ -13450,6 +13450,9 @@ const docTemplate = `{
                 "client": {
                     "$ref": "#/definitions/dto.ClientResponse"
                 },
+                "deletable": {
+                    "type": "boolean"
+                },
                 "excluded_tags": {
                     "type": "array",
                     "items": {

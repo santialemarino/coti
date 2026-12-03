@@ -2361,6 +2361,15 @@
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
+    "completion": {
+      "title": "Ficha provisional",
+      "description": "Se creó sola cuando el cliente escribió. Completala para que el saludo y las facturas salgan bien.",
+      "namePending": "Nombre por confirmar",
+      "noEmail": "Sin correo",
+      "noPhone": "Sin WhatsApp",
+      "noAccount": "Sin cuenta en el portal",
+      "rename": "Corregir nombre"
+    },
     "actions": { "more": "Más acciones para {name}" },
     "unnamed": "Cliente sin nombre",
     "noPhone": "Sin teléfono",
