@@ -40,20 +40,24 @@ func NewQuoteDiscountRepository() *QuoteDiscountRepository {
 	return &QuoteDiscountRepository{}
 }
 
+const quoteDiscountsByVersionSQL = `SELECT ` + quoteDiscountColumnsPrefixed + `
+		 FROM quote_discount qd
+		 LEFT JOIN promotion p ON p.account_id = qd.account_id AND p.id = qd.promotion_id
+		 WHERE qd.account_id = $1 AND qd.quote_version_id = $2
+		 ORDER BY qd.created_at DESC, qd.id DESC`
+
 // ListByVersionID loads every discount application on a version, newest to oldest.
 func (r *QuoteDiscountRepository) ListByVersionID(
 	ctx context.Context, q Querier, accountID, versionID uuid.UUID,
 ) ([]domain.QuoteDiscount, error) {
-	rows, err := q.Query(ctx,
-		`SELECT `+quoteDiscountColumnsPrefixed+`
-		 FROM quote_discount qd
-		 LEFT JOIN promotion p ON p.account_id = qd.account_id AND p.id = qd.promotion_id
-		 WHERE qd.account_id = $1 AND qd.quote_version_id = $2
-		 ORDER BY qd.created_at DESC, qd.id DESC`,
-		accountID, versionID)
+	rows, err := q.Query(ctx, quoteDiscountsByVersionSQL, accountID, versionID)
 	if err != nil {
 		return nil, err
 	}
+	return scanQuoteDiscounts(rows)
+}
+
+func scanQuoteDiscounts(rows pgx.Rows) ([]domain.QuoteDiscount, error) {
 	defer rows.Close()
 
 	var discounts []domain.QuoteDiscount

@@ -15,6 +15,11 @@ use the tracer. Background work without a measurement scope incurs no counter wo
 Counters are atomic and isolated between requests; SQL text and arguments are never
 retained or logged by the tracer. No configuration variable is required.
 
+Seller order detail pipelines its header and quote reads inside one tenant-scoped snapshot. The API
+logs `db_batches` alongside `db_queries`, which still counts statements. `db_time` counts the elapsed
+time of each batch once. The 2026-12-02 deployed baseline before batching was 27–28 statements and
+2.37–3.59 s of database time across six successful detail requests.
+
 `BEGIN`, tenant `set_config`, `COMMIT` and explicit `ROLLBACK` count as statements.
 Query duration includes result consumption until rows are closed, but excludes pool
 acquisition. Concurrent durations are summed and can exceed request latency. The
