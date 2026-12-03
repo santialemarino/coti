@@ -2176,7 +2176,7 @@ BEGIN
     SELECT item.version_id INTO version_id FROM quote_item item
     WHERE item.account_id = owner_id AND item.id = (source_row->>'quote_item_id')::uuid;
   ELSIF source_table = 'quote_discount_item' THEN
-    SELECT discount.version_id INTO version_id FROM quote_discount discount
+    SELECT discount.quote_version_id INTO version_id FROM quote_discount discount
     WHERE discount.account_id = owner_id AND discount.id = (source_row->>'quote_discount_id')::uuid;
   END IF;
 

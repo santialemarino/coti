@@ -219,8 +219,9 @@ read together; provider failures retain the existing reclaim delay.
 
 What the window gathered decides what follows:
 
-- **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
-  for an unknown sender, the name question), in one message. The acknowledgement refers to the entire order and is sent once.
+- The closed WhatsApp intake window earns one receipt before attachment processing starts. An unknown
+  sender gets the name question in the same reply. Unreadable files and non-orders receive the same
+  receipt because a seller still reviews their messages.
 - **No material and no file** (a greeting or a question) is filed as a message that is not an order,
   and the order the window opened is removed.
 - **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.
@@ -439,6 +440,16 @@ stores the filled text, link left out, in the quote's conversation):
   ```
 
   `{{1}}` supplier, `{{2}}` the seller's follow-up text (at most 700 characters), `{{3}}` the link.
+
+In WhatsApp Manager, create the Utility templates as `coti_quote` and `coti_followup` in
+Spanish (Argentina), code `es_AR`. Provide sample values for each body parameter and a sample PDF
+for the quote's document header. Every supplier WABA that sends outside the service window needs
+its own approved copies under these same app-wide names.
+
+After both templates show Approved in the target WABA, set `WHATSAPP_QUOTE_TEMPLATE=coti_quote`
+and `WHATSAPP_FOLLOWUP_TEMPLATE=coti_followup` in the API deployment and mirror both values in
+the deployment specs. Verify the quote's PDF and the follow-up text with a test recipient outside
+the service window. See [Meta's template reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/).
 
 The check happens again just before dispatch, so a send whose window closed in between still gets
 the template; one that closes after Meta accepted the text comes back as error `131047` (see

@@ -79,13 +79,13 @@ func (j *AttachmentExtractionJob) WithHold(hold attachmentHold) *AttachmentExtra
 	return j
 }
 
-// intakeCloser answers the sender of an order a WhatsApp intake window gathered, once it is read.
+// intakeCloser finds a closed window and sends the receipt for its gathered messages.
 type intakeCloser interface {
 	IntakeWindow(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.IntakeWindow, error)
-	CloseIntake(ctx context.Context, window domain.IntakeWindow, outcome domain.AttachmentFoldOutcome) error
+	Acknowledge(ctx context.Context, window domain.IntakeWindow) error
 }
 
-// WithIntake has the sweep send a gathered order's fixed replies once it reads the order.
+// WithIntake enables the fixed receipt before attachment processing.
 func (j *AttachmentExtractionJob) WithIntake(intake intakeCloser) *AttachmentExtractionJob {
 	j.intake = intake
 	return j
@@ -119,17 +119,42 @@ func (j *AttachmentExtractionJob) Run(ctx context.Context,
 	if err != nil {
 		return report, err
 	}
+	failedReceipts := j.acknowledgeWindows(ctx, orders)
 	earlier := j.earlierReadings(ctx, q, orders)
 
 	var failures error
 	for _, order := range orders {
-		changed, orderErr := j.processOrder(ctx, q, order, earlier[order[0].RFQID])
+		changed, orderErr := j.processOrder(ctx, q, order, earlier[order[0].RFQID], failedReceipts[order[0].RFQID])
 		report.Changed += changed
 		if orderErr != nil {
 			failures = errors.Join(failures, orderErr)
 		}
 	}
 	return report, failures
+}
+
+func (j *AttachmentExtractionJob) acknowledgeWindows(ctx context.Context, orders [][]domain.ClaimedAttachment) map[uuid.UUID]*domain.IntakeWindow {
+	if j.intake == nil {
+		return nil
+	}
+
+	failed := make(map[uuid.UUID]*domain.IntakeWindow)
+	for _, order := range orders {
+		source := order[0]
+		tenant := domain.Tenant{AccountID: source.AccountID, BranchID: source.BranchID}
+		window, err := j.intake.IntakeWindow(ctx, tenant, source.RFQID)
+		if err != nil {
+			j.log.WarnContext(ctx, "intake window unavailable", slog.Any("error", err))
+			continue
+		}
+		if window != nil {
+			if err := j.intake.Acknowledge(ctx, *window); err != nil {
+				j.log.WarnContext(ctx, "intake receipt not sent", slog.Any("error", err))
+				failed[source.RFQID] = window
+			}
+		}
+	}
+	return failed
 }
 
 // withoutHeld drops the orders the hold says are still taking material.
@@ -193,7 +218,7 @@ func (j *AttachmentExtractionJob) earlierReadings(ctx context.Context, q reposit
  * the queue for a later firing.
  */
 func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository.Querier,
-	order []domain.ClaimedAttachment, earlier []domain.RFQAttachment) (int, error) {
+	order []domain.ClaimedAttachment, earlier []domain.RFQAttachment, retryReceipt *domain.IntakeWindow) (int, error) {
 	tenant := domain.Tenant{AccountID: order[0].AccountID, BranchID: order[0].BranchID}
 	ctx = domain.WithAIRFQ(domain.WithAIAccount(ctx, tenant), order[0].RFQID)
 
@@ -224,12 +249,10 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 	}
 
 	blocks, extracted, previous := orderMaterial(read, earlier)
-	// Read before the fold, which removes the window of an order that turns out not to be one.
-	var window *domain.IntakeWindow
-	if j.intake != nil {
-		var windowErr error
-		if window, windowErr = j.intake.IntakeWindow(ctx, tenant, order[0].RFQID); windowErr != nil {
-			j.log.WarnContext(ctx, "intake window unavailable", slog.Any("error", windowErr))
+	// A non-order fold removes its source, so retry while the receipt can still be claimed.
+	if retryReceipt != nil {
+		if err := j.intake.Acknowledge(ctx, *retryReceipt); err != nil {
+			j.log.WarnContext(ctx, "intake receipt retry not sent", slog.Any("error", err))
 		}
 	}
 	var outcome domain.AttachmentFoldOutcome
@@ -249,12 +272,6 @@ func (j *AttachmentExtractionJob) processOrder(ctx context.Context, q repository
 	}
 	j.log.InfoContext(ctx, "order attachments read", slog.String("rfq_id", order[0].RFQID.String()),
 		slog.Int("attachments", len(order)), slog.String("outcome", string(outcome)))
-	if window != nil {
-		// The reply is a courtesy: failing to send it never puts the order back in the queue.
-		if err := j.intake.CloseIntake(ctx, *window, outcome); err != nil {
-			j.log.WarnContext(ctx, "intake replies not sent", slog.Any("error", err))
-		}
-	}
 
 	for _, item := range read {
 		var text *string

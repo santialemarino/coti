@@ -35,13 +35,19 @@ interface ClientNameEditorProps {
   clientId: string;
   name: string | null;
   registered: boolean;
+  editButtonId?: string;
 }
 
 /*
  * A provisional profile often keeps the WhatsApp display name it arrived with, so the seller can
  * correct it in place. A registered profile's name is its customer's, so it only says so.
  */
-export function ClientNameEditor({ clientId, name, registered }: ClientNameEditorProps) {
+export function ClientNameEditor({
+  clientId,
+  name,
+  registered,
+  editButtonId,
+}: ClientNameEditorProps) {
   const router = useRouter();
   const t = useTranslations('clients.rename');
   const tErrors = useTranslations('common.form.errors');
@@ -176,6 +182,7 @@ export function ClientNameEditor({ clientId, name, registered }: ClientNameEdito
                   }}
                   icon={PencilIcon}
                   label={t('edit')}
+                  id={editButtonId}
                   onClick={open}
                 />
               )}
