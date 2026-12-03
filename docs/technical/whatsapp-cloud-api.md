@@ -441,6 +441,16 @@ stores the filled text, link left out, in the quote's conversation):
 
   `{{1}}` supplier, `{{2}}` the seller's follow-up text (at most 700 characters), `{{3}}` the link.
 
+In WhatsApp Manager, create the Utility templates as `coti_quote` and `coti_followup` in
+Spanish (Argentina), code `es_AR`. Provide sample values for each body parameter and a sample PDF
+for the quote's document header. Every supplier WABA that sends outside the service window needs
+its own approved copies under these same app-wide names.
+
+After both templates show Approved in the target WABA, set `WHATSAPP_QUOTE_TEMPLATE=coti_quote`
+and `WHATSAPP_FOLLOWUP_TEMPLATE=coti_followup` in the API deployment and mirror both values in
+the deployment specs. Verify the quote's PDF and the follow-up text with a test recipient outside
+the service window. See [Meta's template reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/).
+
 The check happens again just before dispatch, so a send whose window closed in between still gets
 the template; one that closes after Meta accepted the text comes back as error `131047` (see
 [delivery statuses](#delivery-statuses)).
