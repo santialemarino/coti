@@ -191,6 +191,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				}
 				admin := domain.Tenant{AccountID: account, BranchID: branch, Role: domain.UserRoleAdmin}
 				orderChoiceRepo := repository.NewWhatsAppOrderChoiceRepository()
+				var lastActivity time.Time
 				unread := func() *time.Time {
 					t.Helper()
 					var at *time.Time
@@ -198,6 +199,7 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 						record, err := rfqRepo.GetByRFQID(ctx, q, admin, previousRFQ, domain.ARCAEnvironmentHomologation, 7*24*time.Hour)
 						if err == nil {
 							at = record.UnreadHeldMaterialAt
+							lastActivity = record.LastActivityAt
 						}
 						return err
 					}); err != nil {
@@ -234,6 +236,9 @@ func TestWhatsAppOrderChoice_CustomerSelectionRetainsAndRoutesSources(t *testing
 				mark(admin, *second)
 				if unread() != nil {
 					t.Fatal("opening the order left the notice unread")
+				}
+				if lastActivity.Before(*second) {
+					t.Fatal("reading the notice removed the arrival from order activity")
 				}
 			}
 			reply := whatsAppReply(channel, "choice-answer", conversationSender, tc.reply)

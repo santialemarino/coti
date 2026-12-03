@@ -239,12 +239,14 @@ var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.acc
 		 ` + rfqActivity
 
 const rfqHeldMaterial = `LEFT JOIN LATERAL (
-		   SELECT max(COALESCE(choice.last_material_at, choice.created_at)) AS latest_at
+		   SELECT max(COALESCE(choice.last_material_at, choice.created_at)) AS latest_material_at,
+		          max(COALESCE(choice.last_material_at, choice.created_at)) FILTER (
+		            WHERE choice.seller_seen_at IS NULL OR choice.seller_seen_at < COALESCE(choice.last_material_at, choice.created_at)
+		          ) AS latest_at
 		   FROM whatsapp_order_choice choice
 		   WHERE choice.account_id = r.account_id AND choice.branch_id = r.branch_id AND choice.quote_id = q.id
 		     AND q.archived_at IS NULL AND q.current_status IN ('DRAFT', 'QUOTED', 'SENT', 'CHANGE_REQUESTED', 'ACCEPTED')
 		     AND ` + waitingChoice + `
-		     AND (choice.seller_seen_at IS NULL OR choice.seller_seen_at < COALESCE(choice.last_material_at, choice.created_at))
 		 ) held ON TRUE`
 
 // rfqActivity separates state waiting from writes and counts replies that leave the quote unchanged.
@@ -256,7 +258,7 @@ const rfqActivity = `LEFT JOIN LATERAL (
              ELSE COALESCE((SELECT max(sc.changed_at) FROM quote_status_change sc
                WHERE sc.account_id = q.account_id AND sc.quote_id = q.id AND sc.new_status = q.current_status), q.created_at)
            END AS waiting_since,
-           GREATEST(r.updated_at, q.updated_at, (SELECT max(m.received_at) FROM quote_message m
+           GREATEST(r.updated_at, q.updated_at, held.latest_material_at, (SELECT max(m.received_at) FROM quote_message m
              WHERE m.account_id = q.account_id AND m.quote_id = q.id AND m.author_type = 'CLIENT')) AS last_activity_at
          ) activity ON TRUE`
 
