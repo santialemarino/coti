@@ -28,9 +28,8 @@ interface RfqSidebarListProps {
 
 /*
  * The queue rail: the open orders grouped by who has to act, every group folded into a stack until
- * it is opened, and the closed outcomes folded away at the foot. Archived orders are left out — they
- * are archived precisely so they stop appearing here; the dashboard's status filter is where they
- * are found again.
+ * it is opened, and the closed outcomes folded away at the foot. The archive keeps only its last
+ * days here; the table's status filter holds the rest, one link away.
  *
  * The column outlives navigation, so which groups are open survives moving between orders and
  * sections; a reload folds them all again but the open order's.

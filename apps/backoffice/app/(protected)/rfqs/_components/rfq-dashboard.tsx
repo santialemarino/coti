@@ -417,10 +417,13 @@ export function RfqDashboard({
   initialRecords,
   activeBranchId,
   activeRfqId,
+  initialStatusFilter = null,
 }: {
   initialRecords: RfqRecord[];
   activeBranchId: string | null;
   activeRfqId?: string | null;
+  /* A status from the link that opened the table, such as the rail's way into the archive. */
+  initialStatusFilter?: string | null;
 }) {
   const router = useRouter();
   const fmt = useFormatters();
@@ -489,7 +492,11 @@ export function RfqDashboard({
    * lifecycle state — to the seller reading the list it is one more thing an order can be, and
    * keeping it out of the picker is what made archived orders unreachable.
    */
-  const [statusFilter, setStatusFilter] = useState<StatusFilterValue[]>([]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilterValue[]>(() =>
+    STATUS_FILTER_VALUES.includes(initialStatusFilter as StatusFilterValue)
+      ? [initialStatusFilter as StatusFilterValue]
+      : [],
+  );
   const [channelFilter, setChannelFilter] = useState<RfqChannel | 'all'>('all');
   const [branchFilter, setBranchFilter] = useState<string | 'all'>('all');
   const [sellerFilter, setSellerFilter] = useState<string | 'all'>('all');
@@ -502,6 +509,13 @@ export function RfqDashboard({
   // Rows whose closing write is in flight, and the sale a closing confirmation is open for.
   const [closingRows, setClosingRows] = useState<ReadonlySet<string>>(new Set());
   const [closingTarget, setClosingTarget] = useState<ClosingTarget | null>(null);
+
+  // Once the status the link asked for is changed or cleared, the address stops asking for it.
+  useEffect(() => {
+    if (!initialStatusFilter) return;
+    if (statusFilter.length === 1 && statusFilter[0] === initialStatusFilter) return;
+    router.replace(ROUTES.rfqs, { scroll: false });
+  }, [initialStatusFilter, router, statusFilter]);
 
   // Any criterion change starts over at the first page, or a stale page number would point nowhere.
   useEffect(() => {
