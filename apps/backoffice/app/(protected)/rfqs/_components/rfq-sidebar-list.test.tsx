@@ -266,6 +266,17 @@ describe('RfqSidebarList closing', () => {
     expect(older.getAttribute('href')).toBe(ROUTES.rfqsArchived);
   });
 
+  it('shows the link straight away when the whole archive is older', () => {
+    renderClosing([{ ...order('old', 42, 'SENT'), archived: true, stale: true }]);
+    const archive = stackGroup(stacks.ARCHIVED);
+
+    expect(within(archive).getByRole('heading').textContent).toBe(`${stacks.ARCHIVED}0`);
+    expect(within(archive).queryByRole('button', { name: copy.list.groups.show })).toBeNull();
+    expect(
+      within(archive).getByRole('link', { name: 'Ver 1 archivado anterior' }).getAttribute('href'),
+    ).toBe(ROUTES.rfqsArchived);
+  });
+
   it('offers no link when the whole archive is recent', () => {
     renderClosing([{ ...order('new', 41, 'SENT'), archived: true }]);
     const archive = stackGroup(stacks.ARCHIVED);

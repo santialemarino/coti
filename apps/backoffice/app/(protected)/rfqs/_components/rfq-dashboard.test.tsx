@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RfqDashboard } from '@/app/(protected)/rfqs/_components/rfq-dashboard';
 import { RfqListProvider, useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
+import { ROUTES } from '@/config/routes';
 import { ApiError } from '@/lib/api/errors';
 import type { RfqRecord } from '@/lib/api/rfqs';
 import messages from '@/translations/es.json';
 
-const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ unstable_rethrow: vi.fn(), useRouter: () => router }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -218,6 +219,28 @@ function renderAs(
   );
 }
 
+// Renders the table as the rail's link opens it, with a status asked for in the address.
+function renderOn(initialStatusFilter: string) {
+  return render(
+    <NextIntlClientProvider
+      locale="es"
+      messages={messages}
+      timeZone="America/Argentina/Buenos_Aires"
+    >
+      <RfqListProvider
+        hasQueue
+        records={RFQS}
+        activeBranchId={null}
+        userName="Ana"
+        userId="me"
+        isAdmin
+      >
+        <ConnectedDashboard initialStatusFilter={initialStatusFilter} />
+      </RfqListProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
 /* Opens the status picker and reads the count the option carries, e.g. "Cotizado (2)". */
 async function statusCount(view: ReturnType<typeof render>, label: string): Promise<number> {
   fireEvent.click(view.getByRole('combobox', { name: copy.list.filters.status }));
@@ -344,49 +367,30 @@ describe('RfqDashboard archived filter', () => {
       records: [...RFQS, ARCHIVED],
       etag: null,
     });
-    const view = render(
-      <NextIntlClientProvider
-        locale="es"
-        messages={messages}
-        timeZone="America/Argentina/Buenos_Aires"
-      >
-        <RfqListProvider
-          hasQueue
-          records={RFQS}
-          activeBranchId={null}
-          userName="Ana"
-          userId="me"
-          isAdmin
-        >
-          <ConnectedDashboard initialStatusFilter="ARCHIVED" />
-        </RfqListProvider>
-      </NextIntlClientProvider>,
-    );
+    const view = renderOn('ARCHIVED');
 
     expect(fetchQueue).toHaveBeenCalledExactlyOnceWith(true);
     await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
     expect(view.queryByText('#01')).toBeNull();
   });
 
+  it('drops the status from the address once the filter is cleared', async () => {
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
+    const view = renderOn('ARCHIVED');
+    await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
+    expect(router.replace).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole('button', { name: copy.list.filters.clear }));
+
+    expect(router.replace).toHaveBeenCalledWith(ROUTES.rfqs, { scroll: false });
+  });
+
   it('ignores a status the table does not know', () => {
-    const view = render(
-      <NextIntlClientProvider
-        locale="es"
-        messages={messages}
-        timeZone="America/Argentina/Buenos_Aires"
-      >
-        <RfqListProvider
-          hasQueue
-          records={RFQS}
-          activeBranchId={null}
-          userName="Ana"
-          userId="me"
-          isAdmin
-        >
-          <ConnectedDashboard initialStatusFilter="NOPE" />
-        </RfqListProvider>
-      </NextIntlClientProvider>,
-    );
+    const view = renderOn('NOPE');
 
     expect(fetchQueue).not.toHaveBeenCalled();
     expect(view.getByText('#01')).toBeTruthy();

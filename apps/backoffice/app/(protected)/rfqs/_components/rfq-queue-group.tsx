@@ -81,6 +81,9 @@ export function RfqQueueGroup({
   const records =
     stack === 'ARCHIVED' ? group.records.filter((record) => !record.stale) : group.records;
   const olderArchived = group.records.length - records.length;
+  // With nothing recent to unfold, the archive shows its way to the table straight away.
+  const onlyOlder = olderArchived > 0 && records.length === 0;
+  const showOlder = olderArchived > 0 && (expanded || onlyOlder);
   // Work stacks count what is still fresh; a closed outcome counts every card it holds.
   const count = foldsAway ? records.length : records.filter((record) => !record.stale).length;
   const showCount = stack !== 'RECEIVED';
@@ -111,7 +114,7 @@ export function RfqQueueGroup({
           {label}
           {showCount ? <span className="text-foreground-subtle tabular-nums">{count}</span> : null}
         </h3>
-        {stackable || foldsAway ? (
+        {(stackable || foldsAway) && !onlyOlder ? (
           <button
             type="button"
             aria-expanded={expanded}
@@ -183,14 +186,25 @@ export function RfqQueueGroup({
           })}
         </AnimatePresence>
       </motion.ul>
-      {expanded && olderArchived > 0 ? (
-        <Link
-          href={ROUTES.rfqsArchived}
-          className="self-start px-3 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:text-foreground focus-visible:text-foreground text-paragraph-mini-medium text-foreground-muted"
-        >
-          {t('list.groups.olderArchived', { count: olderArchived })}
-        </Link>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {showOlder ? (
+          <motion.div
+            key="older-archived"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : MOTION.fast }}
+            className="self-start"
+          >
+            <Link
+              href={ROUTES.rfqsArchived}
+              className="px-3 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:text-foreground focus-visible:text-foreground focus-visible:underline underline-offset-2 text-paragraph-mini-medium text-foreground-muted"
+            >
+              {t('list.groups.olderArchived', { count: olderArchived })}
+            </Link>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </motion.div>
   );
 }

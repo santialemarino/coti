@@ -510,6 +510,13 @@ export function RfqDashboard({
   const [closingRows, setClosingRows] = useState<ReadonlySet<string>>(new Set());
   const [closingTarget, setClosingTarget] = useState<ClosingTarget | null>(null);
 
+  // Once the status the link asked for is changed or cleared, the address stops asking for it.
+  useEffect(() => {
+    if (!initialStatusFilter) return;
+    if (statusFilter.length === 1 && statusFilter[0] === initialStatusFilter) return;
+    router.replace(ROUTES.rfqs, { scroll: false });
+  }, [initialStatusFilter, router, statusFilter]);
+
   // Any criterion change starts over at the first page, or a stale page number would point nowhere.
   useEffect(() => {
     setPage(1);
