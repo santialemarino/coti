@@ -77,9 +77,9 @@ import {
   SaleClosureDialogs,
   type ClosingTarget,
 } from '@/app/(protected)/rfqs/_components/sale-closure-dialogs';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
-import { usePendingRouter } from '@/hooks/use-pending-router';
 import { errorCodeOf } from '@/lib/api/errors';
 import {
   formatRfqReference,
@@ -421,7 +421,6 @@ export function RfqDashboard({
   activeRfqId?: string | null;
 }) {
   const router = useRouter();
-  const pendingRouter = usePendingRouter();
   const fmt = useFormatters();
   const t = useTranslations('rfqs');
   const tCommon = useTranslations('common');
@@ -1069,36 +1068,12 @@ export function RfqDashboard({
                 const ChannelIcon = CHANNEL_ICON[rfq.channel];
                 const reference = formatRfqReference(rfq.quoteNumber);
                 return (
-                  <TableRow
+                  <LinkTableRow
                     key={rfq.id}
-                    role="link"
-                    tabIndex={0}
-                    aria-label={t('list.openRow', {
-                      id: reference ?? t('list.numberPending'),
-                    })}
-                    /*
-                     * React sends a portalled child's events up the React tree, not the DOM one, so
-                     * a click on a dropdown item rendered from inside this row arrives here with a
-                     * target that is nowhere near it. Containment is the test that holds; asking
-                     * what the target is misses every menu item and navigates on an archive.
-                     */
-                    onClick={(event) => {
-                      const target = event.target as HTMLElement;
-                      if (!event.currentTarget.contains(target)) return;
-                      if (target.closest('button, a, input, label, [role="menuitem"]')) return;
-                      pendingRouter.push(ROUTES.rfqsDetail(rfq.id));
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.target !== event.currentTarget || event.key !== 'Enter') return;
-                      event.preventDefault();
-                      pendingRouter.push(ROUTES.rfqsDetail(rfq.id));
-                    }}
+                    href={ROUTES.rfqsDetail(rfq.id)}
+                    label={t('list.openRow', { id: reference ?? t('list.numberPending') })}
                     data-state={selected.has(rfq.id) ? 'selected' : undefined}
-                    interactive
-                    className={cn(
-                      'outline-none active:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/45',
-                      rfq.id === activeRfqId && 'bg-accent hover:bg-accent',
-                    )}
+                    className={cn(rfq.id === activeRfqId && 'bg-accent hover:bg-accent')}
                   >
                     <TableCell kind="select">
                       <Checkbox
@@ -1187,7 +1162,7 @@ export function RfqDashboard({
                         />
                       </div>
                     </TableCell>
-                  </TableRow>
+                  </LinkTableRow>
                 );
               })
             )}

@@ -23,6 +23,7 @@ import {
 } from '@repo/ui/components';
 import { useHeldWhileClosed } from '@repo/ui/hooks';
 import { IssueInvoiceDialog } from '@/app/(protected)/rfqs/_components/issue-invoice-dialog';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { errorCodeOf } from '@/lib/api/errors';
@@ -106,7 +107,7 @@ export function PendingInvoicesTable({ sales, showBranch }: PendingInvoicesTable
             {visible.map((sale) => {
               const reference = formatRfqReference(sale.quoteNumber) ?? '';
               return (
-                <TableRow key={sale.quoteId}>
+                <LinkTableRow key={sale.quoteId} href={ROUTES.rfqsDetail(sale.rfqId)}>
                   <TableCell kind="short">
                     <InlineLink asChild>
                       <Link href={ROUTES.rfqsDetail(sale.rfqId)}>{reference}</Link>
@@ -152,7 +153,7 @@ export function PendingInvoicesTable({ sales, showBranch }: PendingInvoicesTable
                       </PendingButton>
                     </div>
                   </TableCell>
-                </TableRow>
+                </LinkTableRow>
               );
             })}
           </TableBody>

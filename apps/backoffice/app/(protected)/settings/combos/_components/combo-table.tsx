@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@repo/ui/components';
 import { setComboActive } from '@/app/(protected)/settings/combos/actions';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { usePendingRouter } from '@/hooks/use-pending-router';
@@ -91,7 +92,7 @@ export function ComboTable({ combos, branches }: ComboTableProps) {
             />
           ) : (
             combos.map((combo) => (
-              <TableRow key={combo.id}>
+              <LinkTableRow key={combo.id} href={ROUTES.comboEdit(combo.id)}>
                 <TableCell className="text-paragraph-sm-medium text-foreground">
                   {combo.name}
                 </TableCell>
@@ -126,7 +127,7 @@ export function ComboTable({ combos, branches }: ComboTableProps) {
                     />
                   </div>
                 </TableCell>
-              </TableRow>
+              </LinkTableRow>
             ))
           )}
         </TableBody>

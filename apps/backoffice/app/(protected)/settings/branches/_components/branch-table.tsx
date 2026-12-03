@@ -30,6 +30,7 @@ import {
   reopenBranch,
 } from '@/app/(protected)/settings/branches/actions';
 import type { BranchValues } from '@/app/(protected)/settings/branches/form-schema';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import type { Branch } from '@/lib/api/branches';
@@ -152,7 +153,10 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
             />
           ) : (
             branches.map((branch) => (
-              <TableRow key={branch.id}>
+              <LinkTableRow
+                key={branch.id}
+                href={branch.isActive ? ROUTES.branchDetail(branch.id) : undefined}
+              >
                 <TableCell className="whitespace-nowrap text-paragraph-sm-medium text-foreground">
                   {branch.isActive ? (
                     <InlineLink asChild>
@@ -199,7 +203,7 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
                     )}
                   </div>
                 </TableCell>
-              </TableRow>
+              </LinkTableRow>
             ))
           )}
         </TableBody>
