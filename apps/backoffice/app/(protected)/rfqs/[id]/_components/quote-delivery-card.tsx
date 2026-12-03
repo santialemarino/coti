@@ -33,14 +33,14 @@ interface QuoteDeliveryCardProps {
   showSummary?: boolean;
 }
 
+// The statuses whose current version is the one the customer received.
+const SENT_VERSION_STATUSES: ReadonlySet<string> = new Set(['SENT', 'ACCEPTED', 'REJECTED']);
+
 /*
  * The quotation itself, as a thing the seller can act on: its reference, its version and status,
  * and the link the customer actually received. The link is the last one the public app will serve —
  * a FAILED or PENDING attempt never reached the client, and a re-send mints a token of its own.
  */
-// The statuses whose current version is the one the customer received.
-const SENT_VERSION_STATUSES: ReadonlySet<string> = new Set(['SENT', 'ACCEPTED', 'REJECTED']);
-
 export function QuoteDeliveryCard({
   detail,
   onSent,
