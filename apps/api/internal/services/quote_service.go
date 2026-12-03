@@ -226,8 +226,8 @@ func (s *QuoteService) priceMaterialsInTx(ctx context.Context, q repository.Quer
 			return nil, err
 		}
 	}
-	// The candidates ride back with the lines: valuation does not change which line is
-	// flagged, and the seller reviews the gaps and the choices on one screen.
+	// The candidates ride back with the lines: valuation flags no line, and the seller reviews
+	// the gaps and the choices on one screen.
 	candidates, err := s.quotes.ListAlternativesByItemIDs(ctx, q, tenant.AccountID,
 		quoteItemIDs(items))
 	if err != nil {
