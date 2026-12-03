@@ -1407,6 +1407,7 @@
       "since": "Requiere seguimiento · desde el {date}"
     },
     "list": {
+      "stale": "{days, plural, one {Sin movimiento hace # día} other {Sin movimiento hace # días}}",
       "title": "Pedidos",
       "caption": "Pedidos de cotización recibidos",
       "create": "Crear pedido",
@@ -2360,6 +2361,16 @@
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
+    "completion": {
+      "title": "Ficha provisional",
+      "description": "Se creó sola cuando el cliente escribió. Completala para que el saludo y las facturas salgan bien.",
+      "namePending": "Nombre por confirmar",
+      "noEmail": "Sin correo",
+      "noPhone": "Sin WhatsApp",
+      "noAccount": "Sin cuenta en el portal",
+      "rename": "Corregir nombre"
+    },
+    "actions": { "more": "Más acciones para {name}" },
     "unnamed": "Cliente sin nombre",
     "noPhone": "Sin teléfono",
     "noSales": "Sin ventas",
@@ -2385,6 +2396,9 @@
       "description": "Probá con otro nombre, contacto o tag."
     },
     "profile": {
+      "withAccount": "Con cuenta",
+      "activityTitle": "Actividad",
+      "purchases": "Compras",
       "description": "Datos de contacto, información fiscal, tags e historial comercial.",
       "descriptionWithoutFiscal": "Datos de contacto, tags e historial comercial.",
       "contactTitle": "Datos de contacto",
@@ -2421,6 +2435,7 @@
       "title": "Tags",
       "none": "Sin tags",
       "selected": "{total, plural, one {# seleccionado} other {# seleccionados}}",
+      "emptyHint": "Todavía no hay tags. Creá uno para agrupar clientes.",
       "newPlaceholder": "Crear un tag reutilizable",
       "create": "Crear",
       "creating": "Creando…",

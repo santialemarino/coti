@@ -97,6 +97,8 @@ type ContactReplyContext struct {
 	Subject   string
 	// ReceivedRFQ is the order this message opened or joined, which earns the receipt acknowledgement.
 	ReceivedRFQ *uuid.UUID
+	// RetryReceipt releases a failed receipt claim for the intake sweep to retry.
+	RetryReceipt bool
 }
 
 // ConversationSender is who wrote a conversation message and through which channel.

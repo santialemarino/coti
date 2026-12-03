@@ -24,6 +24,7 @@ type clientProfileRepository interface {
 	LockNewClientContacts(context.Context, repository.Querier, uuid.UUID, domain.NewClient) error
 	DestinationsBelongToAnotherClient(context.Context, repository.Querier, uuid.UUID, *uuid.UUID, []string, []string) (bool, error)
 	Delete(context.Context, repository.Querier, uuid.UUID, uuid.UUID) error
+	CanDelete(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error)
 	GetActivity(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (domain.ClientActivity, error)
 	UpdateNotes(context.Context, repository.Querier, uuid.UUID, uuid.UUID, *string) (*domain.Client, error)
 	GetRequestContact(context.Context, repository.Querier, uuid.UUID, uuid.UUID, uuid.UUID) (*domain.ClientContactHints, error)
@@ -200,7 +201,14 @@ func (s *ClientService) GetClient(
 		if err != nil {
 			return err
 		}
-		profile = &domain.ClientProfile{Activity: activity, Client: *client, Registered: registered, NamePending: namePending, Tags: nonNilTags(append(byClient[clientID], automatic[clientID].Applied...)),
+		deletable := false
+		if tenant.IsAdmin() && !registered {
+			deletable, err = s.clients.CanDelete(ctx, q, tenant.AccountID, clientID)
+			if err != nil {
+				return err
+			}
+		}
+		profile = &domain.ClientProfile{Deletable: deletable, Activity: activity, Client: *client, Registered: registered, NamePending: namePending, Tags: nonNilTags(append(byClient[clientID], automatic[clientID].Applied...)),
 			ExcludedTags: nonNilTags(automatic[clientID].Excluded), Sales: sales}
 		return nil
 	})

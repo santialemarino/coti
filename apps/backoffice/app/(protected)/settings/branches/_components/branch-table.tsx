@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '@repo/ui/components';
+import { cn } from '@repo/ui/lib';
 import { BranchFormDialog } from '@/app/(protected)/settings/branches/_components/branch-form-dialog';
 import {
   closeBranch,
@@ -126,10 +127,19 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
             <TableHead kind="text">{t('table.name')}</TableHead>
             <TableHead kind="text">{t('table.address')}</TableHead>
             <TableHead kind="text">{t('table.contact')}</TableHead>
-            <TableHead kind="count">{t('table.expiry')}</TableHead>
-            <TableHead kind="count">{t('billing.pointOfSale')}</TableHead>
-            <TableHead kind="status">{t('table.status')}</TableHead>
-            <TableHead kind="actionsWide">{t('table.actions')}</TableHead>
+            {/* The short columns hug their content so the text columns keep one line. */}
+            <TableHead kind="count" className="w-px min-w-0">
+              {t('table.expiry')}
+            </TableHead>
+            <TableHead kind="count" className="w-px min-w-0">
+              {t('billing.pointOfSale')}
+            </TableHead>
+            <TableHead kind="status" className="w-px min-w-0">
+              {t('table.status')}
+            </TableHead>
+            <TableHead kind="actions" className="w-px min-w-0">
+              {t('table.actions')}
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -143,7 +153,7 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
           ) : (
             branches.map((branch) => (
               <TableRow key={branch.id}>
-                <TableCell className="text-paragraph-sm-medium text-foreground">
+                <TableCell className="whitespace-nowrap text-paragraph-sm-medium text-foreground">
                   {branch.isActive ? (
                     <InlineLink asChild>
                       <Link href={ROUTES.branchDetail(branch.id)}>{branch.name}</Link>
@@ -152,11 +162,13 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
                     branch.name
                   )}
                 </TableCell>
-                <TableCell className={branch.address ? undefined : 'text-foreground-subtle'}>
+                <TableCell
+                  className={cn('whitespace-nowrap', !branch.address && 'text-foreground-subtle')}
+                >
                   {branch.address ?? t('table.noAddress')}
                 </TableCell>
-                <TableCell>
-                  <span className="wrap-anywhere">{branch.email ?? t('table.noEmail')}</span>
+                <TableCell className="whitespace-nowrap">
+                  {branch.email ?? t('table.noEmail')}
                 </TableCell>
                 <TableCell kind="count">
                   {t('expiryDays', { count: branch.defaultExpiryDays })}
@@ -167,7 +179,7 @@ export function BranchTable({ branches, gmailStatus }: BranchTableProps) {
                     {t(branch.isActive ? 'status.active' : 'status.closed')}
                   </Badge>
                 </TableCell>
-                <TableCell kind="actionsWide">
+                <TableCell kind="actions">
                   <div className="flex justify-center gap-x-1">
                     {branch.isActive && soleActive ? null : branch.isActive ? (
                       <RowActionButton

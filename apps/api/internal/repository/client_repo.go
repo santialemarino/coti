@@ -213,15 +213,34 @@ func (r *ClientRepository) UpdateNotes(ctx context.Context, q Querier, accountID
 		accountID, clientID, notes))
 }
 
+const clientDeletionEligibility = `target.merged_into IS NULL AND target.tax_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM client_contact contact
+    JOIN customer_contact_ownership ownership ON ownership.account_id = contact.account_id AND ownership.contact_id = contact.id
+    WHERE contact.account_id = target.account_id AND contact.client_id = target.id
+  )
+  AND NOT EXISTS (SELECT 1 FROM client dependent WHERE dependent.account_id = target.account_id AND (dependent.merged_into = target.id))
+  AND NOT EXISTS (SELECT 1 FROM client_contact_challenge dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM client_contact_observation dependent WHERE dependent.account_id = target.account_id AND (dependent.source_client_id = target.id OR dependent.candidate_client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM client_merge_audit dependent WHERE dependent.account_id = target.account_id AND (dependent.source_client_id = target.id OR dependent.target_client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM client_tag dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM client_tag_exclusion dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM notification dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM quote dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))
+  AND NOT EXISTS (SELECT 1 FROM rfq dependent WHERE dependent.account_id = target.account_id AND (dependent.client_id = target.id))`
+
+// CanDelete reports whether the profile still satisfies the same rules as deletion.
+func (r *ClientRepository) CanDelete(ctx context.Context, q Querier, accountID, clientID uuid.UUID) (bool, error) {
+	var allowed bool
+	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM client target
+    WHERE target.account_id = $1 AND target.id = $2 AND `+clientDeletionEligibility+`)`, accountID, clientID).Scan(&allowed)
+	return allowed, err
+}
+
 // Delete removes a profile only while its commercial and portal history can be preserved.
 func (r *ClientRepository) Delete(ctx context.Context, q Querier, accountID, clientID uuid.UUID) error {
-	tag, err := q.Exec(ctx, `DELETE FROM client
-		WHERE account_id=$1 AND id=$2 AND merged_into IS NULL AND tax_id IS NULL
-		  AND NOT EXISTS (
-		    SELECT 1 FROM client_contact contact
-		    JOIN customer_contact_ownership ownership ON ownership.account_id=contact.account_id AND ownership.contact_id=contact.id
-		    WHERE contact.account_id=$1 AND contact.client_id=$2
-		  )`, accountID, clientID)
+	tag, err := q.Exec(ctx, `DELETE FROM client target
+    WHERE target.account_id = $1 AND target.id = $2 AND `+clientDeletionEligibility, accountID, clientID)
 	var constraint *pgconn.PgError
 	if errors.As(err, &constraint) && constraint.Code == "23503" {
 		return domain.ErrConflict

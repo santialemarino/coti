@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -288,62 +290,65 @@ func TestWhatsAppInboundService_IngestDefersAWindowedOrder(t *testing.T) {
 }
 
 type fakeIntakeCloser struct {
-	window   *domain.IntakeWindow
-	outcomes []domain.AttachmentFoldOutcome
+	events   *[]string
+	failOnce bool
 }
 
-func (f *fakeIntakeCloser) IntakeWindow(context.Context, domain.Tenant, uuid.UUID,
-) (*domain.IntakeWindow, error) {
-	return f.window, nil
+func (f *fakeIntakeCloser) IntakeWindow(_ context.Context, _ domain.Tenant, id uuid.UUID) (*domain.IntakeWindow, error) {
+	return &domain.IntakeWindow{RFQID: id}, nil
 }
 
-func (f *fakeIntakeCloser) CloseIntake(_ context.Context, _ domain.IntakeWindow,
-	outcome domain.AttachmentFoldOutcome,
-) error {
-	f.outcomes = append(f.outcomes, outcome)
+func (f *fakeIntakeCloser) Acknowledge(_ context.Context, window domain.IntakeWindow) error {
+	*f.events = append(*f.events, "ack:"+window.RFQID.String())
+	if f.failOnce {
+		f.failOnce = false
+		return errors.New("provider unavailable")
+	}
 	return nil
 }
 
-func TestAttachmentExtractionJob_Run_AnswersAGatheredOrderOnceRead(t *testing.T) {
+type receiptTestReader struct {
+	events *[]string
+}
+
+func (r receiptTestReader) ReadStoredAttachment(_ context.Context, attachment domain.ClaimedAttachment) (domain.Content, string, error) {
+	*r.events = append(*r.events, "read:"+attachment.RFQID.String())
+	return domain.TextContent("hola"), "hola", nil
+}
+
+func TestAttachmentExtractionJob_AcknowledgesTheWholeBatchBeforeReading(t *testing.T) {
 	t.Parallel()
-	rfqID := uuid.New()
-	closer := &fakeIntakeCloser{window: &domain.IntakeWindow{RFQID: rfqID}}
-	repo := &fakeClaimRepo{claim: []domain.ClaimedAttachment{claimedIn(rfqID, domain.AttachmentTypeText)}}
-	job := attachmentJob(repo, textReader("dos bolsas"), &fakeFolder{}).WithIntake(closer)
-
+	first, second := uuid.New(), uuid.New()
+	var events []string
+	closer := &fakeIntakeCloser{events: &events, failOnce: true}
+	repo := &fakeClaimRepo{claim: []domain.ClaimedAttachment{
+		claimedIn(first, domain.AttachmentTypeText), claimedIn(second, domain.AttachmentTypeText),
+	}}
+	job := attachmentJob(repo, receiptTestReader{events: &events}, &fakeFolder{
+		outcome: domain.AttachmentFiledAsNonOrder,
+	}).WithIntake(closer)
 	if _, err := job.Run(context.Background(), nil); err != nil {
-		t.Fatalf("Run() = %v", err)
+		t.Fatal(err)
 	}
-	if len(closer.outcomes) != 1 || closer.outcomes[0] != domain.AttachmentFoldedIntoDraft {
-		t.Errorf("replies = %v, want one after the order became a draft", closer.outcomes)
-	}
-
-	closer.window = nil
-	repo.claim = []domain.ClaimedAttachment{claimedIn(uuid.New(), domain.AttachmentTypeText)}
-	if _, err := job.Run(context.Background(), nil); err != nil {
-		t.Fatalf("Run() = %v", err)
-	}
-	if len(closer.outcomes) != 1 {
-		t.Errorf("replies = %v, want none for an order no window gathered", closer.outcomes)
+	want := []string{"ack:" + first.String(), "ack:" + second.String(), "read:" + first.String(),
+		"ack:" + first.String(), "read:" + second.String()}
+	if !slices.Equal(events, want) {
+		t.Errorf("events=%v, want %v", events, want)
 	}
 }
 
-func TestWhatsAppIntakeWindow_CloseIntakeAcknowledgesOnlyADraft(t *testing.T) {
+func TestWhatsAppIntakeWindow_AcknowledgesWithoutAReadOutcome(t *testing.T) {
 	t.Parallel()
 	f := newIntakeFixture()
 	contacts := &fakeInboundContacts{}
 	f.window.WithContacts(contacts)
 	window := domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678"}
-
-	for _, outcome := range []domain.AttachmentFoldOutcome{domain.AttachmentFoldedIntoDraft,
-		domain.AttachmentFiledAsNonOrder} {
-		if err := f.window.CloseIntake(context.Background(), window, outcome); err != nil {
-			t.Fatalf("CloseIntake(%s) = %v", outcome, err)
-		}
+	if err := f.window.Acknowledge(context.Background(), window); err != nil {
+		t.Fatal(err)
 	}
-	if len(contacts.completed) != 2 || contacts.completed[0].ReceivedRFQ == nil ||
-		*contacts.completed[0].ReceivedRFQ != window.RFQID || contacts.completed[1].ReceivedRFQ != nil {
-		t.Errorf("replies = %#v, want the acknowledgement for the draft only", contacts.completed)
+	if len(contacts.completed) != 1 || contacts.completed[0].ReceivedRFQ == nil ||
+		*contacts.completed[0].ReceivedRFQ != window.RFQID || !contacts.completed[0].RetryReceipt {
+		t.Errorf("replies = %#v, want the window's receipt", contacts.completed)
 	}
 }
 
@@ -351,7 +356,7 @@ func TestWhatsAppIntakeWindow_SellerSplitDoesNotSendAnotherReceipt(t *testing.T)
 	f := newIntakeFixture()
 	contacts := &fakeInboundContacts{}
 	f.window.WithContacts(contacts)
-	if err := f.window.CloseIntake(context.Background(), domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678", SellerSplit: true}, domain.AttachmentFoldedIntoDraft); err != nil {
+	if err := f.window.Acknowledge(context.Background(), domain.IntakeWindow{RFQID: uuid.New(), SenderID: "5491112345678", SellerSplit: true}); err != nil {
 		t.Fatal(err)
 	}
 	if len(contacts.completed) != 0 {

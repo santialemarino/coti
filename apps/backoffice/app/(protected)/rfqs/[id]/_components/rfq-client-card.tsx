@@ -5,10 +5,10 @@ import { ArrowUpRightIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Badge, Card, CardContent, CardHeader, CardTitle, InlineLink } from '@repo/ui/components';
+import { ClientActivityList } from '@/components/client-activity-list';
 import { ClientNotesEditor } from '@/components/client-notes-editor';
 import { ROUTES } from '@/config/routes';
 import { clientDisplayName, isNonBuyingTag, type ClientProfile } from '@/lib/api/client-profiles';
-import { useFormatters } from '@/lib/i18n/formatters';
 import { RfqNameSuggestionCallout, type NameSuggestionContext } from './rfq-name-suggestion';
 
 export function RfqClientCard({
@@ -22,7 +22,6 @@ export function RfqClientCard({
   const tRules = useTranslations('clientTagSettings.rules');
   const nonBuyingLabel = tRules('ABANDONER.name');
   const tClients = useTranslations('clients');
-  const fmt = useFormatters();
   const { client, tags, activity } = profile;
   const name = clientDisplayName(client, tClients('unnamed'));
 
@@ -59,30 +58,7 @@ export function RfqClientCard({
             ))}
           </ul>
         ) : null}
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-          <div>
-            <dt className="text-paragraph-xs text-foreground-muted">{t('lastPurchase')}</dt>
-            <dd className="text-paragraph-sm-semibold tabular-nums">
-              {activity.lastAcceptedAt
-                ? fmt.dateNumeric(activity.lastAcceptedAt)
-                : t('noPurchases')}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-paragraph-xs text-foreground-muted">{t('openQuotes')}</dt>
-            <dd className="text-paragraph-sm-semibold tabular-nums">
-              {fmt.value(activity.openQuotes)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-paragraph-xs text-foreground-muted">{t('averageTicket')}</dt>
-            <dd className="text-paragraph-sm-semibold tabular-nums">
-              {activity.averageTicket === null
-                ? t('unavailable')
-                : fmt.currency(activity.averageTicket)}
-            </dd>
-          </div>
-        </dl>
+        <ClientActivityList activity={activity} />
         <ClientNotesEditor clientId={client.id} name={name} notes={client.notes} />
       </CardContent>
     </Card>

@@ -35,6 +35,9 @@ export interface RfqRecord {
   quoteNumber: number | null;
   client: string;
   createdAt: string;
+  waitingSince: string;
+  lastActivityAt: string;
+  stale: boolean;
   channel: RfqChannel;
   seller: string;
   // The resolved seller user id; null when the quote has none assigned yet.
@@ -109,6 +112,9 @@ export interface RfqListItem {
   quote_number: number | null;
   client: string | null;
   created_at: string;
+  waiting_since: string;
+  last_activity_at: string;
+  stale: boolean;
   channel: string;
   seller_id: string | null;
   seller: string;
@@ -143,6 +149,9 @@ export function mapListItem(item: RfqListItem): RfqRecord {
     quoteNumber: item.quote_number,
     client: item.client ?? '',
     createdAt: item.created_at,
+    waitingSince: item.waiting_since,
+    lastActivityAt: item.last_activity_at,
+    stale: item.stale,
     channel: item.channel as RfqChannel,
     seller: item.seller,
     sellerId: item.seller_id,
@@ -183,13 +192,7 @@ export function formatRfqReference(quoteNumber: number | null | undefined): stri
 }
 
 // Raw shape returned by GET /v1/rfqs/:rfqId — the detail view projection.
-export interface RfqNameSuggestion {
-  name: string;
-  twin_client_id?: string;
-}
-
 export interface RfqDetailResponse {
-  name_suggestion?: RfqNameSuggestion;
   // The order exactly as it arrived, on every channel.
   originalText?: string;
   publicRequest?: PublicRfqRequest;
@@ -197,6 +200,7 @@ export interface RfqDetailResponse {
   // The E.164 sender of the inbound WhatsApp message, used only as the editable send default.
   inbound_whatsapp_phone: string | null;
   inbound_email: string | null;
+  name_suggestion?: RfqNameSuggestion;
   quote: QuoteResponse | null;
   version: QuoteVersionResponse | null;
   items: QuoteItemResponse[];
@@ -224,6 +228,11 @@ export interface RfqDetailResponse {
     expires_at: string;
     other_quote_number: number;
   };
+}
+
+export interface RfqNameSuggestion {
+  name: string;
+  twin_client_id?: string;
 }
 
 export interface SplitOrderResponse {
