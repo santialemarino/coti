@@ -31,6 +31,7 @@ const RAW: RfqListItem = {
   invoice_pending: true,
   sale_complete: true,
   acceptance_unconfirmed: false,
+  unread_held_material_at: '2026-09-29T10:30:00.000Z',
   customer_reply: {
     reason: 'CUSTOMER_ACCEPTS',
     reply_acceptance: 'SIGNAL',
@@ -96,6 +97,7 @@ describe('mapListItem', () => {
       invoicePending: true,
       saleComplete: true,
       acceptanceUnconfirmed: false,
+      unreadHeldMaterialAt: RAW.unread_held_material_at,
       customerReply: {
         reason: 'CUSTOMER_ACCEPTS',
         replyAcceptance: 'SIGNAL',
@@ -123,8 +125,13 @@ describe('mapListItem', () => {
     const older: RfqListItem = { ...RAW };
     delete older.acceptance_unconfirmed;
     delete older.customer_reply;
+    delete older.unread_held_material_at;
 
-    expect(mapListItem(older)).toMatchObject({ acceptanceUnconfirmed: false, customerReply: null });
+    expect(mapListItem(older)).toMatchObject({
+      acceptanceUnconfirmed: false,
+      customerReply: null,
+      unreadHeldMaterialAt: null,
+    });
   });
 });
 
