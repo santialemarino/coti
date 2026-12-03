@@ -121,10 +121,6 @@ func (r *QuoteRepository) GetByVersionID(
 		accountID, versionID))
 }
 
-const quoteByRFQIDSQL = `SELECT ` + quoteColumns + `
-		 FROM quote
-		 WHERE account_id = $1 AND rfq_id = $2`
-
 // GetByRFQID loads the quote associated with an RFQ, scoped to the account. Branch filtering
 // is not needed here because RFQ→quote is 1-to-1 and the RFQ already validated the branch.
 func (r *QuoteRepository) GetByRFQID(
@@ -132,6 +128,10 @@ func (r *QuoteRepository) GetByRFQID(
 ) (*domain.Quote, error) {
 	return scanQuote(q.QueryRow(ctx, quoteByRFQIDSQL, accountID, rfqID))
 }
+
+const quoteByRFQIDSQL = `SELECT ` + quoteColumns + `
+		 FROM quote
+		 WHERE account_id = $1 AND rfq_id = $2`
 
 // Create inserts a quote shell.
 func (r *QuoteRepository) Create(
