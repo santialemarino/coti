@@ -167,7 +167,9 @@ describe('QuoteDeliveryCard rendering', () => {
   });
 
   it('shows the reference and lets the seller copy the hidden customer link', () => {
-    const view = renderCard(makeDetail({ deliveries: [tracking({}), tracking({ id: 'older-' })] }));
+    const view = renderCard(
+      makeDetail({ quoteStatus: 'SENT', deliveries: [tracking({}), tracking({ id: 'older-' })] }),
+    );
 
     expect(view.getByText('Cotización #07')).toBeTruthy();
     expect(view.getByText('Versión 1')).toBeTruthy();
@@ -192,7 +194,7 @@ describe('QuoteDeliveryCard rendering', () => {
 
 describe('QuoteDeliveryCard live link', () => {
   it('copies the link and confirms inline', async () => {
-    const view = renderCard(makeDetail({ deliveries: [tracking({})] }));
+    const view = renderCard(makeDetail({ quoteStatus: 'SENT', deliveries: [tracking({})] }));
 
     fireEvent.click(view.getByRole('button', { name: copy.copyLink }));
 
@@ -203,6 +205,7 @@ describe('QuoteDeliveryCard live link', () => {
   it('ignores failed and empty-url attempts and shows the newest successful link', () => {
     const view = renderCard(
       makeDetail({
+        quoteStatus: 'SENT',
         deliveries: [
           tracking({
             id: 'failed-',
@@ -246,6 +249,28 @@ describe('QuoteDeliveryCard link lifetime', () => {
       makeDetail({ quoteStatus: 'ACCEPTED', archived: true, deliveries: [tracking({})] }),
     );
     expect(view.queryByRole('button', { name: copy.copyLink })).toBeNull();
+  });
+
+  // Back in «Cotizado» after a change request, the live link still shows the version the customer
+  // asked to change; the order detail then has no card at all rather than a lone button.
+  it('offers no link while a new version is being worked on', () => {
+    for (const quoteStatus of ['QUOTED', 'CHANGE_REQUESTED'] as const) {
+      const view = render(
+        <NextIntlClientProvider
+          locale="es"
+          messages={messages}
+          timeZone="America/Argentina/Buenos_Aires"
+        >
+          <QuoteDeliveryCard
+            showSummary={false}
+            detail={makeDetail({ quoteStatus, deliveries: [tracking({})] })}
+            onSent={vi.fn().mockResolvedValue(undefined)}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(view.container.firstChild).toBeNull();
+      view.unmount();
+    }
   });
 
   it('offers no link once the offer it carries has expired', () => {
