@@ -33,6 +33,9 @@ interface QuoteDeliveryCardProps {
   showSummary?: boolean;
 }
 
+// The statuses whose current version is the one the customer received.
+const SENT_VERSION_STATUSES: ReadonlySet<string> = new Set(['SENT', 'ACCEPTED', 'REJECTED']);
+
 /*
  * The quotation itself, as a thing the seller can act on: its reference, its version and status,
  * and the link the customer actually received. The link is the last one the public app will serve —
@@ -62,18 +65,20 @@ export function QuoteDeliveryCard({
 
   /*
    * The API orders deliveries newest-first, so the first live one is the link the client holds. It is
-   * offered only while the order is live: past the offer's expiry the page only says it expired, and
-   * an archived order has nothing left to send or answer.
+   * offered only while the order is live and its current version is the one sent: past the offer's
+   * expiry the page only says it expired, an archived order has nothing left to send or answer, and
+   * a version still being worked on is not what that link shows.
    */
-  const liveDelivery = canAct
-    ? (detail.deliveries ?? []).find(
-        (delivery) =>
-          delivery.purpose !== 'FOLLOWUP' &&
-          LIVE_TRACKING_STATUSES.has(delivery.tracking_status) &&
-          delivery.public_url &&
-          !(now !== null && delivery.expires_at && Date.parse(delivery.expires_at) <= now),
-      )
-    : undefined;
+  const liveDelivery =
+    canAct && SENT_VERSION_STATUSES.has(quote.current_status)
+      ? (detail.deliveries ?? []).find(
+          (delivery) =>
+            delivery.purpose !== 'FOLLOWUP' &&
+            LIVE_TRACKING_STATUSES.has(delivery.tracking_status) &&
+            delivery.public_url &&
+            !(now !== null && delivery.expires_at && Date.parse(delivery.expires_at) <= now),
+        )
+      : undefined;
 
   const lifecycleVisible =
     canAct &&
