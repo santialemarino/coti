@@ -59,6 +59,8 @@ export function ClientTagEditor({
   const [updatingExclusion, startExclusion] = useTransition();
   const activeAutomatic = initialTags.filter((tag) => tag.automatic);
   const busy = creating || saving || updatingExclusion;
+  const [saved, setSaved] = useState(selected);
+  const dirty = saved.size !== selected.size || [...selected].some((id) => !saved.has(id));
 
   function toggle(tagId: string, checked: boolean) {
     setSelected((current) => {
@@ -94,6 +96,7 @@ export function ClientTagEditor({
     startSave(async () => {
       try {
         await replaceClientTags(clientId, [...selected]);
+        setSaved(selected);
         toast.success(t('saved'));
       } catch (cause) {
         setError(message(errorCodeOf(cause)));
@@ -120,9 +123,11 @@ export function ClientTagEditor({
           <TagsIcon aria-hidden="true" className="size-4 text-foreground-muted" />
           <CardTitle>{t('title')}</CardTitle>
         </div>
-        <Badge tone="neutral">
-          {t('selected', { total: selected.size + activeAutomatic.length })}
-        </Badge>
+        {selected.size + activeAutomatic.length > 0 ? (
+          <Badge tone="neutral">
+            {t('selected', { total: selected.size + activeAutomatic.length })}
+          </Badge>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-y-5">
         {error ? <Callout tone="danger">{error}</Callout> : null}
@@ -164,6 +169,9 @@ export function ClientTagEditor({
             ))}
           </ul>
         ) : null}
+        {available.length === 0 ? (
+          <p className="text-paragraph-sm text-foreground-muted">{t('emptyHint')}</p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           {available.map((tag) => (
             <Label
@@ -200,11 +208,18 @@ export function ClientTagEditor({
             {t(creating ? 'creating' : 'create')}
           </Button>
         </div>
-        <div className="flex justify-end">
-          <PendingButton pending={saving} disabled={busy} pendingLabel={t('saving')} onClick={save}>
-            {t('save')}
-          </PendingButton>
-        </div>
+        {dirty ? (
+          <div className="flex justify-end">
+            <PendingButton
+              pending={saving}
+              disabled={busy}
+              pendingLabel={t('saving')}
+              onClick={save}
+            >
+              {t('save')}
+            </PendingButton>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

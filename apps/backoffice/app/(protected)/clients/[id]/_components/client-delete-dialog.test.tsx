@@ -19,10 +19,9 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 async function confirmDeletion() {
   const view = render(
     <NextIntlClientProvider locale="es" messages={messages}>
-      <ClientDeleteDialog clientId="c1" name="Obra Norte" />
+      <ClientDeleteDialog clientId="c1" name="Obra Norte" open onOpenChange={vi.fn()} />
     </NextIntlClientProvider>,
   );
-  fireEvent.click(view.getByRole('button', { name: t.title }));
   const dialog = await view.findByRole('dialog', { name: t.title });
   fireEvent.click(within(dialog).getByRole('button', { name: t.confirm }));
 }

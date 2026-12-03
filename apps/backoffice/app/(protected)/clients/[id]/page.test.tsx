@@ -22,7 +22,9 @@ vi.mock('@/lib/api/clients', () => ({
   getClientTags: vi.fn(),
   getClientFiscal: vi.fn(),
 }));
-vi.mock('@/app/(protected)/_components/page-header', () => ({ PageHeader: () => null }));
+vi.mock('@/app/(protected)/_components/page-header', () => ({
+  PageHeader: ({ actions }: { actions: React.ReactNode }) => <header>{actions}</header>,
+}));
 vi.mock('@/app/(protected)/clients/[id]/_components/client-registration-link', () => ({
   ClientRegistrationLink: () => null,
 }));
@@ -46,8 +48,12 @@ vi.mock('@/app/(protected)/clients/[id]/_components/client-name-editor', () => (
 vi.mock('@/components/client-merge-dialog', () => ({
   ClientMergeDialog: () => <div data-testid="merge-dialog" />,
 }));
-vi.mock('@/app/(protected)/clients/[id]/_components/client-delete-dialog', () => ({
-  ClientDeleteDialog: () => <button data-testid="delete-dialog" />,
+vi.mock('@/app/(protected)/clients/[id]/_components/client-actions-menu', () => ({
+  ClientActionsMenu: ({ canDelete }: { canDelete: boolean }) =>
+    canDelete ? <button data-testid="delete-dialog" /> : null,
+}));
+vi.mock('@/components/client-activity-list', () => ({
+  ClientActivityList: () => <div data-testid="activity" />,
 }));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
@@ -184,13 +190,14 @@ describe('ClientProfilePage seller actions', () => {
     expect(view.getByTestId('merge-dialog')).toBeTruthy();
   });
 
-  it('places profile actions after the contact notes', async () => {
+  it('places profile actions in the header and keeps activity with the profile', async () => {
     const view = await renderPage();
 
     expect(
-      view.getByTestId('notes-editor').compareDocumentPosition(view.getByTestId('merge-dialog')) &
+      view.getByTestId('merge-dialog').compareDocumentPosition(view.getByTestId('notes-editor')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(view.getByText('Actividad')).toBeTruthy();
   });
 
   it.each([
