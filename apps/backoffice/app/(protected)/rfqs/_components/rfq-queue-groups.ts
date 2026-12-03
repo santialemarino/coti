@@ -94,8 +94,7 @@ export function groupQueue(
         if (!priority) {
           priority = a.stale
             ? Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt)
-            : Date.parse(stack === 'CUSTOMER_WROTE' ? a.customerReply!.createdAt : a.waitingSince) -
-              Date.parse(stack === 'CUSTOMER_WROTE' ? b.customerReply!.createdAt : b.waitingSince);
+            : waitStartedAt(a, stack) - waitStartedAt(b, stack);
         }
       } else if (stack === 'SENT') {
         priority = compareSent(a, b, now);
@@ -112,6 +111,14 @@ export function groupQueue(
 export function actionCount(records: readonly RfqRecord[]): number {
   return records.filter((record) => !record.stale && ACTION_STACKS.has(queueStackOf(record)))
     .length;
+}
+
+function waitStartedAt(record: RfqRecord, stack: QueueStack): number {
+  if (stack !== 'CUSTOMER_WROTE') return Date.parse(record.waitingSince);
+  const heldAt = record.unreadHeldMaterialAt;
+  const replyAt = record.customerReply?.createdAt;
+  if (heldAt && replyAt) return Math.min(Date.parse(heldAt), Date.parse(replyAt));
+  return Date.parse(heldAt ?? replyAt ?? record.waitingSince);
 }
 
 function compareSent(a: RfqRecord, b: RfqRecord, now: number | null): number {

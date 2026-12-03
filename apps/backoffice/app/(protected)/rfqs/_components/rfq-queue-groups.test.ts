@@ -18,12 +18,16 @@ it('places unread held material in the existing customer message stack for open 
   const orders = [
     { ...order('draft', 'GENERATED'), unreadHeldMaterialAt: '2026-10-02T11:00:00.000Z' },
     { ...order('quoted', 'QUOTED'), unreadHeldMaterialAt: '2026-10-02T12:00:00.000Z' },
+    order('sent', 'SENT', {
+      unreadHeldMaterialAt: '2026-10-02T13:00:00.000Z',
+      customerReply: { ...QUESTION, createdAt: '2026-10-02T10:00:00.000Z' },
+    }),
     order('seen', 'GENERATED'),
   ];
   const groups = groupQueue(orders);
   expect(
     groups.find(({ stack }) => stack === 'CUSTOMER_WROTE')?.records.map(({ id }) => id),
-  ).toEqual(['draft', 'quoted']);
+  ).toEqual(['sent', 'draft', 'quoted']);
   expect(groups.find(({ stack }) => stack === 'GENERATED')?.records.map(({ id }) => id)).toEqual([
     'seen',
   ]);
