@@ -1209,7 +1209,7 @@ describe('workspace hints', () => {
 
   it('lists the suggested lines first and settles them in one step', async () => {
     vi.mocked(confirmSuggestedItems).mockResolvedValue([SUGGESTED.id]);
-    const view = renderItems(BRANCH_ID, 'DRAFT', [PRICED_ITEM, SUGGESTED, UNPROPOSED]);
+    const view = renderItems(BRANCH_ID, 'CHANGE_REQUESTED', [PRICED_ITEM, SUGGESTED, UNPROPOSED]);
 
     fireEvent.click(view.getByRole('button', { name: 'Confirmar sugeridos (1)' }));
     expect(
@@ -1220,6 +1220,13 @@ describe('workspace hints', () => {
     await vi.waitFor(() =>
       expect(confirmSuggestedItems).toHaveBeenCalledWith(QUOTE_ID, [SUGGESTED.id], BRANCH_ID),
     );
+  });
+
+  // Approving a draft confirms its suggested lines, so the draft offers no separate step.
+  it('leaves a draft without «Confirmar sugeridos»', () => {
+    const view = renderItems(BRANCH_ID, 'DRAFT', [PRICED_ITEM, SUGGESTED]);
+
+    expect(view.queryByRole('button', { name: /Confirmar sugeridos/ })).toBeNull();
   });
 
   it('explains a quantity the AI worked out', () => {

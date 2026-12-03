@@ -397,10 +397,14 @@ export function RfqItemsTable({
     });
   }
 
-  // The ambiguous lines carrying a proposed product, which «Confirmar sugeridos» settles at once.
-  const suggestedLines = items.filter(
-    (item) => item.match_status === 'AMBIGUOUS' && item.product_id != null,
-  );
+  /*
+   * The ambiguous lines carrying a proposed product, which «Confirmar sugeridos» settles at once.
+   * A draft needs no such step: «Aprobar productos» confirms them with the rest of the list.
+   */
+  const suggestedLines =
+    quoteStatus === 'DRAFT'
+      ? []
+      : items.filter((item) => item.match_status === 'AMBIGUOUS' && item.product_id != null);
 
   async function handleConfirmSuggested(lines: QuoteItemResponse[]) {
     if (!quoteId) return;
