@@ -190,6 +190,24 @@ func (f *fakeQuoteRepo) UpdateVersionValuation(
 	return &updated, nil
 }
 
+func (f *fakeQuoteRepo) ConfirmSuggested(
+	_ context.Context, _ repository.Querier, _, _ uuid.UUID, itemIDs []uuid.UUID,
+) ([]uuid.UUID, error) {
+	f.writesInsideTx = append(f.writesInsideTx, f.inTransaction.activeTransactions > 0)
+	wanted := make(map[uuid.UUID]bool, len(itemIDs))
+	for _, id := range itemIDs {
+		wanted[id] = true
+	}
+	var settled []uuid.UUID
+	for i, item := range f.items {
+		if wanted[item.ID] && item.MatchStatus == domain.ItemMatchStatusAmbiguous && item.ProductID != nil {
+			f.items[i].MatchStatus = domain.ItemMatchStatusMatched
+			settled = append(settled, item.ID)
+		}
+	}
+	return settled, nil
+}
+
 func (f *fakeQuoteRepo) ListItems(
 	_ context.Context, _ repository.Querier, _, versionID uuid.UUID,
 ) ([]domain.QuoteItem, error) {
@@ -1288,4 +1306,39 @@ func (f *fakeQuoteRepo) SetInvoiceWaived(
 	}
 	quote := *f.quote
 	return &quote, nil
+}
+
+// Approving the materials is the seller accepting the list as shown: a line still proposing its
+// product is confirmed with it, and a line that has no product stays flagged for review.
+func TestQuoteService_AcceptMaterials_ConfirmsTheSuggestedLines(t *testing.T) {
+	product := uuid.New()
+	suggested := pricedLine(product, "2")
+	suggested.MatchStatus = domain.ItemMatchStatusAmbiguous
+	unproposed := flaggedLine("3")
+	unproposed.MatchStatus = domain.ItemMatchStatusAmbiguous
+	f := newQuoteFixture([]domain.QuoteItem{suggested, unproposed, pricedLine(product, "1")},
+		map[uuid.UUID]domain.BranchPrice{product: branchPrice(product, "10", nil)})
+
+	priced, err := f.service.AcceptMaterials(context.Background(), f.tenant, f.quoteID)
+	if err != nil {
+		t.Fatalf("AcceptMaterials: %v", err)
+	}
+	statuses := map[uuid.UUID]domain.ItemMatchStatus{}
+	for _, item := range priced.Items {
+		statuses[item.ID] = item.MatchStatus
+	}
+	if statuses[suggested.ID] != domain.ItemMatchStatusMatched {
+		t.Errorf("suggested line = %s, want MATCHED once approved", statuses[suggested.ID])
+	}
+	if statuses[unproposed.ID] != domain.ItemMatchStatusAmbiguous {
+		t.Errorf("line with no product = %s, want it left AMBIGUOUS", statuses[unproposed.ID])
+	}
+	if f.quotes.items[0].MatchStatus != domain.ItemMatchStatusMatched {
+		t.Error("the confirmation never reached the store")
+	}
+	for i, inside := range f.quotes.writesInsideTx {
+		if !inside {
+			t.Fatalf("write %d ran outside the approval's transaction", i)
+		}
+	}
 }

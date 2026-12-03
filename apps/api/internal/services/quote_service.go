@@ -143,6 +143,41 @@ func (s *QuoteService) AcceptMaterials(
 	return priced, nil
 }
 
+// confirmSuggestedLines settles every AMBIGUOUS line that carries a proposed product, in the store
+// and in items, so the priced lines read as confirmed. A line with no product stays flagged.
+func (s *QuoteService) confirmSuggestedLines(ctx context.Context, q repository.Querier,
+	accountID, versionID uuid.UUID, items []domain.QuoteItem,
+) error {
+	var suggested []uuid.UUID
+	for _, item := range items {
+		if item.MatchStatus == domain.ItemMatchStatusAmbiguous && item.ProductID != nil {
+			suggested = append(suggested, item.ID)
+		}
+	}
+	if len(suggested) == 0 {
+		return nil
+	}
+	confirmer, ok := s.quotes.(suggestedLineConfirmer)
+	if !ok {
+		return fmt.Errorf("%w: confirming suggested lines is not wired", domain.ErrNotConfigured)
+	}
+	settled, err := confirmer.ConfirmSuggested(ctx, q, accountID, versionID, suggested)
+	if err != nil {
+		return err
+	}
+	confirmed := make(map[uuid.UUID]bool, len(settled))
+	for _, id := range settled {
+		confirmed[id] = true
+	}
+	for i := range items {
+		if confirmed[items[i].ID] {
+			items[i].MatchStatus = domain.ItemMatchStatusMatched
+			items[i].ConfidenceScore = decimal.NullDecimal{}
+		}
+	}
+	return nil
+}
+
 // TryAutoQuote values a newly generated draft inside its creation transaction.
 func (s *QuoteService) TryAutoQuote(ctx context.Context, q repository.Querier, tenant domain.Tenant, quoteID uuid.UUID) (*domain.PricedQuote, error) {
 	return s.priceMaterialsInTx(ctx, q, tenant, quoteID, true)
@@ -186,9 +221,13 @@ func (s *QuoteService) priceMaterialsInTx(ctx context.Context, q repository.Quer
 			return nil, domain.WithCode(domain.CodeQuoteItemQuantityMissing,
 				fmt.Errorf("%w: %d lines have no quantity", domain.ErrInvalidInput, missing))
 		}
+		// Approving is the seller accepting the list as shown, proposed products included.
+		if err := s.confirmSuggestedLines(ctx, q, tenant.AccountID, version.ID, items); err != nil {
+			return nil, err
+		}
 	}
-	// The candidates ride back with the lines: valuation does not change which line is
-	// flagged, and the seller reviews the gaps and the choices on one screen.
+	// The candidates ride back with the lines: valuation flags no line, and the seller reviews
+	// the gaps and the choices on one screen.
 	candidates, err := s.quotes.ListAlternativesByItemIDs(ctx, q, tenant.AccountID,
 		quoteItemIDs(items))
 	if err != nil {
