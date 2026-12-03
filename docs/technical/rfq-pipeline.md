@@ -1,9 +1,5 @@
 # The plain-text RFQ pipeline
 
-The backoffice polls the open queue every 15 seconds by default. The list carries a private,
-body-derived ETag and responds with an empty 304 when the caller already holds that view.
-The initial queue streams independently of the page.
-
 What happens between a client's informal message and a quote a seller can review. One text goes in;
 one `quote` in `DRAFT`, its first unfrozen `quote_version`, and one `quote_item` per material come
 out, each line carrying the product it matched, how confident that is, why its quantity is what it
@@ -60,6 +56,10 @@ The AI provider layer is in [ai-providers.md](ai-providers.md), the search and m
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see
 [file-storage.md](file-storage.md).
+
+The backoffice polls the open queue every 15 seconds by default. The list carries a private,
+body-derived ETag and responds with an empty 304 when the caller already holds that view.
+The initial queue streams independently of the page.
 
 ## Endpoints
 
