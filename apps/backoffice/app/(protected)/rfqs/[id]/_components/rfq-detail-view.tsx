@@ -206,7 +206,6 @@ export function RfqDetailView({
     [archived, clientId, detail.rfq.id, quoteStatus, router, t, updateRecord],
   );
 
-  const queueRecord = records.find((record) => record.id === detail.rfq.id);
   const orderId = detail.rfq.id;
   const heldMaterialAt = detail.rfq.unread_held_material_at;
   useEffect(() => {
@@ -222,27 +221,26 @@ export function RfqDetailView({
     };
   }, [orderId, branchId, heldMaterialAt, refreshDetail]);
 
-  const queueHeldMaterialAt = queueRecord?.unreadHeldMaterialAt;
+  const queueRecord = records.find((record) => record.id === detail.rfq.id);
   const queueStatus = queueRecord?.status;
   const queueReplyAt = queueRecord?.customerReply?.createdAt;
   const replyAt = customerReply?.createdAt;
   const queueAcceptance = queueRecord?.acceptanceUnconfirmed ?? false;
   const queueFollowup = queueRecord?.needsFollowup;
+  const queueHeldMaterialAt = queueRecord?.unreadHeldMaterialAt;
   useEffect(() => {
     if (queueStatus === undefined) return;
     if (
       queueStatus !== rfqStatus ||
-      Boolean(queueHeldMaterialAt && queueHeldMaterialAt !== heldMaterialAt) ||
       queueReplyAt !== replyAt ||
       queueAcceptance !== acceptanceUnconfirmed ||
-      queueFollowup !== detail.rfq.needs_followup
+      queueFollowup !== detail.rfq.needs_followup ||
+      Boolean(queueHeldMaterialAt && queueHeldMaterialAt !== heldMaterialAt)
     ) {
       void refreshDetail(true);
     }
   }, [
     queueStatus,
-    queueHeldMaterialAt,
-    heldMaterialAt,
     queueReplyAt,
     queueAcceptance,
     queueFollowup,
@@ -251,6 +249,8 @@ export function RfqDetailView({
     acceptanceUnconfirmed,
     detail.rfq.needs_followup,
     refreshDetail,
+    queueHeldMaterialAt,
+    heldMaterialAt,
   ]);
 
   useQueuePolling(() => refreshDetail(true), rfqStatus === 'RECEIVED');
