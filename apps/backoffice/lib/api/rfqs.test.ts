@@ -7,6 +7,9 @@ const RAW: RfqListItem = {
   quote_number: 12,
   client: null,
   created_at: '2026-09-20T12:00:00.000Z',
+  waiting_since: '2026-09-25T12:00:00.000Z',
+  last_activity_at: '2026-09-26T12:00:00.000Z',
+  stale: false,
   channel: 'whatsapp',
   seller_id: null,
   seller: '',
@@ -71,6 +74,9 @@ describe('mapListItem', () => {
       quoteNumber: 12,
       client: '',
       createdAt: RAW.created_at,
+      waitingSince: RAW.waiting_since,
+      lastActivityAt: RAW.last_activity_at,
+      stale: false,
       channel: 'whatsapp',
       seller: '',
       sellerId: null,
@@ -119,5 +125,13 @@ describe('mapListItem', () => {
     delete older.customer_reply;
 
     expect(mapListItem(older)).toMatchObject({ acceptanceUnconfirmed: false, customerReply: null });
+  });
+});
+
+it.each([false, true])('preserves server staleness %s across the API boundary', (stale) => {
+  expect(mapListItem({ ...RAW, stale })).toMatchObject({
+    waitingSince: RAW.waiting_since,
+    lastActivityAt: RAW.last_activity_at,
+    stale,
   });
 });

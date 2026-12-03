@@ -1407,6 +1407,7 @@
       "since": "Requiere seguimiento · desde el {date}"
     },
     "list": {
+      "stale": "{days, plural, one {Sin movimiento hace # día} other {Sin movimiento hace # días}}",
       "title": "Pedidos",
       "caption": "Pedidos de cotización recibidos",
       "create": "Crear pedido",
