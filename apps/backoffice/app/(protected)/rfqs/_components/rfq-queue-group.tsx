@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 
@@ -14,6 +15,7 @@ import {
 } from '@/app/(protected)/rfqs/_components/rfq-queue-groups';
 import { STATUS_DOT } from '@/app/(protected)/rfqs/_components/rfq-status-badge';
 import type { SaleNextStep } from '@/app/(protected)/rfqs/_components/sale-closure';
+import { ROUTES } from '@/config/routes';
 import type { RfqRecord } from '@/lib/api/rfqs';
 
 // Cards that show behind the top of a folded stack, and how far each one shows below the last.
@@ -73,10 +75,18 @@ export function RfqQueueGroup({
   const headingId = useId();
   const listId = useId();
 
-  const { stack, records } = group;
-  const count = records.filter((record) => !record.stale).length;
-  const showCount = stack !== 'RECEIVED';
+  const { stack } = group;
   const foldsAway = FOLDED_STACKS.has(stack);
+  // The archive keeps only its last days in the rail; the rest is one link away, in the table.
+  const records =
+    stack === 'ARCHIVED' ? group.records.filter((record) => !record.stale) : group.records;
+  const olderArchived = group.records.length - records.length;
+  // With nothing recent to unfold, the archive shows its way to the table straight away.
+  const onlyOlder = olderArchived > 0 && records.length === 0;
+  const showOlder = olderArchived > 0 && (expanded || onlyOlder);
+  // Work stacks count what is still fresh; a closed outcome counts every card it holds.
+  const count = foldsAway ? records.length : records.filter((record) => !record.stale).length;
+  const showCount = stack !== 'RECEIVED';
   const stackable = !foldsAway && records.length > 1;
   const stacked = stackable && !expanded;
   const peeks = Math.min(records.length - 1, PEEK_COUNT);
@@ -104,7 +114,7 @@ export function RfqQueueGroup({
           {label}
           {showCount ? <span className="text-foreground-subtle tabular-nums">{count}</span> : null}
         </h3>
-        {stackable || foldsAway ? (
+        {(stackable || foldsAway) && !onlyOlder ? (
           <button
             type="button"
             aria-expanded={expanded}
@@ -176,6 +186,25 @@ export function RfqQueueGroup({
           })}
         </AnimatePresence>
       </motion.ul>
+      <AnimatePresence initial={false}>
+        {showOlder ? (
+          <motion.div
+            key="older-archived"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduced ? 0 : MOTION.fast }}
+            className="self-start"
+          >
+            <Link
+              href={ROUTES.rfqsArchived}
+              className="px-3 rounded-sm outline-none transition-colors duration-200 ease-out-soft hover:text-foreground focus-visible:text-foreground focus-visible:underline underline-offset-2 text-paragraph-mini-medium text-foreground-muted"
+            >
+              {t('list.groups.olderArchived', { count: olderArchived })}
+            </Link>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </motion.div>
   );
 }

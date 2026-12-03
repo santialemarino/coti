@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RfqDashboard } from '@/app/(protected)/rfqs/_components/rfq-dashboard';
 import { RfqListProvider, useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
+import { ROUTES } from '@/config/routes';
 import { ApiError } from '@/lib/api/errors';
 import type { RfqRecord } from '@/lib/api/rfqs';
 import messages from '@/translations/es.json';
 
-const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ unstable_rethrow: vi.fn(), useRouter: () => router }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -189,9 +190,15 @@ function renderDashboard(records: RfqRecord[] = RFQS) {
 }
 
 // The dashboard as the page mounts it: on the list the provider holds, so a re-read reaches it.
-function ConnectedDashboard() {
+function ConnectedDashboard({ initialStatusFilter }: { initialStatusFilter?: string }) {
   const { records } = useRfqList();
-  return <RfqDashboard initialRecords={records} activeBranchId={null} />;
+  return (
+    <RfqDashboard
+      initialRecords={records}
+      activeBranchId={null}
+      initialStatusFilter={initialStatusFilter}
+    />
+  );
 }
 
 // Renders the dashboard with explicit roles; useful for assign flow tests.
@@ -207,6 +214,28 @@ function renderAs(
     >
       <RfqListProvider hasQueue records={records} activeBranchId={null} {...roles}>
         <ConnectedDashboard />
+      </RfqListProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+// Renders the table as the rail's link opens it, with a status asked for in the address.
+function renderOn(initialStatusFilter: string) {
+  return render(
+    <NextIntlClientProvider
+      locale="es"
+      messages={messages}
+      timeZone="America/Argentina/Buenos_Aires"
+    >
+      <RfqListProvider
+        hasQueue
+        records={RFQS}
+        activeBranchId={null}
+        userName="Ana"
+        userId="me"
+        isAdmin
+      >
+        <ConnectedDashboard initialStatusFilter={initialStatusFilter} />
       </RfqListProvider>
     </NextIntlClientProvider>,
   );
@@ -329,6 +358,42 @@ describe('RfqDashboard archived filter', () => {
     await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
     expect(view.queryByText(copy.list.archived.loading)).toBeNull();
     expect(view.queryByText('#01')).toBeNull();
+  });
+
+  // The rail's link into the archive opens the table already filtered to it.
+  it('opens on the archive when the link asks for it', async () => {
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
+    const view = renderOn('ARCHIVED');
+
+    expect(fetchQueue).toHaveBeenCalledExactlyOnceWith(true);
+    await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
+    expect(view.queryByText('#01')).toBeNull();
+  });
+
+  it('drops the status from the address once the filter is cleared', async () => {
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
+    const view = renderOn('ARCHIVED');
+    await vi.waitFor(() => expect(view.getByText('#77')).toBeTruthy());
+    expect(router.replace).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole('button', { name: copy.list.filters.clear }));
+
+    expect(router.replace).toHaveBeenCalledWith(ROUTES.rfqs, { scroll: false });
+  });
+
+  it('ignores a status the table does not know', () => {
+    const view = renderOn('NOPE');
+
+    expect(fetchQueue).not.toHaveBeenCalled();
+    expect(view.getByText('#01')).toBeTruthy();
   });
 
   it('says the archive could not be read, and reads it again on request', async () => {

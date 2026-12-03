@@ -12,6 +12,7 @@ export const ROUTES = {
   terms: '/terms',
   settings: SETTINGS_ROOT,
   rfqs: '/rfqs',
+  rfqsArchived: '/rfqs?status=ARCHIVED',
   rfqsDetail: (id: string) => `/rfqs/${id}`,
   clients: '/clients',
   clientSuggestions: '/clients/suggestions',

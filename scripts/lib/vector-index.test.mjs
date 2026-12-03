@@ -107,6 +107,24 @@ describe('createVectorIndex', () => {
     assert.match(client.statements[created], /WITH \(lists = 7\)/);
   });
 
+  // A hosted database's default build memory is too small for a full catalog, and the setting has
+  // to stay inside the transaction so it never outlives the build.
+  it('raises the build memory inside the transaction, before the build', async () => {
+    const client = fakeClient(3000);
+
+    await createVectorIndex(client);
+
+    const begin = client.statements.indexOf('BEGIN');
+    const memory = client.statements.findIndex((s) =>
+      /SET LOCAL maintenance_work_mem = '256MB'/.test(s),
+    );
+    const created = client.statements.findIndex((s) => s.includes('CREATE INDEX'));
+    assert.ok(
+      begin !== -1 && begin < memory && memory < created,
+      'BEGIN, then SET LOCAL, then CREATE',
+    );
+  });
+
   // A build that runs out of memory or is interrupted must not leave the catalog with the old
   // index dropped and nothing in its place.
   it('rolls back rather than leaving no index at all', async () => {

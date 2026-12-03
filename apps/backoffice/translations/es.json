@@ -1488,7 +1488,8 @@
           "ARCHIVED": "Archivados"
         },
         "show": "Mostrar",
-        "hide": "Ocultar"
+        "hide": "Ocultar",
+        "olderArchived": "{count, plural, one {Ver # archivado anterior} other {Ver los # archivados anteriores}}"
       },
       "empty": {
         "title": "Todavía no hay pedidos"
