@@ -187,8 +187,9 @@ are retained before the question is delivered and remain available on retries.
 
 Option 2 resumes the intake window and extracts one new quote. Option 1 reads retained material
 into the previous conversation and transfers original sources atomically. An accepted or archived
-quote is never reopened automatically. New messages and pending selections raise the seller's
-follow-up flag; a system message explains a pending selection.
+quote is never reopened automatically. While material waits for an answer, the previous open order
+appears under “El cliente escribió”. Opening the order marks the material seen through the displayed
+timestamp. Another arrival raises a new notice. A system message explains the pending selection.
 
 Prompt delivery happens outside the intake transaction under the sender's advisory lock. Failed
 sends let Meta retry the retained event; recorded prompts are not sent again on replay. A crash

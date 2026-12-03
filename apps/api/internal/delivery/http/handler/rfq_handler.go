@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -675,6 +676,7 @@ func toListItemResponse(item domain.RfqListItem) dto.RfqListItemResponse {
 
 		AcceptanceUnconfirmed: item.AcceptanceUnconfirmed,
 		CustomerReply:         toCustomerReplyResponse(item.CustomerReply),
+		UnreadHeldMaterialAt:  item.UnreadHeldMaterialAt,
 		ViewedAt:              item.ViewedAt,
 		ExpiresAt:             item.ExpiresAt,
 		LastDeliveryStatus:    (*string)(item.LastDeliveryStatus),
@@ -1294,6 +1296,44 @@ func (h *RfqHandler) DismissNameSuggestion(c *gin.Context) {
 		return
 	}
 	if err := h.rfqs.DismissNameSuggestion(c.Request.Context(), tenant, id); err != nil {
+		Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ReadHeldMaterial marks a displayed order choice notification as seen.
+// @Summary Mark held WhatsApp material as seen
+// @Tags rfqs
+// @Security BearerAuth
+// @Param X-Branch-Id header string true "Active branch"
+// @Param rfqId path string true "Request ID"
+// @Param body body dto.ReadHeldMaterialRequest true "Last material seen"
+// @Success 204
+// @Failure 400,401,422 {object} dto.ErrorResponse
+// @Router /v1/rfqs/{rfqId}/held-material/read [post]
+func (h *RfqHandler) ReadHeldMaterial(c *gin.Context) {
+	tenant, ok := tenantOf(c)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(c, "rfqId")
+	if !ok {
+		return
+	}
+	var body dto.ReadHeldMaterialRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		RespondBindError(c, err)
+		return
+	}
+	reader, ok := h.rfqs.(interface {
+		MarkHeldMaterialSeen(context.Context, domain.Tenant, uuid.UUID, time.Time) error
+	})
+	if !ok {
+		Respond(c, domain.ErrNotConfigured)
+		return
+	}
+	if err := reader.MarkHeldMaterialSeen(c.Request.Context(), tenant, id, body.SeenThrough); err != nil {
 		Respond(c, err)
 		return
 	}

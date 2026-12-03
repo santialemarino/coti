@@ -11630,6 +11630,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/rfqs/{rfqId}/held-material/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Mark held WhatsApp material as seen",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Last material seen",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReadHeldMaterialRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/rfqs/{rfqId}/name-suggestion/dismiss": {
             "post": {
                 "security": [
@@ -17641,6 +17702,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ReadHeldMaterialRequest": {
+            "type": "object",
+            "required": [
+                "seen_through"
+            ],
+            "properties": {
+                "seen_through": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RecommendationFillResponse": {
             "type": "object",
             "properties": {
@@ -18010,6 +18082,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total": {
+                    "type": "string"
+                },
+                "unread_held_material_at": {
                     "type": "string"
                 },
                 "viewed_at": {

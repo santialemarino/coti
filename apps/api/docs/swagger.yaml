@@ -3556,6 +3556,13 @@ definitions:
     required:
     - seen_until
     type: object
+  dto.ReadHeldMaterialRequest:
+    properties:
+      seen_through:
+        type: string
+    required:
+    - seen_through
+    type: object
   dto.RecommendationFillResponse:
     properties:
       items:
@@ -3820,6 +3827,8 @@ definitions:
       status:
         type: string
       total:
+        type: string
+      unread_held_material_at:
         type: string
       viewed_at:
         description: ViewedAt is when the customer first saw a delivery of the quote;
@@ -12317,6 +12326,45 @@ paths:
       summary: Upload an RFQ attachment
       tags:
       - rfq
+  /v1/rfqs/{rfqId}/held-material/read:
+    post:
+      parameters:
+      - description: Active branch
+        in: header
+        name: X-Branch-Id
+        required: true
+        type: string
+      - description: Request ID
+        in: path
+        name: rfqId
+        required: true
+        type: string
+      - description: Last material seen
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ReadHeldMaterialRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mark held WhatsApp material as seen
+      tags:
+      - rfqs
   /v1/rfqs/{rfqId}/name-suggestion/dismiss:
     post:
       parameters:

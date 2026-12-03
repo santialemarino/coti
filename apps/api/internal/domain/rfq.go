@@ -123,7 +123,8 @@ type RfqListItem struct {
 	// AcceptanceUnconfirmed is an acceptance read from a reply that waits for the seller.
 	AcceptanceUnconfirmed bool
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; nil when none.
-	CustomerReply *CustomerReply
+	CustomerReply        *CustomerReply
+	UnreadHeldMaterialAt *time.Time
 	// ViewedAt is when the customer first saw a delivery of the quote; nil until they did.
 	ViewedAt *time.Time
 	// ExpiresAt is when the latest sent delivery of the quote expires; nil until one was sent.

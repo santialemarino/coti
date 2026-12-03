@@ -22,6 +22,8 @@ type orderChoiceStore interface {
 	Resolve(context.Context, repository.Querier, domain.Tenant, uuid.UUID, string) error
 	MarkPromptSent(context.Context, repository.Querier, domain.Tenant, uuid.UUID) error
 	AttachToPrevious(context.Context, repository.Querier, domain.Tenant, uuid.UUID, uuid.UUID) error
+	RecordHeldMaterial(context.Context, repository.Querier, domain.Tenant, uuid.UUID) error
+	MarkHeldMaterialSeen(context.Context, repository.Querier, domain.Tenant, uuid.UUID, time.Time) error
 	FlagIncoming(context.Context, repository.Querier, domain.Tenant, uuid.UUID) error
 }
 
@@ -108,8 +110,10 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 			choice = orderChoiceReply(message.Body)
 		}
 		if choice == "" {
-			_, err := s.intake.add(ctx, q, route, pending.RFQID, message, mediaMessageText(message), s.now().UTC())
-			return pending, err
+			if _, err := s.intake.add(ctx, q, route, pending.RFQID, message, mediaMessageText(message), s.now().UTC()); err != nil {
+				return nil, err
+			}
+			return pending, s.store.RecordHeldMaterial(ctx, q, route.Tenant(), pending.RFQID)
 		}
 		if err := s.store.Resolve(ctx, q, route.Tenant(), pending.RFQID, choice); err != nil {
 			return nil, err
@@ -212,8 +216,10 @@ func (s *WhatsAppOrderChoices) admit(ctx context.Context, q repository.Querier, 
 	if err := s.store.Create(ctx, q, route, *choice); err != nil {
 		return nil, err
 	}
-	if err := s.store.FlagIncoming(ctx, q, route.Tenant(), choice.QuoteID); err != nil {
-		return nil, err
+	if status != domain.WhatsAppOrderChoiceWaiting {
+		if err := s.store.FlagIncoming(ctx, q, route.Tenant(), choice.QuoteID); err != nil {
+			return nil, err
+		}
 	}
 	if status == "WAITING" {
 		if _, err := s.conversations.AppendMessage(ctx, q, route.Tenant(), domain.NewQuoteMessage{ID: uuid.New(), QuoteID: match.QuoteID, ChannelID: &route.ChannelID, AuthorType: domain.MessageAuthorSystem, Body: fmt.Sprintf(orderChoiceSellerNotice, match.QuoteNumber), ReceivedAt: now, RecordedOnly: true}); err != nil {

@@ -33,6 +33,7 @@ import {
   discardAIChanges,
   fetchRfqDetail,
   generateQuote,
+  readHeldMaterial,
   setFailedRfqArchived,
   setQuoteArchived,
   splitAppendedRfq,
@@ -206,6 +207,21 @@ export function RfqDetailView({
     [archived, clientId, detail.rfq.id, quoteStatus, router, t, updateRecord],
   );
 
+  const orderId = detail.rfq.id;
+  const heldMaterialAt = detail.rfq.unread_held_material_at;
+  useEffect(() => {
+    if (!heldMaterialAt) return;
+    let active = true;
+    void readHeldMaterial(orderId, branchId, heldMaterialAt)
+      .then(() => {
+        if (active) void refreshDetail(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [orderId, branchId, heldMaterialAt, refreshDetail]);
+
   const queueRecord = records.find((record) => record.id === detail.rfq.id);
   const queueStatus = queueRecord?.status;
   const queueRevision = queueRecord?.revision;
@@ -214,6 +230,7 @@ export function RfqDetailView({
   const replyAt = customerReply?.createdAt;
   const queueAcceptance = queueRecord?.acceptanceUnconfirmed ?? false;
   const queueFollowup = queueRecord?.needsFollowup;
+  const queueHeldMaterialAt = queueRecord?.unreadHeldMaterialAt;
   useEffect(() => {
     if (queueStatus === undefined) return;
     if (
@@ -223,7 +240,8 @@ export function RfqDetailView({
       queueStatus !== rfqStatus ||
       queueReplyAt !== replyAt ||
       queueAcceptance !== acceptanceUnconfirmed ||
-      queueFollowup !== detail.rfq.needs_followup
+      queueFollowup !== detail.rfq.needs_followup ||
+      Boolean(queueHeldMaterialAt && queueHeldMaterialAt !== heldMaterialAt)
     ) {
       void refreshDetail(true);
     }
@@ -239,6 +257,8 @@ export function RfqDetailView({
     acceptanceUnconfirmed,
     detail.rfq.needs_followup,
     refreshDetail,
+    queueHeldMaterialAt,
+    heldMaterialAt,
   ]);
 
   useQueuePolling(
