@@ -49,6 +49,7 @@ interface SendClientFormProps {
   readOnly?: boolean;
   hideTags?: boolean;
   onReadyChange?: (ready: boolean) => void;
+  onAssociationRefreshed?: () => void;
   loadingDestinations?: boolean;
   onContactsChange?: (contacts: { phones: string[]; emails: string[] }) => void;
   onChange: (selection: SendClientSelection | null) => void;
@@ -62,6 +63,7 @@ export function SendClientForm({
   readOnly = false,
   hideTags = false,
   onReadyChange,
+  onAssociationRefreshed,
   loadingDestinations = false,
   onChange,
   onContactsChange,
@@ -213,6 +215,7 @@ export function SendClientForm({
           phone: association.contactHints.phone || '',
           tagIds: initial?.tags.map((tag) => tag.id) || [],
         });
+        if (loadAttempt > 0) onAssociationRefreshed?.();
       })
       .catch(() => {
         if (active) {
@@ -224,7 +227,7 @@ export function SendClientForm({
     return () => {
       active = false;
     };
-  }, [quoteId, branchId, form, loadAttempt, readOnly, t]);
+  }, [quoteId, branchId, form, loadAttempt, onAssociationRefreshed, readOnly, t]);
 
   function selectClient(id: string) {
     const match = directory.find((item) => item.client.id === id);
