@@ -14,6 +14,9 @@ function order(id: string): RfqRecord {
     quoteNumber: null,
     client: '',
     createdAt: '2026-10-01T12:00:00.000Z',
+    waitingSince: '2026-10-01T12:00:00.000Z',
+    lastActivityAt: '2026-10-01T12:00:00.000Z',
+    stale: false,
     channel: 'email',
     seller: '',
     sellerId: null,
@@ -193,4 +196,27 @@ describe('RfqListProvider archive', () => {
     await act(() => list.reload());
     expect(fetchQueue).toHaveBeenLastCalledWith(false);
   });
+});
+
+it('excludes stale orders from the browser title and updates after activity', () => {
+  document.title = 'Orders';
+  render(
+    <RfqListProvider
+      records={[
+        order('fresh'),
+        { ...order('stale'), stale: true },
+        { ...order('received'), status: 'RECEIVED' },
+      ]}
+      hasQueue
+      activeBranchId={null}
+      userName="Ana"
+      userId="u1"
+      isAdmin
+    >
+      <Probe />
+    </RfqListProvider>,
+  );
+  expect(document.title).toBe('(1) Orders');
+  act(() => list.updateRecord('stale', { stale: false }));
+  expect(document.title).toBe('(2) Orders');
 });

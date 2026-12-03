@@ -178,19 +178,13 @@ func (w *WhatsAppIntakeWindow) IntakeWindow(ctx context.Context, tenant domain.T
 	return window, err
 }
 
-// CloseIntake sends the sender's fixed replies once their order was read: the acknowledgement
-// only when it became a draft, since a greeting or an unreadable file is no order to confirm.
-func (w *WhatsAppIntakeWindow) CloseIntake(ctx context.Context, window domain.IntakeWindow,
-	outcome domain.AttachmentFoldOutcome,
-) error {
+// Acknowledge sends the fixed receipt for a closed WhatsApp intake window.
+func (w *WhatsAppIntakeWindow) Acknowledge(ctx context.Context, window domain.IntakeWindow) error {
 	// An email order's window only marks joined replies; its receipt went out when it arrived.
 	if w.contacts == nil || window.SellerSplit || strings.Contains(window.SenderID, "@") {
 		return nil
 	}
-	reply := domain.ContactReplyContext{}
-	if outcome == domain.AttachmentFoldedIntoDraft {
-		reply.ReceivedRFQ = &window.RFQID
-	}
+	reply := domain.ContactReplyContext{ReceivedRFQ: &window.RFQID, RetryReceipt: true}
 	return w.contacts.CompleteInbound(ctx, window.Route(), domain.ChannelTypeWhatsApp,
 		"+"+strings.TrimPrefix(window.SenderID, "+"), reply)
 }

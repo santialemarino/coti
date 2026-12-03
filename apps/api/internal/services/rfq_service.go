@@ -729,6 +729,7 @@ func (s *RFQService) buildChangeRequestDiff(
 // UpdateItem patches a quote item. The version must be mutable and the item must belong to it.
 func (s *RFQService) UpdateItem(
 	ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID, in domain.QuoteItemUpdate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteItem, error) {
 	if err := requireBranch(tenant, "updating a quote item"); err != nil {
 		return nil, err
@@ -752,7 +753,7 @@ func (s *RFQService) UpdateItem(
 	}
 
 	var item *domain.QuoteItem
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -824,11 +825,12 @@ func (s *RFQService) UpdateItem(
 // to it.
 func (s *RFQService) DeleteItem(
 	ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID,
+	projection ...*domain.QuoteEditSnapshot,
 ) error {
 	if err := requireBranch(tenant, "deleting a quote item"); err != nil {
 		return err
 	}
-	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	return s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -858,6 +860,7 @@ func (s *RFQService) DeleteItem(
 // AddItem appends one material line to a quote version.
 func (s *RFQService) AddItem(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteItemCreate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteItem, error) {
 	if err := requireBranch(tenant, "adding a quote item"); err != nil {
 		return nil, err
@@ -874,7 +877,7 @@ func (s *RFQService) AddItem(
 	}
 
 	var item *domain.QuoteItem
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -927,6 +930,7 @@ func (s *RFQService) AddItem(
 // negative: it bottoms out at zero in the recalculator.
 func (s *RFQService) AddDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteDiscountCreate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	if err := requireBranch(tenant, "adding a discount"); err != nil {
 		return nil, err
@@ -940,7 +944,7 @@ func (s *RFQService) AddDiscount(
 	}
 
 	var discount *domain.QuoteDiscount
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -997,6 +1001,7 @@ func (s *RFQService) AddDiscount(
 func (s *RFQService) UpdateDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID,
 	in domain.QuoteDiscountUpdate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	if err := requireBranch(tenant, "updating a discount"); err != nil {
 		return nil, err
@@ -1009,7 +1014,7 @@ func (s *RFQService) UpdateDiscount(
 	}
 
 	var discount *domain.QuoteDiscount
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -1104,6 +1109,7 @@ func (s *RFQService) UpdateDiscount(
 // suppressed instead, because suppressing stays reversible and deleting does not.
 func (s *RFQService) DeleteDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID,
+	projection ...*domain.QuoteEditSnapshot,
 ) error {
 	if err := requireBranch(tenant, "deleting a discount"); err != nil {
 		return err
@@ -1111,7 +1117,7 @@ func (s *RFQService) DeleteDiscount(
 	if s.discounts == nil {
 		return fmt.Errorf("%w: discount persistence is not wired", domain.ErrInvalidInput)
 	}
-	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	return s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
