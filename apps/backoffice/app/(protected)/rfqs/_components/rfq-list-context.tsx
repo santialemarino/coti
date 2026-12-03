@@ -2,10 +2,9 @@
 
 import {
   createContext,
-  Suspense,
-  use,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -86,18 +85,6 @@ type RfqListProviderProps = Omit<
  * The server reads the open queue only; the archive is a handful of rows nobody needs until the
  * table's «Archivado» filter asks for it, and from then on every re-read brings it along.
  */
-function QueueSeed({
-  queue,
-  apply,
-}: {
-  queue: Promise<RfqRecord[] | null>;
-  apply: (records: RfqRecord[] | null) => void;
-}) {
-  const result = use(queue);
-  useLayoutEffect(() => apply(result), [apply, result]);
-  return null;
-}
-
 export function RfqListProvider({
   records: initialRecords,
   initialQueue,
@@ -127,6 +114,7 @@ export function RfqListProvider({
   const [records, setRecords] = useState(initialRecords);
   useTabCount(actionCount(records));
   const [loadedSeed, setLoadedSeed] = useState<typeof initialQueue>();
+  const [seedError, setSeedError] = useState<{ queue: typeof initialQueue; error: unknown }>();
   const queueLoading = initialQueue !== undefined && loadedSeed !== initialQueue;
   const [loadFailed, setLoadFailed] = useState(initialLoadFailed);
   const [archivedState, setArchivedState] = useState<ArchivedState>('idle');
@@ -200,6 +188,22 @@ export function RfqListProvider({
     [initialQueue, reload],
   );
 
+  useEffect(() => {
+    if (!initialQueue) return;
+    let active = true;
+    void Promise.resolve(initialQueue).then(
+      (records) => {
+        if (active) applySeed(records);
+      },
+      (error: unknown) => {
+        if (active) setSeedError({ queue: initialQueue, error });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [initialQueue, applySeed]);
+
   // The server's list carries no archive, so a list that had one reads it again.
   useLayoutEffect(() => {
     if (initialQueue) return;
@@ -271,16 +275,8 @@ export function RfqListProvider({
     ],
   );
 
-  return (
-    <RfqListContext.Provider value={value}>
-      {initialQueue ? (
-        <Suspense fallback={null}>
-          <QueueSeed queue={initialQueue} apply={applySeed} />
-        </Suspense>
-      ) : null}
-      {children}
-    </RfqListContext.Provider>
-  );
+  if (seedError && seedError.queue === initialQueue) throw seedError.error;
+  return <RfqListContext.Provider value={value}>{children}</RfqListContext.Provider>;
 }
 
 export function useRfqList() {
