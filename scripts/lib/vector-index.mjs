@@ -8,6 +8,10 @@ export const USAGE = 'Usage: node scripts/db-vector-index.mjs [--lists <n>]';
 
 export const INDEX_NAME = 'idx_product_embedding';
 
+// Hosted Postgres defaults to a small maintenance_work_mem (Supabase: 32 MB), below what an ivfflat
+// build over a full catalog needs; raised for this one transaction only.
+export const BUILD_MEMORY = '256MB';
+
 /**
  * Reads the optional lists override, in either `--lists n` or `--lists=n` form, throwing a
  * message the caller prints as-is. Anything else is refused rather than ignored: this command
@@ -67,6 +71,7 @@ export async function createVectorIndex(client, { lists } = { lists: null }) {
   const partitions = lists ?? listsFor(embedded);
   await client.query('BEGIN');
   try {
+    await client.query(`SET LOCAL maintenance_work_mem = '${BUILD_MEMORY}'`);
     await client.query(`DROP INDEX IF EXISTS ${INDEX_NAME}`);
     // Interpolated because a WITH option takes no bind parameter, so the value is coerced to a
     // number here and nothing off the command line reaches the statement as text.
