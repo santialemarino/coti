@@ -116,7 +116,7 @@ func TestEmailQuoteFlow_UsesTheReceivingBranchCatalogPricesAndPromotions(t *test
 		if err != nil || retry != rfqID {
 			t.Fatalf("%s: retry = %s, %v, want %s", test.name, retry, err, rfqID)
 		}
-		if err := e.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		if err := e.db.AdminConn(ctx, func(q repository.Querier) error {
 			_, err := job.Run(ctx, q)
 			return err
 		}); err != nil {
