@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,6 +38,51 @@ func seedManualEntryChannel(t *testing.T, e *env, accountID, branchID uuid.UUID)
 		t.Fatalf("seed manual entry channel: %v", err)
 	}
 	return channelID
+}
+
+func TestRfq_QuoteItemEditReturnsThePersistedQuote(t *testing.T) {
+	e := newEnv(t)
+	seed := e.seedSendableQuote(t, "Recalculated quote", false)
+	id := seed.draft.Quote.ID
+	var seller domain.AppUser
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT id, account_id, email, role, session_epoch FROM app_user WHERE id = $1`, seed.tenant.UserID).
+		Scan(&seller.ID, &seller.AccountID, &seller.Email, &seller.Role, &seller.SessionEpoch); err != nil {
+		t.Fatal(err)
+	}
+	token := e.tokenFor(t, seller)
+	var itemID uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT id FROM quote_item WHERE account_id = $1 AND version_id = $2 LIMIT 1`,
+		seed.tenant.AccountID, seed.draft.Version.ID).Scan(&itemID); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do(t, request{method: http.MethodPatch, path: "/v1/quotes/" + id.String() + "/items/" + itemID.String(),
+		token: token, branch: seed.tenant.BranchID.String(), body: map[string]string{"unit_price_snapshot": "1500.00"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit: %d %s", rec.Code, rec.Body)
+	}
+	var edited struct {
+		Total string `json:"total"`
+		Items []struct {
+			ID        uuid.UUID `json:"id"`
+			UnitPrice string    `json:"unit_price_snapshot"`
+		} `json:"items"`
+		Discounts []json.RawMessage `json:"discounts"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &edited); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT total::text FROM quote_version WHERE account_id = $1 AND id = $2`,
+		seed.tenant.AccountID, seed.draft.Version.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(edited.Items) != 1 || edited.Items[0].ID != itemID || edited.Items[0].UnitPrice != "1500.00" ||
+		edited.Discounts == nil || strings.TrimSuffix(stored, ".00") != edited.Total {
+		t.Fatalf("snapshot=%+v, stored total=%q", edited, stored)
+	}
 }
 
 func TestRfq_CreateAndList(t *testing.T) {
@@ -155,6 +201,57 @@ func TestRfq_CreateAndList(t *testing.T) {
 	// DRAFT is the quote's current_status, which becomes the merged display status.
 	if item.Status != "DRAFT" {
 		t.Errorf("status = %q, want DRAFT", item.Status)
+	}
+}
+
+func TestRfq_CreateManualReplacementArchivesOnlyOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	account, branch := e.seedAccount(t, "Manual replacement")
+	admin := e.seedUser(t, account, domain.UserRoleAdmin)
+	token := e.tokenFor(t, admin)
+	seedManualEntryChannel(t, e, account, branch)
+	source := e.seedRFQ(t, account, branch)
+	if _, err := e.db.CrossAccount().Exec(ctx,
+		`UPDATE rfq SET status = 'FAILED' WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
+		account, branch, source); err != nil {
+		t.Fatal(err)
+	}
+	submit := func(body map[string]any) *httptest.ResponseRecorder {
+		return e.do(t, request{method: http.MethodPost, path: "/v1/rfqs", token: token, branch: branch.String(), body: body})
+	}
+	archived := func() bool {
+		var value bool
+		if err := e.db.CrossAccount().QueryRow(ctx,
+			`SELECT archived_at IS NOT NULL FROM rfq WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
+			account, branch, source).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	response := submit(map[string]any{"replaces_failed_rfq_id": source})
+	if response.Code != http.StatusUnprocessableEntity || archived() {
+		t.Fatalf("invalid replacement = %d (%s); want 422 and an active original", response.Code, response.Body)
+	}
+	body := map[string]any{"replaces_failed_rfq_id": source, "raw_text": "10 cement bags"}
+	response = submit(body)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create replacement = %d: %s", response.Code, response.Body)
+	}
+	var created struct {
+		Rfq struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"rfq"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	e.dropDraft(t, created.Rfq.ID)
+	if created.Rfq.ID == uuid.Nil || created.Rfq.ID == source || !archived() {
+		t.Fatalf("replacement %v did not archive the original %v", created.Rfq.ID, source)
+	}
+	if response = submit(body); response.Code != http.StatusConflict {
+		t.Fatalf("repeat replacement = %d, want 409: %s", response.Code, response.Body)
 	}
 }
 

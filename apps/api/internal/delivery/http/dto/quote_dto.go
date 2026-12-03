@@ -144,6 +144,7 @@ type QuoteDeliveryPresetResponse struct {
 // QuoteSendRequest selects delivery destinations and an optional validity override. Mode names the
 // seller action; without it the quote's status decides between a first send and a resend.
 type QuoteSendRequest struct {
+	VersionID         *uuid.UUID                   `json:"version_id"`
 	Mode              string                       `json:"mode" binding:"omitempty,oneof=FIRST OTHER_MEDIUM RESEND FOLLOWUP"`
 	RecipientPhones   []string                     `json:"recipient_phones" binding:"max=20,dive,max=32"`
 	RecipientEmails   []string                     `json:"recipient_emails" binding:"max=20,dive,email,max=255"`

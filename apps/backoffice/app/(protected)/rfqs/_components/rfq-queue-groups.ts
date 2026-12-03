@@ -14,28 +14,23 @@ export type QueueStack =
   | 'COMPLETED'
   | 'ARCHIVED';
 
-/*
- * By who has to act: an acceptance to confirm first, since the sale cannot close until it is, then
- * what else waits on the seller, the replies to read, the accepted sales still open, what waits on
- * the client or on the pipeline after, and the closed outcomes last. Decoupled from the table's
- * status order, which follows the workflow.
- */
+// Seller work comes first, with incoming requests after priced quotes and closed outcomes last.
 export const QUEUE_STACK_ORDER: readonly QueueStack[] = [
   'ACCEPTANCE_TO_CONFIRM',
   'CHANGE_REQUESTED',
   'FAILED',
   'GENERATED',
   'QUOTED',
+  'RECEIVED',
   'CUSTOMER_WROTE',
   'TO_CLOSE',
   'SENT',
-  'RECEIVED',
   'COMPLETED',
   'REJECTED',
   'ARCHIVED',
 ];
 
-// The stacks where the seller has to act: inside them what has waited longest comes first.
+// Fresh seller work is counted and ordered by its current wait; stale orders follow it.
 export const ACTION_STACKS: ReadonlySet<QueueStack> = new Set([
   'ACCEPTANCE_TO_CONFIRM',
   'CHANGE_REQUESTED',
@@ -61,21 +56,27 @@ export interface QueueStatusGroup {
 export function queueStackOf(
   record: Pick<
     RfqRecord,
-    'status' | 'saleComplete' | 'archived' | 'acceptanceUnconfirmed' | 'customerReply'
+    | 'status'
+    | 'saleComplete'
+    | 'archived'
+    | 'acceptanceUnconfirmed'
+    | 'customerReply'
+    | 'unreadHeldMaterialAt'
   >,
 ): QueueStack {
   if (record.archived) return 'ARCHIVED';
+  if (record.status === 'ACCEPTED' && record.acceptanceUnconfirmed) return 'ACCEPTANCE_TO_CONFIRM';
+  if (record.unreadHeldMaterialAt) return 'CUSTOMER_WROTE';
   if (record.status === 'SENT' && record.customerReply) return 'CUSTOMER_WROTE';
   if (record.status !== 'ACCEPTED') return record.status;
-  if (record.acceptanceUnconfirmed) return 'ACCEPTANCE_TO_CONFIRM';
   return record.saleComplete ? 'COMPLETED' : 'TO_CLOSE';
 }
 
-/*
- * The open orders by stack, in the order above. An action stack puts what has waited longest first;
- * the others keep the list's own order — follow-ups first, then newest.
- */
-export function groupQueue(records: readonly RfqRecord[]): QueueStatusGroup[] {
+// Groups keep fresh action waits first and sent offers in their expiry priority.
+export function groupQueue(
+  records: readonly RfqRecord[],
+  now: number | null = null,
+): QueueStatusGroup[] {
   const byStack = new Map<QueueStack, RfqRecord[]>();
   for (const record of records) {
     const stack = queueStackOf(record);
@@ -86,14 +87,51 @@ export function groupQueue(records: readonly RfqRecord[]): QueueStatusGroup[] {
   return QUEUE_STACK_ORDER.flatMap((stack) => {
     const group = byStack.get(stack);
     if (!group) return [];
-    const records = ACTION_STACKS.has(stack)
-      ? [...group].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-      : group;
+    const records = [...group].sort((a, b) => {
+      let priority: number;
+      if (ACTION_STACKS.has(stack)) {
+        priority = Number(a.stale) - Number(b.stale);
+        if (!priority) {
+          priority = a.stale
+            ? Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt)
+            : waitStartedAt(a, stack) - waitStartedAt(b, stack);
+        }
+      } else if (stack === 'SENT') {
+        priority = compareSent(a, b, now);
+      } else {
+        priority = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      }
+      return priority || a.id.localeCompare(b.id);
+    });
     return [{ stack, records }];
   });
 }
 
-// How many orders wait on the seller, which the browser tab shows.
+// Fresh orders waiting on the seller, which the browser tab counts.
 export function actionCount(records: readonly RfqRecord[]): number {
-  return records.filter((record) => ACTION_STACKS.has(queueStackOf(record))).length;
+  return records.filter((record) => !record.stale && ACTION_STACKS.has(queueStackOf(record)))
+    .length;
+}
+
+function waitStartedAt(record: RfqRecord, stack: QueueStack): number {
+  if (stack !== 'CUSTOMER_WROTE') return Date.parse(record.waitingSince);
+  const heldAt = record.unreadHeldMaterialAt;
+  const replyAt = record.customerReply?.createdAt;
+  if (heldAt && replyAt) return Math.min(Date.parse(heldAt), Date.parse(replyAt));
+  return Date.parse(heldAt ?? replyAt ?? record.waitingSince);
+}
+
+function compareSent(a: RfqRecord, b: RfqRecord, now: number | null): number {
+  const aExpiry = a.expiresAt ? Date.parse(a.expiresAt) : null;
+  const bExpiry = b.expiresAt ? Date.parse(b.expiresAt) : null;
+  const aExpired = now !== null && aExpiry !== null && aExpiry <= now;
+  const bExpired = now !== null && bExpiry !== null && bExpiry <= now;
+  if (aExpired !== bExpired) return Number(aExpired) - Number(bExpired);
+  if (aExpired && bExpired) return bExpiry! - aExpiry!;
+  if (a.needsFollowup !== b.needsFollowup) return Number(b.needsFollowup) - Number(a.needsFollowup);
+  if ((aExpiry === null) !== (bExpiry === null))
+    return Number(aExpiry === null) - Number(bExpiry === null);
+  return a.needsFollowup && aExpiry !== null && bExpiry !== null
+    ? aExpiry - bExpiry
+    : Date.parse(b.waitingSince) - Date.parse(a.waitingSince);
 }

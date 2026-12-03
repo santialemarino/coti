@@ -9,11 +9,12 @@ import (
 // CreateRfqRequest is the body for POST /v1/rfqs. raw_text and items are both
 // optional, but at least one must be present.
 type CreateRfqRequest struct {
-	RawText     *string                `json:"raw_text"`
-	WorkType    *string                `json:"work_type"`
-	ClientLabel *string                `json:"client_label"`
-	SellerID    *uuid.UUID             `json:"seller_id"`
-	Items       []CreateRfqItemRequest `json:"items" binding:"omitempty,dive"`
+	ReplacesFailedRFQID *uuid.UUID             `json:"replaces_failed_rfq_id,omitempty"`
+	RawText             *string                `json:"raw_text"`
+	WorkType            *string                `json:"work_type"`
+	ClientLabel         *string                `json:"client_label"`
+	SellerID            *uuid.UUID             `json:"seller_id"`
+	Items               []CreateRfqItemRequest `json:"items" binding:"omitempty,dive"`
 }
 
 // CreateRfqItemRequest is one structured line of a manual entry.
@@ -52,18 +53,22 @@ type CreateRfqResponse struct {
 
 // RfqListItemResponse is one row of the RFQ list the Backoffice dashboard consumes.
 type RfqListItemResponse struct {
-	ID          uuid.UUID  `json:"id"`
-	ClientID    *uuid.UUID `json:"client_id"`
-	Client      *string    `json:"client"`
-	CreatedAt   time.Time  `json:"created_at"`
-	Channel     string     `json:"channel"`
-	SellerID    *uuid.UUID `json:"seller_id"`
-	Seller      string     `json:"seller"`
-	BranchID    uuid.UUID  `json:"branch_id"`
-	Branch      string     `json:"branch"`
-	QuoteID     *uuid.UUID `json:"quote_id"`
-	QuoteNumber *int64     `json:"quote_number"`
-	ItemCount   int        `json:"item_count"`
+	Revision       int64      `json:"revision"`
+	ID             uuid.UUID  `json:"id"`
+	ClientID       *uuid.UUID `json:"client_id"`
+	Client         *string    `json:"client"`
+	CreatedAt      time.Time  `json:"created_at"`
+	WaitingSince   time.Time  `json:"waiting_since"`
+	LastActivityAt time.Time  `json:"last_activity_at"`
+	Stale          bool       `json:"stale"`
+	Channel        string     `json:"channel"`
+	SellerID       *uuid.UUID `json:"seller_id"`
+	Seller         string     `json:"seller"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	Branch         string     `json:"branch"`
+	QuoteID        *uuid.UUID `json:"quote_id"`
+	QuoteNumber    *int64     `json:"quote_number"`
+	ItemCount      int        `json:"item_count"`
 	// ReviewCount is how many of the current version's lines matching left for the seller.
 	ReviewCount   int        `json:"review_count"`
 	Total         *string    `json:"total"`
@@ -88,7 +93,8 @@ type RfqListItemResponse struct {
 	// AcceptanceUnconfirmed is an acceptance read from the customer's reply waiting for the seller.
 	AcceptanceUnconfirmed bool `json:"acceptance_unconfirmed"`
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; null when none.
-	CustomerReply *CustomerReplyResponse `json:"customer_reply"`
+	CustomerReply        *CustomerReplyResponse `json:"customer_reply"`
+	UnreadHeldMaterialAt *time.Time             `json:"unread_held_material_at,omitempty"`
 	// ViewedAt is when the customer first saw a delivery of the quote; null until they did.
 	ViewedAt *time.Time `json:"viewed_at"`
 	// ExpiresAt is when the latest sent delivery expires; null until one was sent.
@@ -102,6 +108,11 @@ type CustomerReplyResponse struct {
 	Reason          string    `json:"reason" enums:"CUSTOMER_ACCEPTS,CUSTOMER_REJECTS,CUSTOMER_QUESTION,NO_REQUEST"`
 	ReplyAcceptance *string   `json:"reply_acceptance" enums:"SIGNAL"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+// ReadHeldMaterialRequest identifies the newest material the seller saw.
+type ReadHeldMaterialRequest struct {
+	SeenThrough time.Time `json:"seen_through" binding:"required"`
 }
 
 // ReadCustomerReplyRequest names the newest reply the seller saw: later ones stay unread.
@@ -201,6 +212,7 @@ type RFQOrderChoiceResponse struct {
 // list item projection plus the full quote, version, items, alternatives, discounts,
 // the change-request diff when one applies, and the customer responses the versions received.
 type RfqDetailResponse struct {
+	Revision         int64                   `json:"revision"`
 	OrderChoice      *RFQOrderChoiceResponse `json:"order_choice,omitempty"`
 	SplitFrom        *SplitOrderResponse     `json:"split_from,omitempty"`
 	IntakeAppendedAt *time.Time              `json:"intake_appended_at,omitempty"`
@@ -342,6 +354,7 @@ type ConfirmSuggestedRequest struct {
 
 // ConfirmSuggestedResponse is the lines that were settled.
 type ConfirmSuggestedResponse struct {
+	QuoteEditResponse
 	ItemIDs []uuid.UUID `json:"item_ids"`
 }
 
@@ -497,4 +510,29 @@ type AddQuoteItemRequest struct {
 // ArchiveFailedRFQRequest selects whether a failed source belongs in the archive.
 type ArchiveFailedRFQRequest struct {
 	Archived *bool `json:"archived" binding:"required"`
+}
+
+// QuoteEditResponse contains totals and lines from the transaction that changed them.
+type QuoteEditResponse struct {
+	Items     []QuoteItemResponse     `json:"items"`
+	Discounts []QuoteDiscountResponse `json:"discounts"`
+	Total     string                  `json:"total"`
+}
+
+// QuoteItemEditResponse includes the edited line and the recalculated quote.
+type QuoteItemEditResponse struct {
+	QuoteItemResponse
+	QuoteEditResponse
+}
+
+// QuoteDiscountEditResponse includes the changed discount and the recalculated quote.
+type QuoteDiscountEditResponse struct {
+	QuoteDiscountResponse
+	QuoteEditResponse
+}
+
+// QuoteDeleteEditResponse includes the recalculated quote after a deletion.
+type QuoteDeleteEditResponse struct {
+	OK bool `json:"ok"`
+	QuoteEditResponse
 }

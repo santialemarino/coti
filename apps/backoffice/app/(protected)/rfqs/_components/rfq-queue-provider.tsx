@@ -45,15 +45,16 @@ export async function RfqQueueProvider({ children }: { children: React.ReactNode
   const isAdmin = session?.role === ADMIN_ROLE;
   // A seller with no branch has no queue; their own settings stay reachable without one.
   const hasQueue = isAdmin || branches.length > 0;
-  const [records, activeBranchId, account] = hasQueue
-    ? await Promise.all([readQueue(), getEffectiveBranchId(branches), readAccount()])
-    : [[], undefined, null];
+  const initialQueue = hasQueue ? readQueue() : undefined;
+  const [activeBranchId, account] = hasQueue
+    ? await Promise.all([getEffectiveBranchId(branches), readAccount()])
+    : [undefined, null];
 
   return (
     <RfqListProvider
-      records={records ?? []}
+      records={[]}
+      initialQueue={initialQueue}
       hasQueue={hasQueue}
-      loadFailed={records === null}
       activeBranchId={activeBranchId ?? null}
       userName={session?.name ?? ''}
       userId={session?.userId ?? ''}

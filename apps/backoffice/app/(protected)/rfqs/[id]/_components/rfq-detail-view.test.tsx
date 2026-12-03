@@ -33,7 +33,7 @@ vi.mock('./rfq-items-table', () => ({ RfqItemsTable: vi.fn(() => null) }));
 vi.mock('@/app/(protected)/rfqs/[id]/_components/combo-suggestions', () => ({
   ComboSuggestions: () => <div data-testid="combo-suggestions" />,
 }));
-vi.mock('./rfq-detail-header', () => ({ RfqDetailHeader: () => null }));
+vi.mock('./rfq-summary', () => ({ RfqSummary: () => null }));
 vi.mock('./invoice-card', () => ({
   InvoiceCard: ({ readOnly }: { readOnly?: boolean }) => (
     <div data-testid="invoice-card" data-read-only={String(Boolean(readOnly))} />
@@ -114,6 +114,9 @@ function draftRecord(): RfqRecord {
     quoteNumber: 1,
     client: 'Constructora',
     createdAt: BASE_TIME,
+    waitingSince: BASE_TIME,
+    lastActivityAt: BASE_TIME,
+    stale: false,
     channel: 'manual_entry',
     seller: 'Admin Dev',
     sellerId: SELLER_ID,
@@ -171,6 +174,9 @@ function makeDetail(quoteStatus: string, rfqStatus: string = quoteStatus): RfqDe
       quote_number: 1,
       client: 'Constructora',
       created_at: BASE_TIME,
+      waiting_since: BASE_TIME,
+      last_activity_at: BASE_TIME,
+      stale: false,
       channel: 'manual_entry',
       seller_id: SELLER_ID,
       seller: 'Admin Dev',
@@ -295,6 +301,9 @@ it('shows rejection feedback from its customer action, preserving prior versions
     },
   ];
   const view = renderView(detail);
+  expect(view.queryByText('Compré en otro proveedor.')).toBeNull();
+  expect(view.queryByText(/reabierta el/)).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
   expect(view.getByText('Compré en otro proveedor.')).toBeTruthy();
   expect(view.getAllByText(copy.detail.callouts.rejected.noReason).length).toBeGreaterThan(0);
   expect(view.queryByText('Internal seller note')).toBeNull();
@@ -306,6 +315,7 @@ function viewTree(
   detail: RfqDetailResponse,
   activeBranchId: string | null = BRANCH_ID,
   invoicingEnabled = true,
+  queueRecord = draftRecord(),
 ) {
   return (
     <NextIntlClientProvider
@@ -315,7 +325,7 @@ function viewTree(
     >
       <RfqListProvider
         hasQueue
-        records={[draftRecord()]}
+        records={[queueRecord]}
         activeBranchId={activeBranchId}
         userName="Admin"
         userId="u-admin"
@@ -345,6 +355,19 @@ function sendOffered() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+it('refreshes a detail when a newer queue revision keeps the same status', async () => {
+  const original = { ...makeDetail('DRAFT', 'GENERATED'), revision: 6 };
+  const updated = { ...original, revision: 7, items: [] };
+  vi.mocked(fetchRfqDetail).mockResolvedValue(updated);
+  const view = render(viewTree(original, BRANCH_ID, true, { ...draftRecord(), revision: 6 }));
+  expect(fetchRfqDetail).not.toHaveBeenCalled();
+
+  view.rerender(viewTree(original, BRANCH_ID, true, { ...draftRecord(), revision: 7 }));
+  await act(async () => {});
+  expect(fetchRfqDetail).toHaveBeenCalledWith(RFQ_ID);
+  expect(vi.mocked(RfqItemsTable).mock.lastCall?.[0].items).toEqual([]);
 });
 
 it('refreshes a received order without a quote when AI generation finishes', async () => {
@@ -398,9 +421,7 @@ describe('RfqDetailView tracking', () => {
 
     expect(view.queryByText(copy.detail.timeline.noDeliveries)).toBeNull();
 
-    fireEvent.click(
-      view.getByRole('button', { name: new RegExp(copy.detail.timeline.deliveries) }),
-    );
+    fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
 
     expect(view.getAllByText(copy.detail.timeline.noDeliveries)).toHaveLength(1);
   });
@@ -409,6 +430,8 @@ describe('RfqDetailView tracking', () => {
   it('lays the tracking rail out to run down a narrow screen', () => {
     const view = renderView(makeDetail('QUOTED'));
 
+    expect(view.container.querySelector('[data-slot="stepper"]')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: copy.detail.sections.history }));
     expect(
       view.container.querySelector('[data-slot="stepper"]')?.getAttribute('data-orientation'),
     ).toBe('adaptive');

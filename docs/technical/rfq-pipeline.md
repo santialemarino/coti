@@ -1,5 +1,8 @@
 # The plain-text RFQ pipeline
 
+The database maintains an order revision independently of activity timestamps. Queue rows and
+order details expose that revision. Detail projections read from one consistent tenant snapshot.
+
 What happens between a client's informal message and a quote a seller can review. One text goes in;
 one `quote` in `DRAFT`, its first unfrozen `quote_version`, and one `quote_item` per material come
 out, each line carrying the product it matched, how confident that is, why its quantity is what it
@@ -11,6 +14,10 @@ a current non-negative branch price are valued automatically and move to `QUOTED
 transaction. Mixed currencies and unresolved lines keep the normal `DRAFT` flow. Valuation uses
 the same deterministic pricing and discount sweep as manual material acceptance. The version
 remains editable and the seller reviews and sends it explicitly; valuation never publishes it.
+
+When a seller creates a manual order from a failed read, the create request carries the source
+RFQ ID. The transaction archives that order in the same branch and records a new RFQ and its
+draft quote. An archived source conflicts with another replacement request.
 
 Manual material approval requires every line to have a positive quantity. Missing quantities
 remain zero with the extractor's rationale; package sizes and dimensions are not quantities.
@@ -52,6 +59,10 @@ The AI provider layer is in [ai-providers.md](ai-providers.md), the search and m
 product decision in [catalog.md](catalog.md). This document is the flow that consumes both. The
 files an order arrives with are stored beside it and are not read here — see
 [file-storage.md](file-storage.md).
+
+The backoffice polls the open queue every 15 seconds by default. The list carries a private,
+body-derived ETag and responds with an empty 304 when the caller already holds that view.
+The initial queue streams independently of the page.
 
 ## Endpoints
 

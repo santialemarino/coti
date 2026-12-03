@@ -669,3 +669,38 @@ reach as the profile's sales history. Open metrics use unarchived quotes, and pu
 use confirmed acceptances. PostgreSQL rounds the average to
 two decimal places and the API returns it as a decimal string. The quote workspace displays
 this activity, the profile's tags, and the shared notes editor for an associated client.
+
+## Directory filters
+
+The staff client directory starts with every profile, in the API order. Its registration scope
+and text search filter the same in-memory list without changing that order or fetching again.
+Provisional rows have a neutral badge; an unfinished name request is shown only while the profile
+is unregistered. Empty scopes and unsuccessful searches have separate messages. List, detail and
+quotation-association mappers preserve registration and pending-name flags from the API. Deploy
+the API fields before the directory that consumes them.
+
+## Client confirmation when sending
+
+The send dialog keeps an already associated client fixed in every delivery mode. It shows the
+name, registration badge and primary contact. A registered profile has no identity actions there.
+On a provisional profile, sellers can complete the name through the existing rename endpoint;
+only a first send also offers the shared merge dialog, including orders from the customer portal.
+Later sends allow correcting the name without changing the association.
+
+After a rename or merge, the dialog reloads the quotation association and delivery preset before
+enabling send again. The merge response identifies the survivor; the dialog stays on the order and
+uses the refreshed client and contacts. Contact conflicts and reach restrictions remain enforced
+by the existing merge API. The client-detail page keeps its navigation after merging.
+
+When no client is associated, contact suggestions precede the directory and a sole suggestion is
+preselected. Sellers may choose another profile or create one even when suggestions exist.
+
+The initial delivery preset loads alongside the association when the quotation already identifies
+its client, or when a later delivery mode keeps that client. The directory is fetched only after
+an association without a current client is resolved and a first send needs a picker. An unchanged
+initial association reuses its in-flight preset; completing or merging a profile invalidates that
+preset and reloads it before send is enabled. Responses from earlier dialog openings are ignored.
+
+Single-destination clear actions keep their slot when empty, leave keyboard navigation while
+hidden, and return focus to the input after clearing. The add-another action keeps its line when
+the current destination is incomplete, so typing does not resize the dialog.

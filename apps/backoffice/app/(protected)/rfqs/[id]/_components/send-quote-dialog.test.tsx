@@ -2,7 +2,12 @@ import { fireEvent, render, waitFor, type RenderResult } from '@testing-library/
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
+import {
+  getClientDirectory,
+  getQuoteClientAssociation,
+  renameClient,
+} from '@/lib/api/clients-client';
+import { ApiError } from '@/lib/api/errors';
 import type {
   QuoteDeliveryMode,
   QuoteDeliveryPreset,
@@ -16,8 +21,14 @@ import { initialSelection, SendQuoteDialog } from './send-quote-dialog';
 
 vi.mock('@/lib/api/clients-client', () => ({
   getClientDirectory: vi.fn(),
+  renameClient: vi.fn(),
   getQuoteClientAssociation: vi.fn(),
 }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock('@/hooks/use-pending-router', () => ({ usePendingRouter: () => ({ push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/lib/api/rfqs-client', () => ({
   sendQuote: vi.fn(),
@@ -51,6 +62,9 @@ function makeDetail(inboundWhatsAppPhone: string | null = null): RfqDetailRespon
       quote_number: 7,
       client: 'Constructora',
       created_at: BASE_TIME,
+      waiting_since: BASE_TIME,
+      last_activity_at: BASE_TIME,
+      stale: false,
       channel: 'manual_entry',
       seller_id: SELLER_ID,
       seller: 'Admin Dev',
@@ -179,14 +193,18 @@ function association(
   > = {},
 ) {
   return {
-    currentClient: { client: { ...client, ...overrides }, tags: [] },
+    currentClient: {
+      registered: false,
+      client: { ...client, ...overrides },
+      tags: [],
+    },
     suggestions: [],
     availableTags: [],
     contactHints: { name: null, phone: null, email: null },
   };
 }
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.mocked(getClientDirectory).mockResolvedValue([]);
   vi.mocked(getQuoteClientAssociation).mockResolvedValue(association());
   vi.mocked(sendQuote).mockResolvedValue(sentResult([delivery({ channel: 'WHATSAPP' })]));
@@ -219,6 +237,40 @@ async function submit(view: RenderResult) {
   );
   await waitFor(() => expect(sendQuote).toHaveBeenCalled());
 }
+
+it('keeps typed destinations while the seller reviews a newer revision', async () => {
+  const detail = makeDetail();
+  detail.quote!.client_id = client.id;
+  const onSent = vi.fn().mockResolvedValue(undefined);
+  const dialog = (revision: number) => (
+    <NextIntlClientProvider
+      locale="es"
+      messages={messages}
+      timeZone="America/Argentina/Buenos_Aires"
+    >
+      <SendQuoteDialog detail={{ ...detail, revision }} branchId={BRANCH_ID} onSent={onSent} />
+    </NextIntlClientProvider>
+  );
+  vi.mocked(sendQuote).mockRejectedValueOnce(new ApiError('ORDER_CHANGED', 409));
+  const view = render(dialog(4));
+  openDialog(view);
+  await ready(view);
+  fireEvent.click(view.getByRole('button', { name: copy.addEmail }));
+  fireEvent.change(view.getByLabelText(copy.addEmail), { target: { value: 'otro@example.test' } });
+  fireEvent.click(view.getByRole('button', { name: copy.add }));
+  await submit(view);
+  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(sendQuote).mock.calls[0]?.[4]).toEqual({ revision: 4, versionId: VERSION_ID });
+
+  view.rerender(dialog(5));
+  openDialog(view);
+  expect(await view.findByRole('button', { name: 'Quitar otro@example.test' })).toBeTruthy();
+  await submit(view);
+  await waitFor(() => expect(sendQuote).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(sendQuote).mock.calls[1]?.[2].recipientEmails).toContain('otro@example.test');
+  expect(vi.mocked(sendQuote).mock.calls[1]?.[4]).toEqual({ revision: 5, versionId: VERSION_ID });
+});
 
 describe('seller delivery destinations', () => {
   it('removes an added email directly in the send dialog', async () => {
@@ -379,6 +431,7 @@ describe('seller delivery destinations', () => {
     vi.mocked(getQuoteClientAssociation).mockResolvedValue({
       ...association(),
       currentClient: {
+        registered: false,
         client: {
           ...client,
           contacts: [
@@ -540,4 +593,130 @@ describe('seller-confirmed follow-up', () => {
       view.queryByRole('link', { name: messages.rfqs.detail.callouts.followup.configure }),
     ).toBeNull();
   });
+});
+
+it('reloads the delivery preset after completing the client and waits before sending', async () => {
+  let finish!: (value: QuoteDeliveryPreset) => void;
+  vi.mocked(getQuoteClientAssociation)
+    .mockResolvedValueOnce(association())
+    .mockResolvedValue(association({ name: 'Corrected name' }));
+  vi.mocked(renameClient).mockResolvedValue({ ...client, name: 'Corrected name' });
+  vi.mocked(fetchDeliveryPreset)
+    .mockResolvedValueOnce(preset())
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  const view = renderDialog();
+  openDialog(view);
+  await ready(view);
+  fireEvent.click(view.getByRole('button', { name: copy.clientComplete }));
+  fireEvent.change(await view.findByRole('textbox', { name: copy.clientCompleteName }), {
+    target: { value: 'Corrected name' },
+  });
+  fireEvent.click(view.getByRole('button', { name: copy.clientCompleteSave }));
+  await waitFor(() => expect(fetchDeliveryPreset).toHaveBeenCalledTimes(2));
+  expect(sendQuote).not.toHaveBeenCalled();
+  const sendButton = view.getByRole('button', { name: copy.send });
+  expect((sendButton as HTMLButtonElement).disabled).toBe(true);
+  finish(preset());
+  await ready(view);
+  await submit(view);
+  expect(vi.mocked(sendQuote).mock.calls[0]?.[2].clientAssociation?.clientId).toBe('client-1');
+});
+
+it.each(['FIRST', 'RESEND'] as const)(
+  'loads the preset in parallel with an unresolved association for %s',
+  async (mode) => {
+    let finish!: (value: ReturnType<typeof association>) => void;
+    vi.mocked(getQuoteClientAssociation).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const detail = makeDetail();
+    detail.quote!.client_id = 'client-1';
+    const view = renderDialog(null, detail, mode);
+    openDialog(view, mode);
+    await waitFor(() =>
+      expect(fetchDeliveryPreset).toHaveBeenCalledWith(
+        QUOTE_ID,
+        BRANCH_ID,
+        mode,
+        mode === 'FIRST' ? 'client-1' : null,
+      ),
+    );
+    expect(view.getByRole('button', { name: copy.send }).hasAttribute('disabled')).toBe(true);
+    finish(association());
+    await ready(view);
+    expect(fetchDeliveryPreset).toHaveBeenCalledTimes(1);
+    expect(getClientDirectory).not.toHaveBeenCalled();
+  },
+);
+
+it('waits for the first client choice when the order has no client', async () => {
+  let finish!: (value: ReturnType<typeof association>) => void;
+  vi.mocked(getQuoteClientAssociation).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = renderDialog();
+  openDialog(view);
+  expect(fetchDeliveryPreset).not.toHaveBeenCalled();
+  finish(association());
+  await ready(view);
+  expect(fetchDeliveryPreset).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'FIRST', 'client-1');
+});
+
+it('keeps the clear slot and add-another line mounted while an email is typed and cleared', async () => {
+  vi.mocked(getQuoteClientAssociation).mockResolvedValue(association({ phone: null, email: null }));
+  const view = renderDialog();
+  openDialog(view);
+  await waitFor(() => expect(fetchDeliveryPreset).toHaveBeenCalled());
+  const input = await view.findByRole('textbox', { name: copy.emailLabel });
+  const clear = view.getAllByLabelText(copy.removeRecipient)[1]!;
+  const add = view.getByText(copy.addEmail, { selector: 'button' });
+  expect(clear.getAttribute('tabindex')).toBe('-1');
+  expect(clear.getAttribute('aria-hidden')).toBe('true');
+  expect(add.getAttribute('tabindex')).toBe('-1');
+  fireEvent.change(input, { target: { value: 'buyer@example.test' } });
+  expect(clear.getAttribute('tabindex')).toBe('0');
+  expect(clear.getAttribute('aria-hidden')).toBeNull();
+  expect(view.getByRole('button', { name: copy.addEmail })).toBe(add);
+  fireEvent.click(clear);
+  expect(document.activeElement).toBe(input);
+  expect((input as HTMLInputElement).value).toBe('');
+  expect(clear.isConnected).toBe(true);
+  expect(clear.getAttribute('tabindex')).toBe('-1');
+  expect(add.isConnected).toBe(true);
+  expect(add.getAttribute('aria-hidden')).toBe('true');
+});
+
+it('ignores a preset from a dialog that was closed and reopened', async () => {
+  let finish!: (value: QuoteDeliveryPreset) => void;
+  vi.mocked(fetchDeliveryPreset)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(preset({ source: 'CLIENT_LAST', emails: ['current@example.test'] }));
+  const detail = makeDetail();
+  detail.quote!.client_id = 'client-1';
+  const view = renderDialog(null, detail);
+  openDialog(view);
+  await waitFor(() => expect(fetchDeliveryPreset).toHaveBeenCalledTimes(1));
+  fireEvent.click(view.getByRole('button', { name: copy.cancel }));
+  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+  openDialog(view);
+  await ready(view);
+  finish(preset({ source: 'CLIENT_LAST', emails: ['stale@example.test'] }));
+  await submit(view);
+  expect(vi.mocked(sendQuote).mock.calls[0]?.[2].recipientEmails).toEqual(['current@example.test']);
 });

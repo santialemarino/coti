@@ -27,13 +27,21 @@ import {
   Label,
   Spinner,
 } from '@repo/ui/components';
+import { SendClientSummary } from '@/app/(protected)/rfqs/[id]/_components/send-client-summary';
 import { PhoneInput } from '@/components/phone-input';
-import type { ClientMatch, QuoteClientAssociation } from '@/lib/api/client-profiles';
+import {
+  clientDisplayName,
+  type Client,
+  type ClientMatch,
+  type QuoteClientAssociation,
+} from '@/lib/api/client-profiles';
 import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
 import type { SendClientSelection } from '@/lib/api/rfqs';
+import type { NameSuggestionContext } from './rfq-name-suggestion';
 
 interface SendClientFormProps {
   quoteId: string;
+  suggestion?: NameSuggestionContext;
   branchId: string;
   disabled: boolean;
   locked?: boolean;
@@ -41,6 +49,7 @@ interface SendClientFormProps {
   readOnly?: boolean;
   hideTags?: boolean;
   onReadyChange?: (ready: boolean) => void;
+  onAssociationRefreshed?: () => void;
   loadingDestinations?: boolean;
   onContactsChange?: (contacts: { phones: string[]; emails: string[] }) => void;
   onChange: (selection: SendClientSelection | null) => void;
@@ -48,23 +57,26 @@ interface SendClientFormProps {
 
 export function SendClientForm({
   quoteId,
+  suggestion,
   branchId,
   disabled,
-  locked = false,
   readOnly = false,
   hideTags = false,
   onReadyChange,
+  onAssociationRefreshed,
   loadingDestinations = false,
   onChange,
   onContactsChange,
 }: SendClientFormProps) {
   const t = useTranslations('rfqs.detail.send');
   const phoneCopy = useTranslations('common.phone');
+  const tClients = useTranslations('clients');
   const [newOpen, setNewOpen] = useState(false);
   const [newConfirmed, setNewConfirmed] = useState(false);
   const [context, setContext] = useState<QuoteClientAssociation | null>(null);
   const [directory, setDirectory] = useState<ClientMatch[]>([]);
   const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const schema = useMemo(
     () =>
@@ -108,12 +120,15 @@ export function SendClientForm({
     },
   });
   const values = useWatch({ control: form.control });
-  const selected = directory.find((item) => item.client.id === values.clientId);
-  // Only a client the quote already has is fixed; one picked here can still be changed.
-  const fixedClient = (locked || readOnly) && context?.currentClient != null;
+  const selected =
+    context?.currentClient ?? directory.find((item) => item.client.id === values.clientId);
   const checked = schema.safeParse(values);
   const selection: SendClientSelection | null =
-    context && checked.success && (checked.data.mode === 'existing' || newConfirmed)
+    context &&
+    !refreshing &&
+    !failed &&
+    checked.success &&
+    (checked.data.mode === 'existing' || newConfirmed)
       ? {
           taxId: checked.data.mode === 'existing' ? selected?.client.taxId || '' : '',
           ...(checked.data.mode === 'existing'
@@ -159,8 +174,8 @@ export function SendClientForm({
   }, [serializedContacts, onContactsChange, context]);
 
   useEffect(() => {
-    onReadyChange?.(context !== null);
-  }, [context, onReadyChange]);
+    onReadyChange?.(context !== null && !refreshing && !failed);
+  }, [context, refreshing, failed, onReadyChange]);
 
   useEffect(() => {
     onChange(JSON.parse(serialized) as SendClientSelection | null);
@@ -168,12 +183,13 @@ export function SendClientForm({
   useEffect(() => {
     let active = true;
     setFailed(false);
-    setContext(null);
-    Promise.all([
-      getQuoteClientAssociation(quoteId, branchId),
-      readOnly ? Promise.resolve([]) : getClientDirectory(branchId),
-    ])
-      .then(([association, clients]) => {
+    setRefreshing(true);
+    if (loadAttempt === 0) setContext(null);
+    getQuoteClientAssociation(quoteId, branchId)
+      .then(async (association) => {
+        if (!active) return;
+        const clients =
+          !readOnly && !association.currentClient ? await getClientDirectory(branchId) : [];
         if (!active) return;
         const candidates = [
           ...(association.currentClient ? [association.currentClient] : []),
@@ -189,6 +205,7 @@ export function SendClientForm({
         const taxId = initial?.client.taxId || '';
         setDirectory(unique);
         setContext(association);
+        setRefreshing(false);
         form.reset({
           mode: 'existing',
           clientId: initial?.client.id || '',
@@ -198,17 +215,19 @@ export function SendClientForm({
           phone: association.contactHints.phone || '',
           tagIds: initial?.tags.map((tag) => tag.id) || [],
         });
+        if (loadAttempt > 0) onAssociationRefreshed?.();
       })
       .catch(() => {
         if (active) {
           setFailed(true);
+          setRefreshing(false);
           toast.error(t('clientLoadFailed'));
         }
       });
     return () => {
       active = false;
     };
-  }, [quoteId, branchId, form, loadAttempt, readOnly, t]);
+  }, [quoteId, branchId, form, loadAttempt, onAssociationRefreshed, readOnly, t]);
 
   function selectClient(id: string) {
     const match = directory.find((item) => item.client.id === id);
@@ -236,20 +255,31 @@ export function SendClientForm({
   return (
     <Form {...form}>
       <fieldset
-        disabled={disabled}
+        disabled={disabled || refreshing}
+        aria-busy={refreshing}
         className="flex min-w-0 flex-col pb-4 gap-y-4 border-b border-border"
       >
         <legend className="sr-only">{t('clientTitle')}</legend>
-        {fixedClient ? (
-          <p className="text-paragraph-sm-medium text-foreground">
-            {(context.currentClient || selected)?.client.name ||
-              (context.currentClient || selected)?.client.email ||
-              (context.currentClient || selected)?.client.phone}
-          </p>
+        {context.currentClient ? (
+          <SendClientSummary
+            match={context.currentClient}
+            suggestion={suggestion}
+            disabled={disabled || refreshing}
+            readOnly={readOnly}
+            onCompleted={(saved: Client) => {
+              setContext((current) =>
+                current?.currentClient
+                  ? { ...current, currentClient: { ...current.currentClient, client: saved } }
+                  : current,
+              );
+              setLoadAttempt((attempt) => attempt + 1);
+            }}
+            onMerged={() => setLoadAttempt((attempt) => attempt + 1)}
+          />
         ) : readOnly ? (
           <p className="text-paragraph-sm text-foreground-muted">{t('clientNone')}</p>
         ) : null}
-        {values.mode === 'existing' && !fixedClient && !readOnly ? (
+        {values.mode === 'existing' && !context.currentClient && !readOnly ? (
           <FormField
             control={form.control}
             name="clientId"
@@ -261,14 +291,10 @@ export function SendClientForm({
                     value={field.value}
                     onValueChange={selectClient}
                     placeholder={t('clientChoose')}
-                    disabled={disabled || fixedClient}
+                    disabled={disabled || refreshing}
                     options={directory.map((item) => ({
                       value: item.client.id,
-                      label:
-                        item.client.name ||
-                        item.client.email ||
-                        item.client.phone ||
-                        t('clientTitle'),
+                      label: clientDisplayName(item.client, tClients('unnamed')),
                     }))}
                   />
                 </FormControl>
@@ -277,7 +303,7 @@ export function SendClientForm({
             )}
           />
         ) : null}
-        {!fixedClient && !readOnly && !context.currentClient && context.suggestions.length === 0 ? (
+        {!readOnly && !context.currentClient ? (
           <div className="flex flex-wrap items-center gap-2">
             {values.mode === 'new' && newConfirmed ? (
               <>

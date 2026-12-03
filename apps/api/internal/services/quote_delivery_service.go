@@ -139,6 +139,10 @@ type quoteEmailMetadata interface {
 	ReadMessageID(context.Context, domain.InboundChannelRoute, string) (string, error)
 }
 
+type reviewedRepresentationEnsurer interface {
+	EnsureReviewed(context.Context, domain.Tenant, uuid.UUID, domain.OrderReview) (*domain.QuoteRepresentationResult, error)
+}
+
 type quoteRepresentationEnsurer interface {
 	Ensure(ctx context.Context, tenant domain.Tenant,
 		quoteID uuid.UUID) (*domain.QuoteRepresentationResult, error)
@@ -275,7 +279,31 @@ func (s *QuoteDeliveryService) sendLocked(ctx context.Context, tenant domain.Ten
 	if s.representations == nil {
 		return nil, domain.ErrNotConfigured
 	}
-	bundle, err := s.representations.Ensure(ctx, tenant, quoteID)
+	var bundle *domain.QuoteRepresentationResult
+	var err error
+	if normalized.Review.Revision == nil && normalized.Review.VersionID == nil {
+		bundle, err = s.representations.Ensure(ctx, tenant, quoteID)
+	} else {
+		reviewed, ok := s.representations.(reviewedRepresentationEnsurer)
+		if !ok {
+			return nil, domain.ErrNotConfigured
+		}
+		bundle, err = reviewed.EnsureReviewed(ctx, tenant, quoteID, normalized.Review)
+		if domain.CodeOf(err) == domain.CodeOrderChanged {
+			deliveries, quote, version, replayErr := s.loadConcurrentReplay(ctx, tenant, quoteID, normalized)
+			if replayErr == nil && complete(deliveries) &&
+				(normalized.Review.VersionID == nil || *normalized.Review.VersionID == version.ID) {
+				base, err := s.customerQuoteBase(ctx, tenant.AccountID)
+				if err != nil {
+					return nil, err
+				}
+				for i := range deliveries {
+					deliveries[i].PublicURL = customerQuoteURL(base, deliveries[i].PublicToken)
+				}
+				return replayResult(*quote, *version, deliveries)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -455,6 +483,9 @@ func (s *QuoteDeliveryService) prepare(ctx context.Context, tenant domain.Tenant
 		}
 		if in.FollowupMessage != nil && quote.CurrentStatus != domain.QuoteStatusSent {
 			return domain.WithCode(domain.CodeQuoteNotSent, domain.ErrConflict)
+		}
+		if in.Review.VersionID != nil && version.ID != *in.Review.VersionID {
+			return domain.WithCode(domain.CodeOrderChanged, domain.ErrConflict)
 		}
 		if version.ID != representedVersionID || !version.IsImmutable {
 			return domain.WithCode(domain.CodeQuoteNotSendable, domain.ErrConflict)

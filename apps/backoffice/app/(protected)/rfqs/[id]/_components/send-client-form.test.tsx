@@ -3,21 +3,36 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClientMatch, QuoteClientAssociation } from '@/lib/api/client-profiles';
-import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
+import {
+  getClientDirectory,
+  getMergeCandidates,
+  getQuoteClientAssociation,
+  mergeClient,
+  renameClient,
+} from '@/lib/api/clients-client';
 import messages from '@/translations/es.json';
 import { SendClientForm } from './send-client-form';
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock('@/hooks/use-pending-router', () => ({ usePendingRouter: () => ({ push: vi.fn() }) }));
 const { toast } = await import('sonner');
 
 vi.mock('@/lib/api/clients-client', () => ({
+  renameClient: vi.fn(),
+  getMergeCandidates: vi.fn(),
+  mergeClient: vi.fn(),
   getClientDirectory: vi.fn(),
   getQuoteClientAssociation: vi.fn(),
 }));
 const copy = messages.rfqs.detail.send;
 const taxId = '20123456786';
 const candidate: ClientMatch = {
+  registered: false,
   client: {
     id: 'client-1',
     taxId,
@@ -38,24 +53,27 @@ const context: QuoteClientAssociation = {
   contactHints: { taxId, name: 'Web customer', phone: null, email: 'customer@example.test' },
 };
 
-function renderForm(locked = false) {
+function renderForm(locked = false, readOnly = false, disabled = false) {
   const onChange = vi.fn();
+  const onContactsChange = vi.fn();
   const view = render(
     <NextIntlClientProvider locale="es" messages={messages}>
       <SendClientForm
         quoteId="quote-1"
         branchId="branch-1"
-        disabled={false}
+        disabled={disabled}
+        readOnly={readOnly}
         locked={locked}
         onChange={onChange}
+        onContactsChange={onContactsChange}
       />
     </NextIntlClientProvider>,
   );
-  return { ...view, onChange };
+  return { ...view, onChange, onContactsChange };
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.mocked(getQuoteClientAssociation).mockResolvedValue(context);
   vi.mocked(getClientDirectory).mockResolvedValue([]);
 });
@@ -116,7 +134,7 @@ describe('send client selection', () => {
     const tag = { id: 'tag-1', name: 'Frecuente', createdAt: '2026-10-19T00:00:00Z' };
     vi.mocked(getQuoteClientAssociation).mockResolvedValue({
       ...context,
-      currentClient: { ...candidate, tags: [tag] },
+      currentClient: { ...candidate, registered: true, tags: [tag] },
     });
     const view = renderForm();
     await waitFor(() =>
@@ -167,4 +185,214 @@ describe('send client selection', () => {
     await view.findByRole('button', { name: copy.clientNew });
     fireEvent.click(view.getByRole('button', { name: copy.clientNew }));
   });
+});
+
+describe('send client confirmation', () => {
+  it.each([false, true])(
+    'fixes a provisional client, including portal orders (locked=%s)',
+    async (locked) => {
+      vi.mocked(getQuoteClientAssociation).mockResolvedValue({
+        ...context,
+        currentClient: candidate,
+      });
+      const view = renderForm(locked);
+      await view.findByText(copy.clientProvisional);
+      expect(view.getByRole('button', { name: copy.clientComplete })).toBeTruthy();
+      expect(view.getByRole('button', { name: messages.clients.merge.open })).toBeTruthy();
+      expect(view.queryByRole('combobox')).toBeNull();
+      expect(view.queryByRole('button', { name: copy.clientNew })).toBeNull();
+    },
+  );
+
+  it('fixes a registered client without completion or merge actions', async () => {
+    vi.mocked(getQuoteClientAssociation).mockResolvedValue({
+      ...context,
+      currentClient: { ...candidate, registered: true },
+    });
+    const view = renderForm();
+    await view.findByText(copy.clientRegistered);
+    expect(view.queryByRole('combobox')).toBeNull();
+    expect(view.queryByRole('button', { name: copy.clientComplete })).toBeNull();
+    expect(view.queryByRole('button', { name: messages.clients.merge.open })).toBeNull();
+  });
+
+  it.each([1, 2])('allows a new client when %s contact suggestions do not fit', async (count) => {
+    const suggestions = [
+      candidate,
+      { ...candidate, client: { ...candidate.client, id: 'client-2', name: 'Another client' } },
+    ].slice(0, count);
+    vi.mocked(getQuoteClientAssociation).mockResolvedValue({ ...context, suggestions });
+    const view = renderForm();
+    await view.findByRole('combobox');
+    expect(view.getByRole('button', { name: copy.clientNew })).toBeTruthy();
+    if (count === 1)
+      await waitFor(() =>
+        expect(view.onChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ clientId: 'client-1' }),
+        ),
+      );
+    else expect(view.onChange).toHaveBeenLastCalledWith(null);
+    fireEvent.click(view.getByRole('button', { name: copy.clientNew }));
+    fireEvent.click(view.getByRole('button', { name: copy.clientUse }));
+    await waitFor(() =>
+      expect(view.onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ newClient: expect.anything() }),
+      ),
+    );
+  });
+
+  it('allows renaming, but no merge, after the first send', async () => {
+    vi.mocked(getQuoteClientAssociation).mockResolvedValue({
+      ...context,
+      currentClient: candidate,
+    });
+    const view = renderForm(false, true);
+    await view.findByRole('button', { name: copy.clientComplete });
+    expect(view.queryByRole('button', { name: messages.clients.merge.open })).toBeNull();
+    expect(getClientDirectory).not.toHaveBeenCalled();
+  });
+
+  it('saves the corrected name and reloads the association before using it', async () => {
+    const renamed = { ...candidate.client, name: 'Corrected name' };
+    let finish!: (value: QuoteClientAssociation) => void;
+    vi.mocked(getQuoteClientAssociation)
+      .mockResolvedValueOnce({ ...context, currentClient: candidate })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    vi.mocked(renameClient).mockResolvedValue(renamed);
+    const view = renderForm();
+    fireEvent.click(await view.findByRole('button', { name: copy.clientComplete }));
+    const input = await view.findByRole('textbox', { name: copy.clientCompleteName });
+    expect((input as HTMLInputElement).value).toBe(candidate.client.name);
+    fireEvent.change(input, { target: { value: '  Corrected name  ' } });
+    fireEvent.click(view.getByRole('button', { name: copy.clientCompleteSave }));
+    await waitFor(() => expect(renameClient).toHaveBeenCalledWith('client-1', 'Corrected name'));
+    await waitFor(() => expect(getQuoteClientAssociation).toHaveBeenCalledTimes(2));
+    expect(view.onChange).toHaveBeenLastCalledWith(null);
+    expect(view.getByText('Corrected name')).toBeTruthy();
+    finish({ ...context, currentClient: { ...candidate, client: renamed } });
+    await waitFor(() =>
+      expect(view.onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ clientId: 'client-1' }),
+      ),
+    );
+  });
+
+  it('adopts the registered survivor after merging without navigating away', async () => {
+    const survivor = {
+      ...candidate,
+      registered: true,
+      client: {
+        ...candidate.client,
+        id: 'survivor',
+        name: 'Registered survivor',
+        contacts: [
+          {
+            id: 'contact',
+            kind: 'EMAIL' as const,
+            value: 'survivor@example.test',
+            primary: true,
+            verified: true,
+          },
+        ],
+      },
+    };
+    vi.mocked(getQuoteClientAssociation)
+      .mockResolvedValueOnce({ ...context, currentClient: candidate })
+      .mockResolvedValue({ ...context, currentClient: survivor });
+    vi.mocked(getMergeCandidates).mockResolvedValue([survivor.client]);
+    vi.mocked(mergeClient).mockResolvedValue('survivor');
+    const view = renderForm();
+    fireEvent.click(await view.findByRole('button', { name: messages.clients.merge.open }));
+    fireEvent.click(
+      await view.findByRole('combobox', { name: messages.clients.merge.other.label }),
+    );
+    fireEvent.click(await view.findByRole('option', { name: /Registered survivor/ }));
+    fireEvent.click(view.getByRole('button', { name: messages.clients.merge.submit }));
+    await waitFor(() =>
+      expect(view.onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ clientId: 'survivor' }),
+      ),
+    );
+    expect(view.getByText(copy.clientRegistered)).toBeTruthy();
+    expect(view.onContactsChange).toHaveBeenLastCalledWith({
+      phones: [],
+      emails: ['survivor@example.test'],
+    });
+    expect(view.queryByRole('button', { name: copy.clientComplete })).toBeNull();
+    expect(getQuoteClientAssociation).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables summary actions during a send', async () => {
+    vi.mocked(getQuoteClientAssociation).mockResolvedValue({
+      ...context,
+      currentClient: candidate,
+    });
+    const view = renderForm(false, false, true);
+    const complete = await view.findByRole('button', { name: copy.clientComplete });
+    expect((complete as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (view.getByRole('button', { name: messages.clients.merge.open }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+});
+
+it('keeps sending unavailable when association reload fails after a rename', async () => {
+  vi.mocked(getQuoteClientAssociation)
+    .mockResolvedValueOnce({ ...context, currentClient: candidate })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ ...context, currentClient: candidate });
+  vi.mocked(renameClient).mockResolvedValue({ ...candidate.client, name: 'Corrected name' });
+  const view = renderForm();
+  fireEvent.click(await view.findByRole('button', { name: copy.clientComplete }));
+  fireEvent.change(await view.findByRole('textbox', { name: copy.clientCompleteName }), {
+    target: { value: 'Corrected name' },
+  });
+  fireEvent.click(view.getByRole('button', { name: copy.clientCompleteSave }));
+  const retry = await view.findByRole('button', { name: copy.clientRetry });
+  expect(view.onChange).toHaveBeenLastCalledWith(null);
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(view.onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clientId: 'client-1' }),
+    ),
+  );
+});
+
+it('never loads the directory for an associated client, even if the directory is unavailable', async () => {
+  vi.mocked(getQuoteClientAssociation).mockResolvedValue({ ...context, currentClient: candidate });
+  vi.mocked(getClientDirectory).mockRejectedValue(new Error('directory offline'));
+  const view = renderForm();
+  await view.findByText(copy.clientProvisional);
+  expect(getClientDirectory).not.toHaveBeenCalled();
+  expect(view.onChange).toHaveBeenLastCalledWith(expect.objectContaining({ clientId: 'client-1' }));
+});
+
+it('waits for the association before loading a directory needed for client selection', async () => {
+  let finish!: (value: QuoteClientAssociation) => void;
+  vi.mocked(getQuoteClientAssociation).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = renderForm();
+  expect(getClientDirectory).not.toHaveBeenCalled();
+  finish(context);
+  await view.findByRole('combobox');
+  expect(getClientDirectory).toHaveBeenCalledWith('branch-1');
+});
+
+it('identifies nameless directory entries by their contact', async () => {
+  vi.mocked(getClientDirectory).mockResolvedValue([
+    { ...candidate, client: { ...candidate.client, name: null, phone: '+5491155550199' } },
+  ]);
+  const view = renderForm();
+  fireEvent.click(await view.findByRole('combobox'));
+  expect(await view.findByRole('option', { name: '+5491155550199' })).toBeTruthy();
 });

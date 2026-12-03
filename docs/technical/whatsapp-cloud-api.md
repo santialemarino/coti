@@ -8,6 +8,23 @@ link through the same branch channel. The AI never sends a message or approves a
 For how a teammate receives least-privilege Meta access, registers a personal test phone, and
 tests this shared development integration, see [Meta App development access and phone testing](meta-app-development-testing.md).
 
+## Sender names and legacy labels
+
+The webhook keeps the WhatsApp profile name as the sender label and stores the phone separately
+in the sender identifier. Intake preserves the provider name without removing parenthesized text.
+Original provider payloads remain unchanged.
+
+Migration `00102_clean_legacy_whatsapp_labels.sql` repairs historical numeric suffixes only when
+the suffix matches a live WhatsApp contact on the same account and profile. It preserves merged
+profiles, empty results and numbers belonging only to another profile or account. Customer-managed
+profile names remain unchanged; legacy fiscal profiles without an active identity can be repaired.
+Request-label repair applies only to WhatsApp channels, including labels on registered clients'
+requests. Other channels and original message bodies are preserved.
+
+The migration changes data only and is idempotent. Its Down step is intentionally a no-op because
+the former labels cannot be reconstructed. The quotation greeting keeps its legacy suffix fallback
+until this repair has been deployed to production.
+
 ## Configuration
 
 The API needs one app-level secret and every active branch channel needs its own Meta number
@@ -170,8 +187,9 @@ are retained before the question is delivered and remain available on retries.
 
 Option 2 resumes the intake window and extracts one new quote. Option 1 reads retained material
 into the previous conversation and transfers original sources atomically. An accepted or archived
-quote is never reopened automatically. New messages and pending selections raise the seller's
-follow-up flag; a system message explains a pending selection.
+quote is never reopened automatically. While material waits for an answer, the previous open order
+appears under “El cliente escribió”. Opening the order marks the material seen through the displayed
+timestamp. Another arrival raises a new notice. A system message explains the pending selection.
 
 Prompt delivery happens outside the intake transaction under the sender's advisory lock. Failed
 sends let Meta retry the retained event; recorded prompts are not sent again on replay. A crash
@@ -202,8 +220,9 @@ read together; provider failures retain the existing reclaim delay.
 
 What the window gathered decides what follows:
 
-- **Materials** draft the order, and only then is the sender sent the receipt acknowledgement (and,
-  for an unknown sender, the name question), in one message. The acknowledgement refers to the entire order and is sent once.
+- The closed WhatsApp intake window earns one receipt before attachment processing starts. An unknown
+  sender gets the name question in the same reply. Unreadable files and non-orders receive the same
+  receipt because a seller still reviews their messages.
 - **No material and no file** (a greeting or a question) is filed as a message that is not an order,
   and the order the window opened is removed.
 - **A file no format reads**, sent alone, opens no window and leaves the order `FAILED`, as before.
@@ -422,6 +441,16 @@ stores the filled text, link left out, in the quote's conversation):
   ```
 
   `{{1}}` supplier, `{{2}}` the seller's follow-up text (at most 700 characters), `{{3}}` the link.
+
+In WhatsApp Manager, create the Utility templates as `coti_quote` and `coti_followup` in
+Spanish (Argentina), code `es_AR`. Provide sample values for each body parameter and a sample PDF
+for the quote's document header. Every supplier WABA that sends outside the service window needs
+its own approved copies under these same app-wide names.
+
+After both templates show Approved in the target WABA, set `WHATSAPP_QUOTE_TEMPLATE=coti_quote`
+and `WHATSAPP_FOLLOWUP_TEMPLATE=coti_followup` in the API deployment and mirror both values in
+the deployment specs. Verify the quote's PDF and the follow-up text with a test recipient outside
+the service window. See [Meta's template reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/).
 
 The check happens again just before dispatch, so a send whose window closed in between still gets
 the template; one that closes after Meta accepted the text comes back as error `131047` (see

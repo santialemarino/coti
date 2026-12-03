@@ -62,11 +62,13 @@ func TestQuoteHandler_SendAcceptsEmailWithoutPhone(t *testing.T) {
 	c, _ := gin.CreateTestContext(recorder)
 	quoteID := uuid.New()
 	key := uuid.New()
+	version := uuid.New()
 	c.Params = gin.Params{{Key: "quoteId", Value: quoteID.String()}}
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/quotes/"+quoteID.String()+"/sends",
-		strings.NewReader(`{"email_delivery":{"address":"client@example.com"}}`))
+		strings.NewReader(`{"version_id":"`+version.String()+`","email_delivery":{"address":"client@example.com"}}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Request.Header.Set("Idempotency-Key", key.String())
+	c.Request.Header.Set("If-Match", `"42"`)
 	middleware.SetTenant(c, domain.Tenant{AccountID: uuid.New(), BranchID: uuid.New(), UserID: uuid.New()})
 
 	handler.Send(c)
@@ -75,7 +77,9 @@ func TestQuoteHandler_SendAcceptsEmailWithoutPhone(t *testing.T) {
 		t.Fatalf("status = %d, want 201: %s", recorder.Code, recorder.Body)
 	}
 	if service.input.Phone != "" || service.input.Email == nil ||
-		*service.input.Email != "client@example.com" || service.input.IdempotencyKey != key {
+		*service.input.Email != "client@example.com" || service.input.IdempotencyKey != key ||
+		service.input.Review.Revision == nil || *service.input.Review.Revision != 42 ||
+		service.input.Review.VersionID == nil || *service.input.Review.VersionID != version {
 		t.Errorf("input = %+v, want only email and the idempotency key", service.input)
 	}
 }

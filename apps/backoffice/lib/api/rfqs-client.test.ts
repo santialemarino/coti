@@ -40,10 +40,29 @@ describe('fetchQueue', () => {
       },
     ]);
 
-    const [record] = await fetchQueue();
+    const queue = await fetchQueue();
+    expect(queue.unchanged).toBe(false);
+    const record = !queue.unchanged ? queue.records[0] : undefined;
 
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe('/api/rfqs');
     expect(record).toMatchObject({ id: 'r1', client: '', status: 'GENERATED', archived: true });
+  });
+
+  it('sends the last validator and does not parse a 304', async () => {
+    const response = new Response(null, { status: 304 });
+    const readBody = vi.spyOn(response, 'json');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response),
+    );
+    await expect(fetchQueue(false, 'W/"tag"')).resolves.toEqual({ unchanged: true });
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/rfqs',
+      expect.objectContaining({
+        headers: { 'If-None-Match': 'W/"tag"' },
+      }),
+    );
+    expect(readBody).not.toHaveBeenCalled();
   });
 
   it('asks for the archived orders only when told to', async () => {

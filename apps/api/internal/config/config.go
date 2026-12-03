@@ -626,8 +626,9 @@ type JobConfig struct {
 	Timeout time.Duration
 }
 
-// RFQConfig bounds one run of the RFQ text pipeline.
+// RFQConfig bounds RFQ intake and the queue's inactivity interval.
 type RFQConfig struct {
+	QueueStaleAfter time.Duration
 	// MaxTextCharacters caps the order the extractor is asked to read. rfq.raw_text is unbounded,
 	// so without this a pasted document would be sent to the model whole.
 	MaxTextCharacters int
@@ -683,6 +684,8 @@ type QuoteArchiveConfig struct {
 	// InactiveAfter is how long a quote may go without a change before it is archived. Follow-up
 	// flags on the same measure, so this belongs above its thresholds.
 	InactiveAfter time.Duration
+	// ExpiredSentAfter is how long an expired offer remains in the queue. Zero disables the sweep.
+	ExpiredSentAfter time.Duration
 	// ClosedAfter is how long a closed outcome — a complete sale or a rejected quote — stays in the
 	// queue without a change before it is archived.
 	ClosedAfter time.Duration
@@ -1059,6 +1062,7 @@ func Load() (*Config, error) {
 			TrustedProxies:      getCIDRs("RATE_LIMIT_TRUSTED_PROXY_CIDRS", &problems),
 		},
 		RFQ: RFQConfig{
+			QueueStaleAfter:    getDuration("QUEUE_STALE_AFTER_DAYS", 7*24*time.Hour, &problems),
 			MaxTextCharacters:  getInt("RFQ_MAX_TEXT_CHARACTERS", 20000, &problems),
 			MaxItems:           getInt("RFQ_MAX_ITEMS", 200, &problems),
 			MaxSpreadsheetRows: getInt("RFQ_MAX_SPREADSHEET_ROWS", 500, &problems),
@@ -1089,6 +1093,7 @@ func Load() (*Config, error) {
 		QuoteArchive: QuoteArchiveConfig{
 			InactiveAfter: getDuration("QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS", 30*24*time.Hour,
 				&problems),
+			ExpiredSentAfter: getDuration("QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS", 7*24*time.Hour, &problems),
 			ClosedAfter: getDuration("QUOTE_AUTO_ARCHIVE_CLOSED_DAYS", 30*24*time.Hour,
 				&problems),
 			BatchSize: getInt("QUOTE_AUTO_ARCHIVE_BATCH_SIZE", 100, &problems),
@@ -1393,11 +1398,17 @@ func Load() (*Config, error) {
 	if cfg.QuoteArchive.InactiveAfter <= 0 {
 		problems = append(problems, "QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS must be greater than zero")
 	}
+	if cfg.QuoteArchive.ExpiredSentAfter < 0 {
+		problems = append(problems, "QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS must be zero or greater")
+	}
 	if cfg.QuoteArchive.ClosedAfter <= 0 {
 		problems = append(problems, "QUOTE_AUTO_ARCHIVE_CLOSED_DAYS must be greater than zero")
 	}
 	if cfg.QuoteArchive.BatchSize < 1 {
 		problems = append(problems, "QUOTE_AUTO_ARCHIVE_BATCH_SIZE must be greater than zero")
+	}
+	if cfg.RFQ.QueueStaleAfter <= 0 {
+		problems = append(problems, "QUEUE_STALE_AFTER_DAYS must be greater than zero")
 	}
 	// A quote has to be flagged before the archive sweep can put it away.
 	if cfg.QuoteFollowup.SellerIdleAfter <= 0 {

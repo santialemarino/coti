@@ -101,6 +101,7 @@ No request has any reason to read an audit trail, let alone rewrite one.
 | `JOB_TIMEOUT_MINUTES`                     | 30      | Bound on a single run                     |
 | `ATTACHMENT_EXTRACTION_RFQ_BATCH_SIZE`    | 5       | Orders read per firing of the sweep       |
 | `ATTACHMENT_EXTRACTION_RECLAIM_MINUTES`   | 15      | How long one run's claim on a file stands |
+| `QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS`    | 7       | Days after offer expiry, or 0 to disable  |
 | `QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS`        | 30      | Days without movement before archiving    |
 | `QUOTE_AUTO_ARCHIVE_CLOSED_DAYS`          | 30      | The same, for a complete sale or REJECTED |
 | `QUOTE_AUTO_ARCHIVE_BATCH_SIZE`           | 100     | Quotes archived per statement             |
@@ -187,12 +188,13 @@ in a bill.
 
 ### `quote-auto-archive`
 
-**What it archives.** A quote not yet archived, in `DRAFT`, `QUOTED` or `SENT`, whose row has not
-changed in `QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS` — and, for a `SENT` one, whose offer has lapsed
-(`quote.expires_at` in the past). Those are the two stalls follow-up chases: the seller has not
-finished or sent it, or the client has not answered. A second sweep in the same run archives the
-closed outcomes quiet for `QUOTE_AUTO_ARCHIVE_CLOSED_DAYS`: a complete sale and a rejected quote.
-Everything else is left alone:
+**What it archives.** Inactive open quotes and failed requests without a quote are archived after
+`QUOTE_AUTO_ARCHIVE_INACTIVE_DAYS`. A sent quote must also have expired. The expired-offer
+sweep uses `QUOTE_AUTO_ARCHIVE_EXPIRED_SENT_DAYS` independently of quote updates, and the
+closed sweep uses `QUOTE_AUTO_ARCHIVE_CLOSED_DAYS`.
+
+Automatic customer tags use the archive date as a lost-quote event. The expired-offer sweep can
+therefore qualify a customer for the no-purchases tag sooner.
 
 | Status                 | Archived automatically    | Why                                                          |
 | ---------------------- | ------------------------- | ------------------------------------------------------------ |
@@ -200,7 +202,8 @@ Everything else is left alone:
 | `SENT`, lapsed         | Yes                       | The client never answered and the offer is over              |
 | `SENT`, link live      | No                        | The client may still accept; archiving would lose the sale   |
 | `SENT`, no expiry      | No                        | Nothing proves the offer is over; the seller decides         |
-| `CHANGE_REQUESTED`     | No                        | The client asked for something; burying it loses the request |
+| `CHANGE_REQUESTED`     | Yes, after inactivity     | The requested revision has stopped moving                    |
+| `FAILED` without quote | Yes, after inactivity     | Only the failed source is archived                           |
 | `ACCEPTED`, complete   | Yes, on the closed window | Paid, and invoiced or needing no invoice: nothing left to do |
 | `ACCEPTED`, still open | No                        | It may still be paid, invoiced or delivered                  |
 | `REJECTED`             | Yes, on the closed window | A closed outcome nobody has touched                          |
@@ -239,7 +242,8 @@ quote not archived and not already flagged whose row has not changed in its orig
 | The seller has not moved    | `DRAFT`, `QUOTED` | `QUOTE_FOLLOWUP_SELLER_IDLE_DAYS`     |
 | The client has not answered | `SENT`            | `QUOTE_FOLLOWUP_CUSTOMER_SILENT_DAYS` |
 
-A `SENT` quote whose offer lapsed unanswered is still flagged: it is the one most worth a call.
+A `SENT` quote is eligible only while its offer has not expired or has no expiry. An expired
+offer requires resending rather than a reminder. Existing flags are retained until activity or archive.
 `CHANGE_REQUESTED` is never flagged (the client is waiting on the seller, and the queue already
 puts it first), nor any closed outcome. The flag only sorts the quote to the top of the queue and
 highlights it; the job never contacts anyone and nothing is pushed to the seller. On a flagged `SENT`

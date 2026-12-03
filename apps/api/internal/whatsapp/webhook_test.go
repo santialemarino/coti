@@ -51,8 +51,8 @@ func TestParseWebhook_ExtractsTextMessages(t *testing.T) {
 		message.SenderID != "5491112345678" || message.Body != "10 bolsas de cemento" {
 		t.Errorf("message = %#v, want provider identifiers and text", message)
 	}
-	if message.SenderLabel == nil || *message.SenderLabel != "Obra Norte (5491112345678)" {
-		t.Errorf("sender label = %v, want the profile and sender", message.SenderLabel)
+	if message.SenderLabel == nil || *message.SenderLabel != "Obra Norte" {
+		t.Errorf("sender label = %v, want the bare profile name", message.SenderLabel)
 	}
 	if !message.ProviderReceivedAt.Equal(time.Unix(1760000000, 0).UTC()) || len(message.Payload) == 0 {
 		t.Errorf("message metadata = %#v, want timestamp and raw payload", message)

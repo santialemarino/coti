@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { Component, type ReactNode } from 'react';
+import { act, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,18 @@ vi.mock('@/lib/auth/session', () => ({ getSession: vi.fn() }));
 const { apiRequest } = await import('@/lib/api/client');
 const { getBranches } = await import('@/lib/api/branches');
 const { getSession } = await import('@/lib/auth/session');
+
+class QueueBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? <p role="alert">queue failed</p> : this.props.children;
+  }
+}
 
 describe('RfqQueueProvider', () => {
   async function renderShell(role: string, branches: unknown[]) {
@@ -75,19 +88,46 @@ describe('RfqQueueProvider', () => {
   it('fails only the queue screens when the queue cannot be read', async () => {
     vi.mocked(getSession).mockResolvedValue({ role: 'ADMIN', name: 'Ana', userId: 'u1' } as never);
     vi.mocked(getBranches).mockResolvedValue([{ id: 'b1' }] as never);
-    vi.mocked(apiRequest).mockRejectedValue(new Error('down'));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const shell = (children: React.ReactNode) => (
+    let rejectQueue!: (error: Error) => void;
+    vi.mocked(apiRequest).mockImplementation((request) =>
+      request.path === '/v1/rfqs'
+        ? new Promise((_, reject) => {
+            rejectQueue = reject;
+          })
+        : Promise.resolve(null as never),
+    );
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const shell = (children: ReactNode) => (
       <NextIntlClientProvider locale="es" messages={messages}>
         {children}
       </NextIntlClientProvider>
     );
 
-    render(shell(await RfqQueueProvider({ children: <p>ajustes</p> })));
-    expect(screen.getByText('ajustes')).toBeTruthy();
+    try {
+      const provider = await RfqQueueProvider({
+        children: (
+          <>
+            <QueueBoundary>
+              <RfqQueueGate>cola</RfqQueueGate>
+            </QueueBoundary>
+            <p>ajustes</p>
+          </>
+        ),
+      });
+      render(shell(provider));
+      expect(screen.getByText('ajustes')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
 
-    const queue = await RfqQueueProvider({ children: <RfqQueueGate>cola</RfqQueueGate> });
-    expect(() => render(shell(queue))).toThrow('could not be read');
-    vi.mocked(apiRequest).mockReset();
+      await act(async () => {
+        rejectQueue(new Error('down'));
+        expect(await provider.props.initialQueue).toBeNull();
+      });
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByText('cola')).toBeNull();
+      expect(screen.getByText('ajustes')).toBeTruthy();
+    } finally {
+      vi.mocked(apiRequest).mockReset();
+      errors.mockRestore();
+    }
   });
 });

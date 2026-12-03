@@ -1,20 +1,7 @@
 import { z } from 'zod';
 
 import { IVA_CONDITIONS } from '@/lib/api/invoicing';
-import {
-  optionalTaxId,
-  optionalText,
-  rawText,
-  requiredText,
-  type SchemaText,
-} from '@/lib/forms/validators';
-
-// The seller corrects only a provisional profile's name; a registered one's is the customer's.
-export function clientNameSchema(t: SchemaText = rawText) {
-  return z.object({ name: requiredText(t, 'required') });
-}
-
-export type ClientNameValues = z.infer<ReturnType<typeof clientNameSchema>>;
+import { optionalTaxId, optionalText, rawText, type SchemaText } from '@/lib/forms/validators';
 
 export const CLIENT_NOTES_MAX_LENGTH = 512;
 

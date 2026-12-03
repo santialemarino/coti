@@ -20,12 +20,19 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ToggleGroup,
+  ToggleGroupItem,
 } from '@repo/ui/components';
 import { cn } from '@repo/ui/lib';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { clientDisplayName, isNonBuyingTag, type ClientSummary } from '@/lib/api/client-profiles';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
 import { useFormatters } from '@/lib/i18n/formatters';
+
+type ClientScope = 'ALL' | 'REGISTERED' | 'PROVISIONAL';
+
+const CLIENT_SCOPES: ClientScope[] = ['ALL', 'REGISTERED', 'PROVISIONAL'];
 
 interface ClientTableProps {
   clients: ClientSummary[];
@@ -38,10 +45,14 @@ export function ClientTable({ clients }: ClientTableProps) {
   const tCommon = useTranslations('common');
   const fmt = useFormatters();
   const [search, setSearch] = useState('');
+  const [scope, setScope] = useState<ClientScope>('ALL');
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('es-AR');
-    if (!query) return clients;
-    return clients.filter((client) =>
+    const scoped = clients.filter(
+      (client) => scope === 'ALL' || client.registered === (scope === 'REGISTERED'),
+    );
+    if (!query) return scoped;
+    return scoped.filter((client) =>
       [
         client.name,
         client.phone,
@@ -51,7 +62,15 @@ export function ClientTable({ clients }: ClientTableProps) {
         .filter(Boolean)
         .some((value) => value?.toLocaleLowerCase('es-AR').includes(query)),
     );
-  }, [clients, nonBuyingLabel, search]);
+  }, [clients, nonBuyingLabel, scope, search]);
+
+  const emptyKey = search.trim()
+    ? 'noResults'
+    : scope === 'PROVISIONAL'
+      ? 'noProvisional'
+      : scope === 'REGISTERED'
+        ? 'noRegistered'
+        : 'empty';
 
   return (
     <Card className="gap-y-0 overflow-hidden py-0">
@@ -62,7 +81,7 @@ export function ClientTable({ clients }: ClientTableProps) {
         </div>
       </CardHeader>
 
-      <div className="border-y border-border px-6 py-5">
+      <div className="flex flex-col px-6 py-5 gap-3 border-y border-border sm:flex-row sm:items-center">
         <SearchInput
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -70,8 +89,24 @@ export function ClientTable({ clients }: ClientTableProps) {
           clearLabel={tCommon('form.clearSearch')}
           placeholder={t('search')}
           maxLength={TEXT_FIELD_MAX_LENGTH}
-          containerClassName="w-full"
+          containerClassName="w-full sm:min-w-0 sm:flex-1"
         />
+        <ToggleGroup
+          type="single"
+          size="sm"
+          value={scope}
+          aria-label={t('scope.label')}
+          onValueChange={(value) => {
+            if (CLIENT_SCOPES.includes(value as ClientScope)) setScope(value as ClientScope);
+          }}
+          className="shrink-0"
+        >
+          {CLIENT_SCOPES.map((value) => (
+            <ToggleGroupItem key={value} value={value}>
+              {t(`scope.${value}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
 
       <Table>
@@ -90,18 +125,30 @@ export function ClientTable({ clients }: ClientTableProps) {
           {filtered.length === 0 ? (
             <TableEmptyRow
               colSpan={6}
-              icon={search ? SearchXIcon : UsersIcon}
-              title={t(search ? 'noResults.title' : 'empty.title')}
-              description={t(search ? 'noResults.description' : 'empty.description')}
+              icon={search.trim() ? SearchXIcon : UsersIcon}
+              title={t(`${emptyKey}.title`)}
+              description={t(`${emptyKey}.description`)}
             />
           ) : (
             filtered.map((client) => (
-              <TableRow key={client.id}>
+              <LinkTableRow key={client.id} href={ROUTES.clientDetail(client.id)}>
                 <TableCell>
                   <div className="flex flex-col gap-y-0.5">
-                    <span className="text-paragraph-sm-medium text-foreground">
-                      {clientDisplayName(client, t('unnamed'))}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-paragraph-sm-medium text-foreground">
+                        {clientDisplayName(client, t('unnamed'))}
+                      </span>
+                      {!client.registered ? (
+                        <Badge tone="neutral" size="sm">
+                          {t('provisionalBadge')}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    {!client.registered && client.namePending ? (
+                      <span className="text-paragraph-xs text-foreground-subtle">
+                        {t('namePending')}
+                      </span>
+                    ) : null}
                     {client.name && (client.email || client.phone) ? (
                       <span className="text-paragraph-xs text-foreground-subtle">
                         {client.email ?? client.phone}
@@ -146,7 +193,7 @@ export function ClientTable({ clients }: ClientTableProps) {
                     </InlineLink>
                   </div>
                 </TableCell>
-              </TableRow>
+              </LinkTableRow>
             ))
           )}
         </TableBody>

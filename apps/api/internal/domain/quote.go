@@ -132,11 +132,9 @@ type SaleAwaitingInvoice struct {
 	PaidAt      *time.Time
 }
 
-// AutoArchiveStatuses are the statuses the inactivity sweep archives: the stalls follow-up chases,
-// waiting on the seller (DRAFT, QUOTED) or on the client (SENT, only once its offer has lapsed). A
-// change request is a live demand from the client, so it is never put away unasked; closed outcomes
-// are swept on their own window.
-var AutoArchiveStatuses = []QuoteStatus{QuoteStatusDraft, QuoteStatusQuoted, QuoteStatusSent}
+// AutoArchiveStatuses are the open quote statuses eligible for inactivity archiving.
+// Waiting quotes can be archived after their offer expires.
+var AutoArchiveStatuses = []QuoteStatus{QuoteStatusDraft, QuoteStatusQuoted, QuoteStatusSent, QuoteStatusChangeRequested}
 
 // ArchivedQuote is one quote the inactivity sweep archived, with the activity it went quiet after.
 type ArchivedQuote struct {
@@ -151,8 +149,7 @@ type ArchivedQuote struct {
 // FollowupSellerStatuses are the stalls waiting on the seller, flagged when nobody moves the quote.
 var FollowupSellerStatuses = []QuoteStatus{QuoteStatusDraft, QuoteStatusQuoted}
 
-// FollowupCustomerStatuses are the stalls waiting on the client, flagged when the client does not
-// answer; an offer that lapsed unanswered is still worth chasing.
+// FollowupCustomerStatuses wait for a client reply; expired offers require resending, not a reminder.
 var FollowupCustomerStatuses = []QuoteStatus{QuoteStatusSent}
 
 // FlaggedQuote is one quote the follow-up sweep flagged, with the activity it went quiet after.

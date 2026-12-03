@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { PublicRequestCard } from '@/app/(protected)/rfqs/[id]/_components/public-request-card';
+import { RfqCustomerSection } from '@/app/(protected)/rfqs/[id]/_components/rfq-customer-section';
 import { mapRfqDetail, type RfqDetailResponse } from '@/lib/api/rfqs';
 import messages from '@/translations/es.json';
 
@@ -16,7 +16,7 @@ describe('public request declarations', () => {
     expect((detail as unknown as Record<string, unknown>).public_contact).toBeUndefined();
     const view = render(
       <NextIntlClientProvider locale="es" messages={messages}>
-        <PublicRequestCard request={detail.publicRequest!} />
+        <RfqCustomerSection request={detail.publicRequest!} />
       </NextIntlClientProvider>,
     );
     expect(view.getByText('contacto@example.com')).toBeTruthy();

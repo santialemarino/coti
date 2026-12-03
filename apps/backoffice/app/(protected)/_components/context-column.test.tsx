@@ -18,7 +18,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
   useRouter: () => navigation.router,
 }));
-vi.mock('@/lib/api/rfqs-client', () => ({ fetchQueue: vi.fn(async () => []) }));
+vi.mock('@/lib/api/rfqs-client', () => ({
+  fetchQueue: vi.fn(async () => ({ unchanged: false, records: [], etag: null })),
+}));
 vi.mock('@/app/(onboarding)/onboarding/actions', () => ({ resumeOnboarding: vi.fn() }));
 vi.mock('@/app/(protected)/settings/onboarding/actions', () => ({ setChecklistHidden: vi.fn() }));
 vi.mock('@/app/(protected)/clients/_components/client-contact-suggestions', () => ({
@@ -37,6 +39,9 @@ const ORDER: RfqRecord = {
   quoteNumber: 7,
   client: 'Obra Norte',
   createdAt: '2026-10-01T12:00:00.000Z',
+  waitingSince: '2026-10-01T12:00:00.000Z',
+  lastActivityAt: '2026-10-01T12:00:00.000Z',
+  stale: false,
   channel: 'email',
   seller: '',
   sellerId: null,

@@ -29,8 +29,8 @@ type rfqRepository interface {
 	UpdateStatus(ctx context.Context, q repository.Querier, accountID, id uuid.UUID, status domain.RFQStatus) (*domain.RFQ, error)
 	AppendStatusChange(ctx context.Context, q repository.Querier, accountID, rfqID uuid.UUID, previousStatus *domain.RFQStatus, newStatus domain.RFQStatus, userID *uuid.UUID) (*domain.RFQStatusChange, error)
 	ListStatusChanges(ctx context.Context, q repository.Querier, accountID, branchID, rfqID uuid.UUID) ([]domain.RFQStatusChange, error)
-	ListByTenant(ctx context.Context, q repository.Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment) ([]domain.RfqListItem, error)
-	GetByRFQID(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment) (*domain.RfqListItem, error)
+	ListByTenant(ctx context.Context, q repository.Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment, staleAfter time.Duration) ([]domain.RfqListItem, error)
+	GetByRFQID(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment, staleAfter time.Duration) (*domain.RfqListItem, error)
 	AssignSeller(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID) (*domain.Quote, error)
 	SetSeller(ctx context.Context, q repository.Querier, tenant domain.Tenant, rfqID uuid.UUID, sellerID *uuid.UUID) (*domain.Quote, error)
 	GetManualEntryChannelID(ctx context.Context, q repository.Querier, accountID, branchID uuid.UUID) (uuid.UUID, error)
@@ -52,6 +52,7 @@ type quoteDraftRepository interface {
 	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.Quote, error)
 	ClaimForEdit(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.Quote, error)
 	GetCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error)
+	ReadCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error)
 	GetPreviousVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID, versionNumber int) (*domain.QuoteVersion, error)
 	ListItems(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID) ([]domain.QuoteItem, error)
 	ListItemsWithProduct(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID) ([]domain.QuoteItem, error)
@@ -126,7 +127,8 @@ type rfqPublicContactReader interface {
 }
 
 type rfqPublicAttachmentLinks interface {
-	List(context.Context, domain.Tenant, uuid.UUID) ([]domain.AttachmentLink, error)
+	readForLinks(context.Context, repository.Querier, domain.Tenant, uuid.UUID) ([]domain.RFQAttachment, error)
+	signLinks(context.Context, []domain.RFQAttachment) ([]domain.AttachmentLink, error)
 }
 
 // rfqChannelReader is the channel validation surface the RFQ flow needs.
@@ -195,13 +197,19 @@ type handlerDecisionReader interface {
 		versionID uuid.UUID) (*domain.HandlerDecisionNote, error)
 }
 
+type rfqTxRunner interface {
+	tenantTxRunner
+	InTenantReadTx(context.Context, domain.Tenant, func(repository.Querier) error) error
+}
+
 // RFQService owns the text RFQ pipeline up to a seller-reviewable quote draft, and the manual
 // entry flow.
 type RFQService struct {
 	autoQuoter interface {
 		TryAutoQuote(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (*domain.PricedQuote, error)
 	}
-	db                  tenantTxRunner
+	db                  rfqTxRunner
+	detailReader        rfqDetailReader
 	rfqs                rfqRepository
 	quotes              quoteDraftRepository
 	discounts           quoteDiscountRepository
@@ -366,7 +374,7 @@ func (s *RFQService) WithInvoicingEnvironment(env domain.ARCAEnvironment) *RFQSe
 
 // NewRFQService builds an RFQService.
 func NewRFQService(
-	db tenantTxRunner, rfqs rfqRepository, quotes quoteDraftRepository,
+	db rfqTxRunner, rfqs rfqRepository, quotes quoteDraftRepository,
 	sends quoteSendTracker, generations quoteAIGenerationRepository,
 	channels rfqChannelReader, sellers sellerReach,
 	extractor domain.RFQExtractor, matcher rfqLineMatcher,
@@ -392,7 +400,7 @@ func (s *RFQService) List(
 	var items []domain.RfqListItem
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		var err error
-		items, err = s.rfqs.ListByTenant(ctx, q, tenant, includeArchived, s.invoicingEnv)
+		items, err = s.rfqs.ListByTenant(ctx, q, tenant, includeArchived, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		return err
 	}); err != nil {
 		return nil, err
@@ -403,27 +411,23 @@ func (s *RFQService) List(
 // GetDetail returns the full detail of one RFQ including its quote, items, and alternatives.
 func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error) {
 	var detail *domain.RfqDetail
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		rfq, rfqErr := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv)
+	var publicFiles []domain.RFQAttachment
+	if err := s.db.InTenantReadTx(ctx, tenant, func(q repository.Querier) error {
+		rfq, rfqErr := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if rfqErr != nil {
 			return rfqErr
 		}
 
-		quote, quoteErr := s.quotes.GetByRFQID(ctx, q, tenant.AccountID, rfqID)
-		if quoteErr != nil && !errors.Is(quoteErr, domain.ErrNotFound) {
-			return quoteErr
-		}
-
-		source, err := s.rfqs.GetByID(ctx, q, tenant.AccountID, rfq.BranchID, rfqID)
-		if err != nil {
+		detail = &domain.RfqDetail{Rfq: *rfq}
+		if err := s.readDetailHeader(ctx, q, tenant, detail); err != nil {
 			return err
 		}
-		detail = &domain.RfqDetail{Rfq: *rfq, OriginalText: source.RawText}
+		var err error
 		if detail.NameSuggestion, err = s.nameSuggestion(ctx, q, tenant, rfq.BranchID, rfqID); err != nil {
 			return err
 		}
 		// A file order's text only names the file, which the seller already sees in the list.
-		if source.RawText != nil && strings.HasPrefix(*source.RawText, fileOrderPlaceholderPrefix) {
+		if detail.OriginalText != nil && strings.HasPrefix(*detail.OriginalText, fileOrderPlaceholderPrefix) {
 			detail.OriginalText = nil
 		}
 		if s.publicContacts != nil && rfq.Channel == strings.ToLower(string(domain.ChannelTypeWebApp)) {
@@ -432,6 +436,14 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 				return err
 			}
 			detail.PublicContact = contact
+			if contact != nil && s.publicAttachments != nil {
+				scope := tenant
+				scope.BranchID = rfq.BranchID
+				publicFiles, err = s.publicAttachments.readForLinks(ctx, q, scope, rfqID)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		if s.inboundMessages != nil && rfq.Channel == strings.ToLower(string(domain.ChannelTypeWhatsApp)) {
 			senderID, senderErr := s.inboundMessages.FindSenderIDByRFQID(ctx, q, tenant.AccountID,
@@ -467,18 +479,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			}
 		}
 
-		rfqChanges, rfqChangesErr := s.rfqs.ListStatusChanges(ctx, q, tenant.AccountID,
-			rfq.BranchID, rfqID)
-		if rfqChangesErr != nil {
-			return rfqChangesErr
-		}
-		detail.RFQStatusChanges = rfqChanges
-
+		quote := detail.Quote
 		if quote == nil {
 			return nil
 		}
 
-		detail.Quote = quote
 		if s.orderChoices != nil && quote.ArchivedAt == nil {
 			choiceTenant := tenant
 			choiceTenant.BranchID = quote.BranchID
@@ -489,97 +494,41 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			detail.OrderChoice = choice
 		}
 
-		quoteChanges, quoteChangesErr := s.quotes.ListStatusChanges(ctx, q, tenant.AccountID,
-			quote.BranchID, quote.ID)
-		if quoteChangesErr != nil {
-			return quoteChangesErr
+		if err := s.readQuoteDetail(ctx, q, tenant, detail); err != nil {
+			return err
 		}
-		detail.QuoteStatusChanges = quoteChanges
-
 		if s.sends != nil {
-			deliveries, deliveryErr := s.sends.ListByQuote(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if deliveryErr != nil {
-				return deliveryErr
-			}
 			if s.customerPortal.hostnames != nil {
 				base, err := s.customerPortal.base(ctx, q, tenant.AccountID)
 				if err != nil {
 					return err
 				}
-				for i := range deliveries {
+				for i := range detail.Deliveries {
 					if base != "" {
-						deliveries[i].PublicURL = customerQuoteURL(base, deliveries[i].PublicToken)
+						detail.Deliveries[i].PublicURL = customerQuoteURL(base, detail.Deliveries[i].PublicToken)
 					}
 				}
 			} else {
-				s.decorateDeliveryURLs(deliveries)
+				s.decorateDeliveryURLs(detail.Deliveries)
 			}
-			detail.Deliveries = deliveries
 		}
-
-		if s.clientActions != nil {
-			actions, actionsErr := s.clientActions.ListByQuote(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if actionsErr != nil {
-				return actionsErr
+		if version := detail.Version; version != nil {
+			items, alternatives := detail.Items, detail.Alternatives
+			detail.BoughtProductIDs, err = s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
+			if err != nil {
+				return err
 			}
-			detail.ClientActions = actions
-		}
-
-		if quote.CurrentVersionID != nil {
-			version, versionErr := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if versionErr != nil && !errors.Is(versionErr, domain.ErrNotFound) {
-				return versionErr
+			detail.LearnedItems, err = s.learnedItems(ctx, q, tenant.AccountID, items)
+			if err != nil {
+				return err
 			}
-			if version != nil {
-				detail.Version = version
-
-				items, itemsErr := s.quotes.ListItemsWithProduct(ctx, q, tenant.AccountID, version.ID)
-				if itemsErr != nil {
-					return itemsErr
+			if s.discounts != nil {
+				if err := s.attachDiscountItemIDs(ctx, q, tenant.AccountID, version.ID, detail.Discounts); err != nil {
+					return err
 				}
-				detail.Items = items
-
-				itemIDs := make([]uuid.UUID, 0, len(items))
-				for _, item := range items {
-					itemIDs = append(itemIDs, item.ID)
-				}
-				alternatives, altErr := s.quotes.ListAlternativesByItemIDs(ctx, q,
-					tenant.AccountID, itemIDs)
-				if altErr != nil {
-					return altErr
-				}
-				detail.Alternatives = alternatives
-				bought, boughtErr := s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
-				if boughtErr != nil {
-					return boughtErr
-				}
-				detail.BoughtProductIDs = bought
-				learned, learnedErr := s.learnedItems(ctx, q, tenant.AccountID, items)
-				if learnedErr != nil {
-					return learnedErr
-				}
-				detail.LearnedItems = learned
-
-				detail.Discounts = []domain.QuoteDiscount{}
-				if s.discounts != nil {
-					discounts, discountErr := s.discounts.ListByVersionID(ctx, q,
-						tenant.AccountID, version.ID)
-					if discountErr != nil {
-						return discountErr
-					}
-					detail.Discounts = discounts
-					if linkErr := s.attachDiscountItemIDs(ctx, q, tenant.AccountID,
-						version.ID, detail.Discounts); linkErr != nil {
-						return linkErr
-					}
-					if quote.CurrentStatus == domain.QuoteStatusChangeRequested && !version.IsImmutable {
-						if buildErr := s.buildChangeRequestDiff(ctx, q, tenant,
-							quote, version, items, discounts, detail); buildErr != nil {
-							return buildErr
-						}
+				if quote.CurrentStatus == domain.QuoteStatusChangeRequested && !version.IsImmutable {
+					if err := s.buildChangeRequestDiff(ctx, q, tenant, quote, version, items, detail.Discounts, detail); err != nil {
+						return err
 					}
 				}
 			}
@@ -598,9 +547,7 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 		return nil, err
 	}
 	if detail.PublicContact != nil && s.publicAttachments != nil {
-		scope := tenant
-		scope.BranchID = detail.Rfq.BranchID
-		files, err := s.publicAttachments.List(ctx, scope, rfqID)
+		files, err := s.publicAttachments.signLinks(ctx, publicFiles)
 		if err != nil {
 			return nil, err
 		}
@@ -679,7 +626,7 @@ func (s *RFQService) SetSeller(
 	}
 	var quote *domain.Quote
 	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv)
+		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if err != nil {
 			return err
 		}
@@ -782,6 +729,7 @@ func (s *RFQService) buildChangeRequestDiff(
 // UpdateItem patches a quote item. The version must be mutable and the item must belong to it.
 func (s *RFQService) UpdateItem(
 	ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID, in domain.QuoteItemUpdate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteItem, error) {
 	if err := requireBranch(tenant, "updating a quote item"); err != nil {
 		return nil, err
@@ -805,7 +753,7 @@ func (s *RFQService) UpdateItem(
 	}
 
 	var item *domain.QuoteItem
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -877,11 +825,12 @@ func (s *RFQService) UpdateItem(
 // to it.
 func (s *RFQService) DeleteItem(
 	ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID,
+	projection ...*domain.QuoteEditSnapshot,
 ) error {
 	if err := requireBranch(tenant, "deleting a quote item"); err != nil {
 		return err
 	}
-	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	return s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -911,6 +860,7 @@ func (s *RFQService) DeleteItem(
 // AddItem appends one material line to a quote version.
 func (s *RFQService) AddItem(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteItemCreate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteItem, error) {
 	if err := requireBranch(tenant, "adding a quote item"); err != nil {
 		return nil, err
@@ -927,7 +877,7 @@ func (s *RFQService) AddItem(
 	}
 
 	var item *domain.QuoteItem
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -980,6 +930,7 @@ func (s *RFQService) AddItem(
 // negative: it bottoms out at zero in the recalculator.
 func (s *RFQService) AddDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteDiscountCreate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	if err := requireBranch(tenant, "adding a discount"); err != nil {
 		return nil, err
@@ -993,7 +944,7 @@ func (s *RFQService) AddDiscount(
 	}
 
 	var discount *domain.QuoteDiscount
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -1050,6 +1001,7 @@ func (s *RFQService) AddDiscount(
 func (s *RFQService) UpdateDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID,
 	in domain.QuoteDiscountUpdate,
+	projection ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	if err := requireBranch(tenant, "updating a discount"); err != nil {
 		return nil, err
@@ -1062,7 +1014,7 @@ func (s *RFQService) UpdateDiscount(
 	}
 
 	var discount *domain.QuoteDiscount
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	if err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr
@@ -1157,6 +1109,7 @@ func (s *RFQService) UpdateDiscount(
 // suppressed instead, because suppressing stays reversible and deleting does not.
 func (s *RFQService) DeleteDiscount(
 	ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID,
+	projection ...*domain.QuoteEditSnapshot,
 ) error {
 	if err := requireBranch(tenant, "deleting a discount"); err != nil {
 		return err
@@ -1164,7 +1117,7 @@ func (s *RFQService) DeleteDiscount(
 	if s.discounts == nil {
 		return fmt.Errorf("%w: discount persistence is not wired", domain.ErrInvalidInput)
 	}
-	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	return s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, quoteErr := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if quoteErr != nil {
 			return quoteErr

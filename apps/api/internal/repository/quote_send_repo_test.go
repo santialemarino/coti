@@ -247,7 +247,7 @@ func TestQuoteSendRepository_MarkViewed_ShowsOnTheOrderList(t *testing.T) {
 		var item *domain.RfqListItem
 		if err := db.InTenantTx(ctx, tenant, func(q Querier) error {
 			var err error
-			item, err = NewRFQRepository().GetByRFQID(ctx, q, tenant, rfqID, domain.ARCAEnvironmentHomologation)
+			item, err = NewRFQRepository().GetByRFQID(ctx, q, tenant, rfqID, domain.ARCAEnvironmentHomologation, 7*24*time.Hour)
 			return err
 		}); err != nil {
 			t.Fatalf("GetByRFQID() = %v", err)

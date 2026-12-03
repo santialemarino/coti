@@ -35,6 +35,19 @@ func TestClientProfile_OnlyAdministratorsCanDeleteUnusedProfiles(t *testing.T) {
 	}
 	seller := e.tokenFor(t, staff)
 	for _, tc := range []struct {
+		id      uuid.UUID
+		token   string
+		allowed bool
+	}{{unusedID, admin, true}, {usedID, admin, false}, {unusedID, seller, false}} {
+		resp := e.do(t, request{method: http.MethodGet, path: "/v1/clients/" + tc.id.String(), token: tc.token, branch: branch.String()})
+		var profile struct {
+			Deletable bool `json:"deletable"`
+		}
+		if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &profile) != nil || profile.Deletable != tc.allowed {
+			t.Fatalf("deletable %v = %d %s, want %t", tc.id, resp.Code, resp.Body, tc.allowed)
+		}
+	}
+	for _, tc := range []struct {
 		id     uuid.UUID
 		token  string
 		status int

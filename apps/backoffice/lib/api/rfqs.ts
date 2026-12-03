@@ -31,10 +31,14 @@ export function normalizeRfqStatus(status: string): RfqStatus {
 export type RfqChannel = 'whatsapp' | 'email' | 'webapp' | 'manual_entry';
 
 export interface RfqRecord {
+  revision?: number;
   id: string;
   quoteNumber: number | null;
   client: string;
   createdAt: string;
+  waitingSince: string;
+  lastActivityAt: string;
+  stale: boolean;
   channel: RfqChannel;
   seller: string;
   // The resolved seller user id; null when the quote has none assigned yet.
@@ -70,6 +74,7 @@ export interface RfqRecord {
   saleComplete: boolean;
   // An acceptance read from the customer's reply that waits for the seller's confirmation.
   acceptanceUnconfirmed?: boolean;
+  unreadHeldMaterialAt?: string | null;
   // The latest unread reply that left a sent quote as it was; null when there is none.
   customerReply?: CustomerReply | null;
   // When the customer first saw a delivery of the quote; null until they did.
@@ -105,10 +110,14 @@ interface CustomerReplyRaw {
 
 // Raw shape returned by GET /v1/rfqs; mapListItem turns it into an RfqRecord.
 export interface RfqListItem {
+  revision?: number;
   id: string;
   quote_number: number | null;
   client: string | null;
   created_at: string;
+  waiting_since: string;
+  last_activity_at: string;
+  stale: boolean;
   channel: string;
   seller_id: string | null;
   seller: string;
@@ -131,6 +140,7 @@ export interface RfqListItem {
   invoice_pending: boolean;
   sale_complete: boolean;
   acceptance_unconfirmed?: boolean;
+  unread_held_material_at?: string | null;
   customer_reply?: CustomerReplyRaw | null;
   viewed_at?: string | null;
   expires_at?: string | null;
@@ -140,9 +150,13 @@ export interface RfqListItem {
 export function mapListItem(item: RfqListItem): RfqRecord {
   return {
     id: item.id,
+    revision: item.revision,
     quoteNumber: item.quote_number,
     client: item.client ?? '',
     createdAt: item.created_at,
+    waitingSince: item.waiting_since,
+    lastActivityAt: item.last_activity_at,
+    stale: item.stale,
     channel: item.channel as RfqChannel,
     seller: item.seller,
     sellerId: item.seller_id,
@@ -162,6 +176,7 @@ export function mapListItem(item: RfqListItem): RfqRecord {
     invoicePending: item.invoice_pending,
     saleComplete: item.sale_complete,
     acceptanceUnconfirmed: item.acceptance_unconfirmed ?? false,
+    unreadHeldMaterialAt: item.unread_held_material_at ?? null,
     customerReply: item.customer_reply
       ? {
           reason: item.customer_reply.reason,
@@ -184,6 +199,7 @@ export function formatRfqReference(quoteNumber: number | null | undefined): stri
 
 // Raw shape returned by GET /v1/rfqs/:rfqId — the detail view projection.
 export interface RfqDetailResponse {
+  revision?: number;
   // The order exactly as it arrived, on every channel.
   originalText?: string;
   publicRequest?: PublicRfqRequest;
@@ -191,6 +207,7 @@ export interface RfqDetailResponse {
   // The E.164 sender of the inbound WhatsApp message, used only as the editable send default.
   inbound_whatsapp_phone: string | null;
   inbound_email: string | null;
+  name_suggestion?: RfqNameSuggestion;
   quote: QuoteResponse | null;
   version: QuoteVersionResponse | null;
   items: QuoteItemResponse[];
@@ -218,6 +235,11 @@ export interface RfqDetailResponse {
     expires_at: string;
     other_quote_number: number;
   };
+}
+
+export interface RfqNameSuggestion {
+  name: string;
+  twin_client_id?: string;
 }
 
 export interface SplitOrderResponse {

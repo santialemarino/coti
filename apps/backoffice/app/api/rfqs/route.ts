@@ -15,6 +15,8 @@ export async function GET(request: Request) {
     path: archived ? `${QUEUE_PATH}?${ARCHIVED_PARAM}=true` : QUEUE_PATH,
     method: 'GET',
     fallbackToOnlyBranch: false,
+    passHeaders: ['If-None-Match'],
+    exposeHeaders: ['ETag', 'Cache-Control'],
   });
 }
 

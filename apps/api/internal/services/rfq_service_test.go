@@ -23,14 +23,15 @@ var foreignProduct = uuid.MustParse("88888888-8888-4888-8888-888888888888")
 var foreignSellerID = uuid.MustParse("99999999-9999-4999-8999-999999999999")
 
 type fakeRfqRepoManual struct {
-	channelID  uuid.UUID
-	channelErr error
-	owned      int
-	creation   *domain.RfqCreation
-	createErr  error
-	receivedAt time.Time
-	created    []domain.NewRfq
-	listItems  []domain.RfqListItem
+	channelID      uuid.UUID
+	channelErr     error
+	owned          int
+	creation       *domain.RfqCreation
+	createErr      error
+	receivedAt     time.Time
+	created        []domain.NewRfq
+	listItems      []domain.RfqListItem
+	listStaleAfter time.Duration
 }
 
 func (f *fakeRfqRepoManual) Create(
@@ -58,13 +59,14 @@ func (f *fakeRfqRepoManual) ListStatusChanges(
 }
 
 func (f *fakeRfqRepoManual) ListByTenant(
-	_ context.Context, _ repository.Querier, _ domain.Tenant, _ bool, _ domain.ARCAEnvironment,
+	_ context.Context, _ repository.Querier, _ domain.Tenant, _ bool, _ domain.ARCAEnvironment, staleAfter time.Duration,
 ) ([]domain.RfqListItem, error) {
+	f.listStaleAfter = staleAfter
 	return f.listItems, nil
 }
 
 func (f *fakeRfqRepoManual) GetByRFQID(
-	_ context.Context, _ repository.Querier, _ domain.Tenant, _ uuid.UUID, _ domain.ARCAEnvironment,
+	_ context.Context, _ repository.Querier, _ domain.Tenant, _ uuid.UUID, _ domain.ARCAEnvironment, _ time.Duration,
 ) (*domain.RfqListItem, error) {
 	return nil, errors.New("not implemented in manual fake")
 }
@@ -441,6 +443,10 @@ func testRFQConfig() config.RFQConfig {
 	}
 }
 
+func (f *fakeRFQDB) InTenantReadTx(ctx context.Context, tenant domain.Tenant, fn func(repository.Querier) error) error {
+	return f.InTenantTx(ctx, tenant, fn)
+}
+
 type fakeRFQDB struct {
 	scopes             []uuid.UUID
 	activeTransactions int
@@ -692,13 +698,13 @@ func (f *fakeRFQs) ListStatusChanges(
 }
 
 func (f *fakeRFQs) ListByTenant(
-	_ context.Context, _ repository.Querier, _ domain.Tenant, _ bool, _ domain.ARCAEnvironment,
+	_ context.Context, _ repository.Querier, _ domain.Tenant, _ bool, _ domain.ARCAEnvironment, _ time.Duration,
 ) ([]domain.RfqListItem, error) {
 	return nil, errors.New("not implemented in pipeline fake")
 }
 
 func (f *fakeRFQs) GetByRFQID(
-	_ context.Context, _ repository.Querier, _ domain.Tenant, _ uuid.UUID, _ domain.ARCAEnvironment,
+	_ context.Context, _ repository.Querier, _ domain.Tenant, _ uuid.UUID, _ domain.ARCAEnvironment, _ time.Duration,
 ) (*domain.RfqListItem, error) {
 	if f.rfqByIDErr != nil {
 		return nil, f.rfqByIDErr
@@ -1130,6 +1136,10 @@ func (f *fakeQuoteDrafts) GetByID(
 		return nil, f.quoteByIDErr
 	}
 	return f.quoteByID, nil
+}
+
+func (f *fakeQuoteDrafts) ReadCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return f.GetCurrentVersion(ctx, q, accountID, branchID, quoteID)
 }
 
 func (f *fakeQuoteDrafts) GetCurrentVersion(

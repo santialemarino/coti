@@ -121,17 +121,28 @@ func (r *QuoteRepository) GetByVersionID(
 		accountID, versionID))
 }
 
+// LockOrderRevision locks the revision of a quote already scoped by its caller.
+func (r *QuoteRepository) LockOrderRevision(ctx context.Context, q Querier, accountID, rfqID uuid.UUID) (int64, error) {
+	var revision int64
+	err := q.QueryRow(ctx, `SELECT revision FROM rfq_revision WHERE account_id = $1 AND rfq_id = $2 FOR UPDATE`,
+		accountID, rfqID).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return revision, err
+}
+
 // GetByRFQID loads the quote associated with an RFQ, scoped to the account. Branch filtering
 // is not needed here because RFQ→quote is 1-to-1 and the RFQ already validated the branch.
 func (r *QuoteRepository) GetByRFQID(
 	ctx context.Context, q Querier, accountID, rfqID uuid.UUID,
 ) (*domain.Quote, error) {
-	return scanQuote(q.QueryRow(ctx,
-		`SELECT `+quoteColumns+`
-		 FROM quote
-		 WHERE account_id = $1 AND rfq_id = $2`,
-		accountID, rfqID))
+	return scanQuote(q.QueryRow(ctx, quoteByRFQIDSQL, accountID, rfqID))
 }
+
+const quoteByRFQIDSQL = `SELECT ` + quoteColumns + `
+		 FROM quote
+		 WHERE account_id = $1 AND rfq_id = $2`
 
 // Create inserts a quote shell.
 func (r *QuoteRepository) Create(
@@ -360,6 +371,22 @@ func (r *QuoteRepository) ArchiveInactiveCrossAccount(
 	return archived, rows.Err()
 }
 
+// ArchiveExpiredSentCrossAccount archives sent offers that expired before the cutoff.
+func (r *QuoteRepository) ArchiveExpiredSentCrossAccount(ctx context.Context, q Querier, before time.Time, limit int) (int, error) {
+	result, err := q.Exec(ctx, `WITH expired AS (
+		SELECT account_id, branch_id, id
+		FROM quote
+		WHERE current_status='SENT' AND archived_at IS NULL AND expires_at < $1
+		ORDER BY expires_at, id
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED
+	)
+	UPDATE quote SET archived_at = now()
+	FROM expired
+	WHERE quote.account_id = expired.account_id AND quote.branch_id = expired.branch_id AND quote.id = expired.id`, before, limit)
+	return int(result.RowsAffected()), err
+}
+
 // FlagStalledCrossAccount raises the follow-up flag on up to limit quotes, across every account,
 // that sit unarchived and unflagged in one of statuses and whose row has not changed since before.
 // The flag write leaves quote.updated_at alone (set_quote_updated_at), and the next write to the
@@ -378,6 +405,7 @@ func (r *QuoteRepository) FlagStalledCrossAccount(
 		   WHERE archived_at IS NULL
 		     AND NOT needs_followup
 		     AND current_status = ANY($1::quote_status[])
+		     AND (current_status <> 'SENT' OR expires_at IS NULL OR expires_at > now())
 		     AND updated_at < $2
 		   ORDER BY updated_at, id
 		   LIMIT $3
@@ -492,20 +520,20 @@ func (r *QuoteRepository) SetExpiry(
 	return nil
 }
 
-// GetCurrentVersion loads the version the quote points at. Returns domain.ErrNotFound when the
-// quote is absent, sits in another branch, or points at nothing. The branch is in the predicate
-// because quoteID reaches this from a request, and row level security guards only the account.
-func (r *QuoteRepository) GetCurrentVersion(
-	ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID,
-) (*domain.QuoteVersion, error) {
-	return scanQuoteVersion(q.QueryRow(ctx,
-		`SELECT `+quoteVersionColumns+`
-		 FROM quote_version
-		 WHERE account_id = $1
-		   AND id = (SELECT current_version_id FROM quote
-		             WHERE account_id = $1 AND branch_id = $2 AND id = $3)
-		 FOR UPDATE`,
-		accountID, branchID, quoteID))
+const currentQuoteVersionSQL = `SELECT ` + quoteVersionColumns + `
+  FROM quote_version
+  WHERE account_id = $1 AND id = (
+    SELECT current_version_id FROM quote WHERE account_id = $1 AND branch_id = $2 AND id = $3
+  )`
+
+// ReadCurrentVersion loads the current version in a read snapshot.
+func (r *QuoteRepository) ReadCurrentVersion(ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return scanQuoteVersion(q.QueryRow(ctx, currentQuoteVersionSQL, accountID, branchID, quoteID))
+}
+
+// GetCurrentVersion locks the current version of the scoped quote for a write.
+func (r *QuoteRepository) GetCurrentVersion(ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error) {
+	return scanQuoteVersion(q.QueryRow(ctx, currentQuoteVersionSQL+" FOR UPDATE", accountID, branchID, quoteID))
 }
 
 // GetPreviousVersion loads the newest frozen version older than the given number for
@@ -961,28 +989,34 @@ func (r *QuoteRepository) TouchActivity(ctx context.Context, q Querier, accountI
 	return nil
 }
 
+const quoteAlternativesForAccount = `SELECT ` + quoteItemAlternativeColumns + `
+		 FROM quote_item_alternative alternative
+		 LEFT JOIN product ON product.account_id = alternative.account_id
+		                  AND product.id = alternative.product_id
+		 WHERE alternative.account_id = $1 `
+
 // ListAlternativesByItemIDs loads the candidates offered for the given lines, keyed by line and
 // ranked best first. The catalog identity is joined rather than frozen, so a product renamed since
 // the match reads under its current name — the same as the product the line itself matched.
 func (r *QuoteRepository) ListAlternativesByItemIDs(
 	ctx context.Context, q Querier, accountID uuid.UUID, itemIDs []uuid.UUID,
 ) (map[uuid.UUID][]domain.QuoteItemAlternative, error) {
-	byItem := make(map[uuid.UUID][]domain.QuoteItemAlternative, len(itemIDs))
 	if len(itemIDs) == 0 {
-		return byItem, nil
+		return make(map[uuid.UUID][]domain.QuoteItemAlternative), nil
 	}
 
 	rows, err := q.Query(ctx,
-		`SELECT `+quoteItemAlternativeColumns+`
-		 FROM quote_item_alternative alternative
-		 LEFT JOIN product ON product.account_id = alternative.account_id
-		                  AND product.id = alternative.product_id
-		 WHERE alternative.account_id = $1 AND alternative.quote_item_id = ANY($2)
+		quoteAlternativesForAccount+`AND alternative.quote_item_id = ANY($2)
 		 ORDER BY alternative.rank`,
 		accountID, itemIDs)
 	if err != nil {
 		return nil, err
 	}
+	return scanQuoteAlternatives(rows)
+}
+
+func scanQuoteAlternatives(rows pgx.Rows) (map[uuid.UUID][]domain.QuoteItemAlternative, error) {
+	byItem := make(map[uuid.UUID][]domain.QuoteItemAlternative)
 	defer rows.Close()
 
 	for rows.Next() {
@@ -1245,21 +1279,25 @@ func (r *QuoteRepository) AppendStatusChange(
 		accountID, quoteID, previousStatus, newStatus, userID))
 }
 
-// ListStatusChanges loads the quote transition log, narrowed to the quote's branch.
-func (r *QuoteRepository) ListStatusChanges(
-	ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID,
-) ([]domain.QuoteStatusChange, error) {
-	rows, err := q.Query(ctx,
-		`SELECT change.id, change.account_id, change.quote_id, change.previous_status,
+const quoteStatusChangesSQL = `SELECT change.id, change.account_id, change.quote_id, change.previous_status,
 		        change.new_status, change.user_id, change.changed_at, change.created_at
 		 FROM quote_status_change change
 		 JOIN quote ON quote.account_id = change.account_id AND quote.id = change.quote_id
 		 WHERE change.account_id = $1 AND quote.branch_id = $2 AND change.quote_id = $3
-		 ORDER BY change.changed_at, change.created_at, change.id`,
-		accountID, branchID, quoteID)
+		 ORDER BY change.changed_at, change.created_at, change.id`
+
+// ListStatusChanges loads the quote transition log, narrowed to the quote's branch.
+func (r *QuoteRepository) ListStatusChanges(
+	ctx context.Context, q Querier, accountID, branchID, quoteID uuid.UUID,
+) ([]domain.QuoteStatusChange, error) {
+	rows, err := q.Query(ctx, quoteStatusChangesSQL, accountID, branchID, quoteID)
 	if err != nil {
 		return nil, err
 	}
+	return scanQuoteStatusChanges(rows)
+}
+
+func scanQuoteStatusChanges(rows pgx.Rows) ([]domain.QuoteStatusChange, error) {
 	defer rows.Close()
 
 	changes := make([]domain.QuoteStatusChange, 0)
@@ -1518,21 +1556,25 @@ const itemProductColumns = `p.code, p.canonical_name, p.unit,
 	          AND m.normalized_source =
 	              lower(regexp_replace(btrim(qi.requested_description), '\s+', ' ', 'g')))`
 
+const quoteItemsWithProductSQL = `SELECT ` + quoteItemColumnsPrefixed + `, ` + itemProductColumns + `
+		 FROM quote_item qi
+		 LEFT JOIN product p ON p.account_id = qi.account_id AND p.id = qi.product_id
+		 WHERE qi.account_id = $1 AND qi.version_id = $2
+		 ORDER BY qi.created_at, qi.id`
+
 // ListItemsWithProduct loads a version's lines joined with product catalog identity. The product
 // columns populate QuoteItem.ProductCode/Product Name/ProductUnit; bare ListItems leaves them nil.
 func (r *QuoteRepository) ListItemsWithProduct(
 	ctx context.Context, q Querier, accountID, versionID uuid.UUID,
 ) ([]domain.QuoteItem, error) {
-	rows, err := q.Query(ctx,
-		`SELECT `+quoteItemColumnsPrefixed+`, `+itemProductColumns+`
-		 FROM quote_item qi
-		 LEFT JOIN product p ON p.account_id = qi.account_id AND p.id = qi.product_id
-		 WHERE qi.account_id = $1 AND qi.version_id = $2
-		 ORDER BY qi.created_at, qi.id`,
-		accountID, versionID)
+	rows, err := q.Query(ctx, quoteItemsWithProductSQL, accountID, versionID)
 	if err != nil {
 		return nil, err
 	}
+	return scanQuoteItemsWithProduct(rows)
+}
+
+func scanQuoteItemsWithProduct(rows pgx.Rows) ([]domain.QuoteItem, error) {
 	defer rows.Close()
 
 	var items []domain.QuoteItem

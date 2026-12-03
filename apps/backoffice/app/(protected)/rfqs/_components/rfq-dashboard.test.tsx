@@ -18,7 +18,7 @@ vi.mock('@/app/(protected)/rfqs/_components/create-rfq-dialog', () => ({
 }));
 vi.mock('@/lib/api/rfqs-client', () => ({
   assignRfqSeller: vi.fn(),
-  fetchQueue: vi.fn(async () => []),
+  fetchQueue: vi.fn(async () => ({ unchanged: false, records: [], etag: null })),
   setInvoiceWaived: vi.fn(),
   setQuoteArchived: vi.fn(),
   setQuotePaid: vi.fn(),
@@ -48,6 +48,9 @@ const RFQS: RfqRecord[] = [
     quoteNumber: 1,
     client: 'Constructora A',
     createdAt: '2026-08-06T10:00:00.000Z',
+    waitingSince: '2026-08-06T10:00:00.000Z',
+    lastActivityAt: '2026-08-06T10:00:00.000Z',
+    stale: false,
     channel: 'whatsapp',
     seller: 'María López',
     sellerId: 's1',
@@ -71,6 +74,9 @@ const RFQS: RfqRecord[] = [
     quoteNumber: 2,
     client: 'Ferretería B',
     createdAt: '2026-08-06T09:00:00.000Z',
+    waitingSince: '2026-08-06T09:00:00.000Z',
+    lastActivityAt: '2026-08-06T09:00:00.000Z',
+    stale: false,
     channel: 'email',
     seller: 'María López',
     sellerId: 's1',
@@ -94,6 +100,9 @@ const RFQS: RfqRecord[] = [
     quoteNumber: 3,
     client: 'Obra C',
     createdAt: '2026-08-05T08:00:00.000Z',
+    waitingSince: '2026-08-05T08:00:00.000Z',
+    lastActivityAt: '2026-08-05T08:00:00.000Z',
+    stale: false,
     channel: 'manual_entry',
     seller: 'Juan Pérez',
     sellerId: 's2',
@@ -117,6 +126,9 @@ const RFQS: RfqRecord[] = [
     quoteNumber: null,
     client: 'Techos D',
     createdAt: '2026-08-05T07:00:00.000Z',
+    waitingSince: '2026-08-05T07:00:00.000Z',
+    lastActivityAt: '2026-08-05T07:00:00.000Z',
+    stale: false,
     channel: 'manual_entry',
     seller: 'Juan Pérez',
     sellerId: 's2',
@@ -139,6 +151,9 @@ const RFQS: RfqRecord[] = [
     quoteNumber: 5,
     client: 'Pinturas E',
     createdAt: '2026-08-04T06:00:00.000Z',
+    waitingSince: '2026-08-04T06:00:00.000Z',
+    lastActivityAt: '2026-08-04T06:00:00.000Z',
+    stale: false,
     channel: 'webapp',
     seller: 'María López',
     sellerId: 's1',
@@ -297,7 +312,11 @@ describe('RfqDashboard archived filter', () => {
   // The shell reads the open queue only; the archive comes down when the filter asks for it.
   it('fetches the archive only once the filter asks for it, then shows only those', async () => {
     let answer: (records: RfqRecord[]) => void = () => undefined;
-    vi.mocked(fetchQueue).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(fetchQueue).mockReturnValueOnce(
+      new Promise(
+        (resolve) => (answer = (records) => resolve({ unchanged: false, records, etag: null })),
+      ),
+    );
     const view = renderAs({ userName: 'Ana', userId: 'me', isAdmin: true }, RFQS);
 
     expect(fetchQueue).not.toHaveBeenCalled();
@@ -314,7 +333,11 @@ describe('RfqDashboard archived filter', () => {
 
   it('says the archive could not be read, and reads it again on request', async () => {
     vi.mocked(fetchQueue).mockRejectedValueOnce(new Error('down'));
-    vi.mocked(fetchQueue).mockResolvedValueOnce([...RFQS, ARCHIVED]);
+    vi.mocked(fetchQueue).mockResolvedValueOnce({
+      unchanged: false,
+      records: [...RFQS, ARCHIVED],
+      etag: null,
+    });
     const view = renderAs({ userName: 'Ana', userId: 'me', isAdmin: true }, RFQS);
 
     await pickArchived(view);
@@ -577,6 +600,9 @@ describe('RfqDashboard claiming an unassigned order', () => {
     quoteNumber: 6,
     client: 'Obra F',
     createdAt: '2026-08-03T05:00:00.000Z',
+    waitingSince: '2026-08-03T05:00:00.000Z',
+    lastActivityAt: '2026-08-03T05:00:00.000Z',
+    stale: false,
     channel: 'whatsapp',
     seller: '',
     sellerId: null,
@@ -721,6 +747,9 @@ describe('RfqDashboard admin steering the seller', () => {
     quoteNumber: 6,
     client: 'Obra F',
     createdAt: '2026-08-03T05:00:00.000Z',
+    waitingSince: '2026-08-03T05:00:00.000Z',
+    lastActivityAt: '2026-08-03T05:00:00.000Z',
+    stale: false,
     channel: 'whatsapp',
     seller: '',
     sellerId: null,
@@ -906,6 +935,9 @@ describe('RfqDashboard seller column as the assignment surface', () => {
     quoteNumber: 6,
     client: 'Obra F',
     createdAt: '2026-08-03T05:00:00.000Z',
+    waitingSince: '2026-08-03T05:00:00.000Z',
+    lastActivityAt: '2026-08-03T05:00:00.000Z',
+    stale: false,
     channel: 'whatsapp',
     seller: '',
     sellerId: null,

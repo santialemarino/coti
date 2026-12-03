@@ -13,7 +13,9 @@ vi.mock('@/lib/api/catalog', () => ({
   ]),
 }));
 vi.mock('@/lib/api/sellers', () => ({ listSellers: vi.fn() }));
-vi.mock('@/lib/api/rfqs-client', () => ({ createRfq: vi.fn(async () => ({ id: 'r1' })) }));
+vi.mock('@/lib/api/rfqs-client', () => ({
+  createRfq: vi.fn(async () => ({ rfq: { id: 'r1' }, quote: { id: 'q1', number: 10 } })),
+}));
 
 const { listSellers } = await import('@/lib/api/sellers');
 const { createRfq } = await import('@/lib/api/rfqs-client');
@@ -21,7 +23,12 @@ const { createRfq } = await import('@/lib/api/rfqs-client');
 const ANA = { id: 'u-ana', name: 'Ana Gómez' };
 const BRUNO = { id: 'u-bruno', name: 'Bruno Díaz' };
 
-function view(isAdmin: boolean, branchId = 'b1') {
+function view(
+  isAdmin: boolean,
+  branchId = 'b1',
+  failedSource?: { id: string; clientLabel: string },
+  onCreated = vi.fn(),
+) {
   return (
     <NextIntlClientProvider locale="es" messages={messages}>
       <RfqListProvider
@@ -35,7 +42,8 @@ function view(isAdmin: boolean, branchId = 'b1') {
         <RfqManualView
           onBack={vi.fn()}
           onClose={vi.fn()}
-          onCreated={vi.fn()}
+          onCreated={onCreated}
+          failedSource={failedSource}
           activeBranchId={branchId}
           onDirtyChange={vi.fn()}
         />
@@ -57,6 +65,20 @@ async function createWithOneLine() {
 
 describe('RfqManualView seller', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('creates a replacement in the failed order branch and returns the new order ID', async () => {
+    const completed = vi.fn();
+    render(view(false, 'b2', { id: 'failed-order', clientLabel: 'Cliente original' }, completed));
+    expect((screen.getByRole('textbox', { name: 'Cliente' }) as HTMLInputElement).value).toBe(
+      'Cliente original',
+    );
+    expect(await createWithOneLine()).toMatchObject({
+      replaces_failed_rfq_id: 'failed-order',
+      client_label: 'Cliente original',
+    });
+    expect(vi.mocked(createRfq).mock.calls[0]?.[1]).toBe('b2');
+    await waitFor(() => expect(completed).toHaveBeenCalledWith('r1'));
+  });
 
   it('gives a seller their own order, with nothing to pick', async () => {
     vi.mocked(listSellers).mockResolvedValue([ANA, BRUNO]);

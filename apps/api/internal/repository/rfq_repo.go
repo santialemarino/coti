@@ -45,16 +45,16 @@ func (r *RFQRepository) Create(
 		in.WorkType, in.ClientLabel))
 }
 
+const rfqByIDSQL = `SELECT ` + rfqColumns + `
+		   FROM rfq
+		  WHERE account_id = $1 AND branch_id = $2 AND id = $3`
+
 // GetByID loads one RFQ row, scoped to its account and branch. The sweep needs the row itself
 // rather than the list projection, whose merged status answers for the quote when there is one.
 func (r *RFQRepository) GetByID(
 	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
 ) (*domain.RFQ, error) {
-	return scanRFQ(q.QueryRow(ctx,
-		`SELECT `+rfqColumns+`
-		   FROM rfq
-		  WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
-		accountID, branchID, rfqID))
+	return scanRFQ(q.QueryRow(ctx, rfqByIDSQL, accountID, branchID, rfqID))
 }
 
 // UpdateStatus writes the RFQ status cache and returns the stored row.
@@ -136,21 +136,25 @@ func (r *RFQRepository) AppendStatusChange(
 		accountID, rfqID, previousStatus, newStatus, userID))
 }
 
-// ListStatusChanges loads the RFQ transition log for one branch-scoped request.
-func (r *RFQRepository) ListStatusChanges(
-	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
-) ([]domain.RFQStatusChange, error) {
-	rows, err := q.Query(ctx,
-		`SELECT change.id, change.account_id, change.rfq_id, change.previous_status,
+const rfqStatusChangesSQL = `SELECT change.id, change.account_id, change.rfq_id, change.previous_status,
 		        change.new_status, change.user_id, change.changed_at, change.created_at
 		 FROM rfq_status_change change
 		 JOIN rfq ON rfq.account_id = change.account_id AND rfq.id = change.rfq_id
 		 WHERE change.account_id = $1 AND rfq.branch_id = $2 AND change.rfq_id = $3
-		 ORDER BY change.changed_at, change.created_at, change.id`,
-		accountID, branchID, rfqID)
+		 ORDER BY change.changed_at, change.created_at, change.id`
+
+// ListStatusChanges loads the RFQ transition log for one branch-scoped request.
+func (r *RFQRepository) ListStatusChanges(
+	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
+) ([]domain.RFQStatusChange, error) {
+	rows, err := q.Query(ctx, rfqStatusChangesSQL, accountID, branchID, rfqID)
 	if err != nil {
 		return nil, err
 	}
+	return scanRFQStatusChanges(rows)
+}
+
+func scanRFQStatusChanges(rows pgx.Rows) ([]domain.RFQStatusChange, error) {
 	defer rows.Close()
 
 	changes := make([]domain.RFQStatusChange, 0)
@@ -170,7 +174,7 @@ func (r *RFQRepository) ListStatusChanges(
 // route does not confirm an order it refuses to show. An admin keeps their existing reach:
 // account-wide, independent of any active branch.
 func (r *RFQRepository) GetByRFQID(
-	ctx context.Context, q Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment,
+	ctx context.Context, q Querier, tenant domain.Tenant, rfqID uuid.UUID, env domain.ARCAEnvironment, staleAfter time.Duration,
 ) (*domain.RfqListItem, error) {
 	var branchFilter []uuid.UUID
 	if !tenant.IsAdmin() {
@@ -184,7 +188,7 @@ func (r *RFQRepository) GetByRFQID(
 		   AND ($2::uuid[] IS NULL OR r.branch_id = ANY($2::uuid[]))
 		   AND r.id = $3
 		   AND ($4::uuid IS NULL OR q.seller_id = $4 OR q.seller_id IS NULL)`,
-		tenant.AccountID, branchFilter, rfqID, sellerParam(tenant), env, domain.CustomerReplyReasons(),
+		tenant.AccountID, branchFilter, rfqID, sellerParam(tenant), env, domain.CustomerReplyReasons(), staleAfter,
 	))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFound
@@ -196,8 +200,10 @@ func (r *RFQRepository) GetByRFQID(
 }
 
 // rfqListColumns is one order as the list and the detail read it; scanRfqListItem scans it.
-const rfqListColumns = `r.id, r.client_id,
+const rfqListColumns = `r.id, r.client_id, COALESCE(rv.revision, 0),
 		        COALESCE(cl.name, r.client_label), r.created_at,
+		        activity.waiting_since, activity.last_activity_at,
+		        activity.last_activity_at < now() - $7::interval,
 		        lower(c.type::text),
 		        q.seller_id,
 		        COALESCE(u.name, ''),
@@ -216,12 +222,13 @@ const rfqListColumns = `r.id, r.client_id,
 		        COALESCE(lines.to_review, 0),
 		        ` + rfqClosureColumns + `,
 		        q.acceptance_unconfirmed_at IS NOT NULL,
-		        reply.reason, reply.reply_acceptance, reply.created_at,
+		        reply.reason, reply.reply_acceptance, reply.created_at, held.latest_at,
 		        delivery.viewed_at, delivery.expires_at, operation.last_status`
 
 // rfqListJoins reaches every table rfqListColumns reads. It binds the invoice environment at $5 and
-// the record-only reply reasons at $6.
+// the record-only reply reasons at $6; rfqListColumns binds the stale interval at $7.
 var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.account_id
+		 LEFT JOIN rfq_revision rv ON rv.account_id = r.account_id AND rv.rfq_id = r.id
 		 JOIN account a ON a.id = r.account_id
 		 LEFT JOIN client cl ON cl.id = r.client_id AND cl.account_id = r.account_id
 		 LEFT JOIN quote q ON q.rfq_id = r.id AND q.account_id = r.account_id
@@ -231,7 +238,33 @@ var rfqListJoins = `JOIN branch b ON b.id = r.branch_id AND b.account_id = r.acc
 		 ` + rfqCurrentLineCounts + `
 		 ` + rfqClosureJoins + `
 		 ` + rfqCustomerReply + `
-		 ` + rfqDelivery
+		 ` + rfqHeldMaterial + `
+		 ` + rfqDelivery + `
+		 ` + rfqActivity
+
+const rfqHeldMaterial = `LEFT JOIN LATERAL (
+		   SELECT max(COALESCE(choice.last_material_at, choice.created_at)) AS latest_material_at,
+		          max(COALESCE(choice.last_material_at, choice.created_at)) FILTER (
+		            WHERE choice.seller_seen_at IS NULL OR choice.seller_seen_at < COALESCE(choice.last_material_at, choice.created_at)
+		          ) AS latest_at
+		   FROM whatsapp_order_choice choice
+		   WHERE choice.account_id = r.account_id AND choice.branch_id = r.branch_id AND choice.quote_id = q.id
+		     AND q.archived_at IS NULL AND q.current_status IN ('DRAFT', 'QUOTED', 'SENT', 'CHANGE_REQUESTED', 'ACCEPTED')
+		     AND ` + waitingChoice + `
+		 ) held ON TRUE`
+
+// rfqActivity separates state waiting from writes and counts replies that leave the quote unchanged.
+const rfqActivity = `LEFT JOIN LATERAL (
+           SELECT CASE
+             WHEN q.id IS NULL THEN COALESCE((SELECT max(rc.changed_at) FROM rfq_status_change rc
+               WHERE rc.account_id = r.account_id AND rc.rfq_id = r.id AND rc.new_status = r.status), r.created_at)
+             WHEN q.acceptance_unconfirmed_at IS NOT NULL THEN q.acceptance_unconfirmed_at
+             ELSE COALESCE((SELECT max(sc.changed_at) FROM quote_status_change sc
+               WHERE sc.account_id = q.account_id AND sc.quote_id = q.id AND sc.new_status = q.current_status), q.created_at)
+           END AS waiting_since,
+           GREATEST(r.updated_at, q.updated_at, held.latest_material_at, (SELECT max(m.received_at) FROM quote_message m
+             WHERE m.account_id = q.account_id AND m.quote_id = q.id AND m.author_type = 'CLIENT')) AS last_activity_at
+         ) activity ON TRUE`
 
 // rfqCustomerReply is the newest reply on a SENT quote's current version that changed nothing and
 // the seller has not settled, read since the quote last became SENT: an undone acceptance or a
@@ -319,7 +352,7 @@ func saleInvoiceFacts(envParam string) string {
 // Archived quotes are hidden unless includeArchived asks for them, which is what lets a screen
 // offer "archivados" as a filter rather than as a place orders disappear into.
 func (r *RFQRepository) ListByTenant(
-	ctx context.Context, q Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment,
+	ctx context.Context, q Querier, tenant domain.Tenant, includeArchived bool, env domain.ARCAEnvironment, staleAfter time.Duration,
 ) ([]domain.RfqListItem, error) {
 	rows, err := q.Query(ctx,
 		`SELECT `+rfqListColumns+`
@@ -331,7 +364,7 @@ func (r *RFQRepository) ListByTenant(
 		   AND ($4::bool OR (q.archived_at IS NULL AND r.archived_at IS NULL))
 		 ORDER BY COALESCE(q.needs_followup, FALSE) DESC, r.created_at DESC`,
 		tenant.AccountID, tenant.BranchFilter(), sellerParam(tenant), includeArchived, env,
-		domain.CustomerReplyReasons(),
+		domain.CustomerReplyReasons(), staleAfter,
 	)
 	if err != nil {
 		return nil, err
@@ -355,8 +388,9 @@ func scanRfqListItem(row pgx.Row) (*domain.RfqListItem, error) {
 	var replyReason, replyAcceptance *string
 	var replyAt *time.Time
 	if err := row.Scan(
-		&item.ID, &item.ClientID,
+		&item.ID, &item.ClientID, &item.Revision,
 		&item.ClientLabel, &item.CreatedAt,
+		&item.WaitingSince, &item.LastActivityAt, &item.Stale,
 		&item.Channel, &item.SellerID, &item.SellerName,
 		&item.BranchID, &item.BranchName,
 		&item.QuoteID, &item.QuoteNumber,
@@ -364,10 +398,13 @@ func scanRfqListItem(row pgx.Row) (*domain.RfqListItem, error) {
 		&item.ItemCount, &item.ReviewCount,
 		&item.Closure.PaidAt, &item.Closure.PaidBy, &item.Closure.InvoiceWaivedAt,
 		&item.Closure.InvoiceWaivedBy, &item.Closure.Invoiced, &item.Closure.InvoicePending, &item.Closure.InvoicingEnabled,
-		&item.AcceptanceUnconfirmed, &replyReason, &replyAcceptance, &replyAt,
+		&item.AcceptanceUnconfirmed, &replyReason, &replyAcceptance, &replyAt, &item.UnreadHeldMaterialAt,
 		&item.ViewedAt, &item.ExpiresAt, &item.LastDeliveryStatus,
 	); err != nil {
 		return nil, err
+	}
+	if item.SaleComplete() {
+		item.UnreadHeldMaterialAt = nil
 	}
 	if !total.IsZero() {
 		s := total.String()
@@ -529,6 +566,20 @@ func (r *RFQRepository) CreateManualEntry(
 	ctx context.Context, q Querier, tenant domain.Tenant, channelID uuid.UUID,
 	in domain.NewRfq, now time.Time,
 ) (*domain.RfqCreation, error) {
+	if in.ReplacesFailedRFQID != nil {
+		result, err := q.Exec(ctx, `UPDATE rfq SET archived_at = $4
+      WHERE account_id = $1 AND branch_id = $2 AND id = $3
+        AND status = 'FAILED' AND archived_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM quote WHERE account_id = $1 AND branch_id = $2 AND rfq_id = $3
+        )`, tenant.AccountID, tenant.BranchID, *in.ReplacesFailedRFQID, now)
+		if err != nil {
+			return nil, err
+		}
+		if result.RowsAffected() != 1 {
+			return nil, domain.ErrConflict
+		}
+	}
 	var creation domain.RfqCreation
 
 	err := q.QueryRow(ctx,
@@ -703,4 +754,22 @@ func (r *RFQRepository) SetFailedArchived(ctx context.Context, q Querier, accoun
 		return domain.ErrConflict
 	}
 	return nil
+}
+
+// ArchiveFailedInactiveCrossAccount archives unreadable requests that have no quote.
+func (r *RFQRepository) ArchiveFailedInactiveCrossAccount(ctx context.Context, q Querier, before time.Time, limit int) (int, error) {
+	result, err := q.Exec(ctx, `WITH idle AS (
+		SELECT rfq.account_id, rfq.branch_id, rfq.id
+		FROM rfq
+		WHERE rfq.status = 'FAILED' AND rfq.archived_at IS NULL AND rfq.updated_at < $1
+		  AND NOT EXISTS (SELECT 1 FROM quote WHERE quote.account_id = rfq.account_id
+		    AND quote.branch_id = rfq.branch_id AND quote.rfq_id = rfq.id)
+		ORDER BY rfq.updated_at, rfq.id
+		LIMIT $2
+		FOR UPDATE OF rfq SKIP LOCKED
+	)
+	UPDATE rfq SET archived_at = now()
+	FROM idle
+	WHERE rfq.account_id = idle.account_id AND rfq.branch_id = idle.branch_id AND rfq.id = idle.id`, before, limit)
+	return int(result.RowsAffected()), err
 }

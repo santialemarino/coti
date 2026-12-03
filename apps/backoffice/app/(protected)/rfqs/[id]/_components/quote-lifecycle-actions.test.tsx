@@ -28,6 +28,7 @@ function actionsTree(status: string, onChanged: () => Promise<void>, expiredSent
   return (
     <NextIntlClientProvider locale="es" messages={messages}>
       <QuoteLifecycleActions
+        revision={42}
         quoteId={QUOTE_ID}
         branchId={BRANCH_ID}
         status={status}
@@ -50,7 +51,9 @@ describe('QuoteLifecycleActions', () => {
     fireEvent.click(view.getByRole('button', { name: copy.reactivate.expired.button }));
     expect(reactivateQuote).not.toHaveBeenCalled();
     fireEvent.click(view.getByRole('button', { name: copy.reactivate.expired.confirm }));
-    await waitFor(() => expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'EDIT'));
+    await waitFor(() =>
+      expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'EDIT', 42),
+    );
   });
 
   it('lets the seller record an acceptance received outside Coti', async () => {
@@ -60,7 +63,7 @@ describe('QuoteLifecycleActions', () => {
     fireEvent.click(view.getByRole('button', { name: copy.accept.confirm }));
 
     await waitFor(() =>
-      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'ACCEPTED'),
+      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'ACCEPTED', 42),
     );
     expect(onChanged).toHaveBeenCalled();
   });
@@ -72,7 +75,7 @@ describe('QuoteLifecycleActions', () => {
     fireEvent.click(view.getByRole('button', { name: new RegExp(copy.reactivate.resend.title) }));
 
     await waitFor(() =>
-      expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'RESEND'),
+      expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'RESEND', 42),
     );
     expect(onChanged).toHaveBeenCalled();
   });
@@ -83,7 +86,9 @@ describe('QuoteLifecycleActions', () => {
     fireEvent.click(view.getByRole('button', { name: copy.reactivate.button }));
     fireEvent.click(view.getByRole('button', { name: new RegExp(copy.reactivate.edit.title) }));
 
-    await waitFor(() => expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'EDIT'));
+    await waitFor(() =>
+      expect(reactivateQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'EDIT', 42),
+    );
   });
 
   // A resend lands the quote back on QUOTED, which retires the trigger that opened this dialog.

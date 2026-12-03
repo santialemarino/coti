@@ -24,27 +24,30 @@ import {
   RowActionButton,
 } from '@repo/ui/components';
 import { MOTION } from '@repo/ui/lib';
-import {
-  clientNameSchema,
-  type ClientNameValues,
-} from '@/app/(protected)/clients/[id]/form-schema';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { renameClient } from '@/lib/api/clients-client';
 import { errorCodeOf } from '@/lib/api/errors';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
+import { clientNameSchema, type ClientNameValues } from '@/lib/forms/client-name';
 import { FORM_VALIDATION } from '@/lib/forms/options';
 
 interface ClientNameEditorProps {
   clientId: string;
   name: string | null;
   registered: boolean;
+  editButtonId?: string;
 }
 
 /*
  * A provisional profile often keeps the WhatsApp display name it arrived with, so the seller can
  * correct it in place. A registered profile's name is its customer's, so it only says so.
  */
-export function ClientNameEditor({ clientId, name, registered }: ClientNameEditorProps) {
+export function ClientNameEditor({
+  clientId,
+  name,
+  registered,
+  editButtonId,
+}: ClientNameEditorProps) {
   const router = useRouter();
   const t = useTranslations('clients.rename');
   const tErrors = useTranslations('common.form.errors');
@@ -179,6 +182,7 @@ export function ClientNameEditor({ clientId, name, registered }: ClientNameEdito
                   }}
                   icon={PencilIcon}
                   label={t('edit')}
+                  id={editButtonId}
                   onClick={open}
                 />
               )}

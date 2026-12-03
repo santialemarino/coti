@@ -90,7 +90,7 @@ func ParseWebhook(body []byte) ([]domain.InboundTextMessage, error) {
 				}
 				var senderLabel *string
 				if name := profiles[incoming.From]; name != "" {
-					label := name + " (" + incoming.From + ")"
+					label := name
 					senderLabel = &label
 				}
 				messages = append(messages, domain.InboundTextMessage{

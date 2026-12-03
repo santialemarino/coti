@@ -4,7 +4,11 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { RFQ_HIDDEN_REFRESH_INTERVAL_SECONDS, RFQ_REFRESH_INTERVAL_SECONDS } from '@/lib/config';
 
-export function useQueuePolling(refresh: () => Promise<void>, enabled: boolean) {
+export function useQueuePolling(
+  refresh: () => Promise<void>,
+  enabled: boolean,
+  intervalSeconds = RFQ_REFRESH_INTERVAL_SECONDS,
+) {
   const refreshRef = useRef(refresh);
 
   useLayoutEffect(() => {
@@ -35,7 +39,7 @@ export function useQueuePolling(refresh: () => Promise<void>, enabled: boolean) 
         // A failed background read retries without replacing the last usable screen.
       } finally {
         pending = false;
-        if (active) timer = setTimeout(() => void poll(), RFQ_REFRESH_INTERVAL_SECONDS * 1000);
+        if (active) timer = setTimeout(() => void poll(), intervalSeconds * 1000);
       }
     }
 
@@ -43,12 +47,12 @@ export function useQueuePolling(refresh: () => Promise<void>, enabled: boolean) 
       if (document.visibilityState === 'visible') void poll();
     }
 
-    timer = setTimeout(() => void poll(), RFQ_REFRESH_INTERVAL_SECONDS * 1000);
+    timer = setTimeout(() => void poll(), intervalSeconds * 1000);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [enabled]);
+  }, [enabled, intervalSeconds]);
 }

@@ -266,6 +266,7 @@ func (h *QuoteHandler) DeliveryPreset(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string				true	"Active branch"
 //	@Param			Idempotency-Key	header		string				true	"Delivery operation UUID"
 //	@Param			quoteId		path		string				true	"Quote id"
+//	@Param	If-Match	header	string	true	"Quoted revision the seller reviewed"
 //	@Param			request		body		dto.QuoteSendRequest	true	"Delivery destinations and validity"
 //	@Success		201			{object}	dto.QuoteSendResponse
 //	@Success		200			{object}	dto.QuoteSendResponse	"Idempotent replay"
@@ -302,8 +303,17 @@ func (h *QuoteHandler) Send(c *gin.Context) {
 	if request.EmailDelivery != nil {
 		email = &request.EmailDelivery.Address
 	}
+	if request.VersionID == nil || *request.VersionID == uuid.Nil {
+		Respond(c, domain.WithCode(domain.CodeOrderChanged, domain.ErrConflict))
+		return
+	}
+	review, err := orderReview(c, request.VersionID)
+	if err != nil {
+		RespondBindError(c, err)
+		return
+	}
 	result, err := h.delivery.Send(c.Request.Context(), tenant, quoteID,
-		domain.QuoteDeliveryInput{IdempotencyKey: key, Phone: request.RecipientPhone, ClientAssociation: fromSendClientRequest(request.ClientAssociation),
+		domain.QuoteDeliveryInput{Review: review, IdempotencyKey: key, Phone: request.RecipientPhone, ClientAssociation: fromSendClientRequest(request.ClientAssociation),
 			Email: email, ExpiryDays: request.ExpiryDays, Phones: request.RecipientPhones, Emails: request.RecipientEmails, OtherChannelsOnly: request.OtherChannelsOnly, FollowupMessage: request.FollowupMessage,
 			Mode: domain.QuoteDeliveryMode(request.Mode)})
 	if err != nil {
@@ -579,11 +589,12 @@ func (h *QuoteHandler) AcceptMaterials(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string						true	"Active branch"
 //	@Param			quoteId		path		string						true	"Quote id"
 //	@Param			body		body		dto.TransitionQuoteRequest	true	"Target status"
+//	@Param		If-Match	header	string	true	"Order revision reviewed by the seller"
 //	@Success		200			{object}	dto.QuoteResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse	"No such quote in the selected branch"
-//	@Failure		409			{object}	dto.ErrorResponse	"QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote"
+//	@Failure		409			{object}	dto.ErrorResponse	"QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote; ORDER_CHANGED if the revision is stale"
 //	@Failure		422			{object}	dto.ErrorResponse	"No active branch, or an unknown status"
 //	@Router			/v1/quotes/{quoteId}/transition [post]
 func (h *QuoteHandler) Transition(c *gin.Context) {
@@ -606,7 +617,19 @@ func (h *QuoteHandler) Transition(c *gin.Context) {
 		return
 	}
 
-	quote, err := h.quotes.Transition(c.Request.Context(), tenant, quoteID, to)
+	review, err := orderReview(c, nil)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	var quote *domain.Quote
+	if guarded, ok := h.quotes.(interface {
+		TransitionReviewed(context.Context, domain.Tenant, uuid.UUID, domain.QuoteStatus, domain.OrderReview) (*domain.Quote, error)
+	}); ok {
+		quote, err = guarded.TransitionReviewed(c.Request.Context(), tenant, quoteID, to, review)
+	} else {
+		err = domain.ErrNotConfigured
+	}
 	if err != nil {
 		Respond(c, err)
 		return
@@ -626,11 +649,12 @@ func (h *QuoteHandler) Transition(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string					 true	"Active branch"
 //	@Param			quoteId		path		string					 true	"Quote id"
 //	@Param			body		body		dto.ReactivateQuoteRequest true	"Reactivation mode"
+//	@Param		If-Match	header	string	true	"Order revision reviewed by the seller"
 //	@Success		200			{object}	dto.QuoteResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse	"No such quote in the selected branch"
-//	@Failure		409			{object}	dto.ErrorResponse	"QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED"
+//	@Failure		409			{object}	dto.ErrorResponse	"QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED; ORDER_CHANGED if the revision is stale"
 //	@Failure		422			{object}	dto.ErrorResponse	"No active branch, or an unknown mode"
 //	@Router			/v1/quotes/{quoteId}/reactivate [post]
 func (h *QuoteHandler) Reactivate(c *gin.Context) {
@@ -653,7 +677,19 @@ func (h *QuoteHandler) Reactivate(c *gin.Context) {
 		return
 	}
 
-	quote, err := h.quotes.Reactivate(c.Request.Context(), tenant, quoteID, mode)
+	review, err := orderReview(c, nil)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	var quote *domain.Quote
+	if guarded, ok := h.quotes.(interface {
+		ReactivateReviewed(context.Context, domain.Tenant, uuid.UUID, domain.QuoteReactivationMode, domain.OrderReview) (*domain.Quote, error)
+	}); ok {
+		quote, err = guarded.ReactivateReviewed(c.Request.Context(), tenant, quoteID, mode, review)
+	} else {
+		err = domain.ErrNotConfigured
+	}
 	if err != nil {
 		Respond(c, err)
 		return

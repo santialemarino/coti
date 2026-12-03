@@ -8793,7 +8793,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                            "$ref": "#/definitions/dto.QuoteDiscountEditResponse"
                         }
                     },
                     "400": {
@@ -8865,7 +8865,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.SuccessResponse"
+                            "$ref": "#/definitions/dto.QuoteDeleteEditResponse"
                         }
                     },
                     "400": {
@@ -8947,7 +8947,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                            "$ref": "#/definitions/dto.QuoteDiscountEditResponse"
                         }
                     },
                     "400": {
@@ -9370,7 +9370,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/dto.QuoteItemResponse"
+                            "$ref": "#/definitions/dto.QuoteItemEditResponse"
                         }
                     },
                     "400": {
@@ -9525,7 +9525,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.SuccessResponse"
+                            "$ref": "#/definitions/dto.QuoteDeleteEditResponse"
                         }
                     },
                     "401": {
@@ -9608,7 +9608,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.QuoteItemResponse"
+                            "$ref": "#/definitions/dto.QuoteItemEditResponse"
                         }
                     },
                     "400": {
@@ -10247,6 +10247,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.ReactivateQuoteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order revision reviewed by the seller",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10275,7 +10282,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED",
+                        "description": "QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED; ORDER_CHANGED if the revision is stale",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -10536,6 +10543,13 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Quoted revision the seller reviewed",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
                         "description": "Delivery destinations and validity",
                         "name": "request",
                         "in": "body",
@@ -10632,6 +10646,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.TransitionQuoteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order revision reviewed by the seller",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10660,7 +10681,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote",
+                        "description": "QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote; ORDER_CHANGED if the revision is stale",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -11006,6 +11027,12 @@ const docTemplate = `{
                         "description": "Include archived quotes",
                         "name": "include_archived",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The queue validator",
+                        "name": "If-None-Match",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -11017,6 +11044,9 @@ const docTemplate = `{
                                 "$ref": "#/definitions/dto.RfqListItemResponse"
                             }
                         }
+                    },
+                    "304": {
+                        "description": "Not Modified"
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -11032,7 +11062,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records a counter or phone order.",
+                "description": "Records a counter or phone order and, when requested, archives the failed order it replaces.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11082,6 +11112,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -11587,6 +11623,67 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "UNSUPPORTED_FILE_TYPE, or no active branch",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/rfqs/{rfqId}/held-material/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "rfqs"
+                ],
+                "summary": "Mark held WhatsApp material as seen",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Active branch",
+                        "name": "X-Branch-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "rfqId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Last material seen",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReadHeldMaterialRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -13444,6 +13541,9 @@ const docTemplate = `{
                 "client": {
                     "$ref": "#/definitions/dto.ClientResponse"
                 },
+                "deletable": {
+                    "type": "boolean"
+                },
                 "excluded_tags": {
                     "type": "array",
                     "items": {
@@ -13918,11 +14018,26 @@ const docTemplate = `{
         "dto.ConfirmSuggestedResponse": {
             "type": "object",
             "properties": {
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                    }
+                },
                 "item_ids": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteItemResponse"
+                    }
+                },
+                "total": {
+                    "type": "string"
                 }
             }
         },
@@ -14511,6 +14626,9 @@ const docTemplate = `{
                     }
                 },
                 "raw_text": {
+                    "type": "string"
+                },
+                "replaces_failed_rfq_id": {
                     "type": "string"
                 },
                 "seller_id": {
@@ -16527,6 +16645,29 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.QuoteDeleteEditResponse": {
+            "type": "object",
+            "properties": {
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteItemResponse"
+                    }
+                },
+                "ok": {
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.QuoteDeliveryPresetResponse": {
             "type": "object",
             "properties": {
@@ -16584,6 +16725,71 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tracking_status": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.QuoteDiscountEditResponse": {
+            "type": "object",
+            "properties": {
+                "action_type": {
+                    "type": "string"
+                },
+                "action_value": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "condition_type": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteItemResponse"
+                    }
+                },
+                "origin": {
+                    "type": "string"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "promotion_name": {
+                    "type": "string"
+                },
+                "quote_version_id": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "suppressed_by_seller": {
+                    "type": "boolean"
+                },
+                "total": {
                     "type": "string"
                 }
             }
@@ -16708,6 +16914,102 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.QuoteItemEditResponse": {
+            "type": "object",
+            "properties": {
+                "alternatives": {
+                    "description": "Alternatives are the candidates a flagged line was decided from, best first. A decided line\ncarries none: there is nothing for the seller to choose between.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteItemAlternativeResponse"
+                    }
+                },
+                "confidence_level": {
+                    "description": "ConfidenceLevel is how settled the match reads: HIGH, MEDIUM or LOW, or null when the line\nwas never scored because matching did not run or a person chose the product.",
+                    "type": "string",
+                    "enum": [
+                        "HIGH",
+                        "MEDIUM",
+                        "LOW"
+                    ]
+                },
+                "confidence_score": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteDiscountResponse"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.QuoteItemResponse"
+                    }
+                },
+                "match_status": {
+                    "type": "string"
+                },
+                "min_price_snapshot": {
+                    "type": "string"
+                },
+                "pricing_unavailable": {
+                    "description": "PricingUnavailable names a line that matched a product the branch cannot price. It is null\nuntil the materials are accepted, because until then no line has been priced at all.",
+                    "type": "boolean"
+                },
+                "product_code": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_unit": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "string"
+                },
+                "quantity_rationale": {
+                    "type": "string"
+                },
+                "requested_description": {
+                    "type": "string"
+                },
+                "subtotal": {
+                    "type": "string"
+                },
+                "taught_by_seller": {
+                    "description": "TaughtBySeller marks a line decided because a seller already resolved this exact wording to\nits product.",
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "unit_mismatch": {
+                    "description": "UnitMismatch marks a line asked for in a unit its product is not sold in, such as bags of a\nproduct priced by the cubic metre, so its quantity needs the seller's conversion.",
+                    "type": "boolean"
+                },
+                "unit_price_snapshot": {
+                    "type": "string"
+                },
+                "version_id": {
                     "type": "string"
                 }
             }
@@ -17095,6 +17397,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "version_id": {
+                    "type": "string"
                 }
             }
         },
@@ -17397,6 +17702,17 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ReadHeldMaterialRequest": {
+            "type": "object",
+            "required": [
+                "seen_through"
+            ],
+            "properties": {
+                "seen_through": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.RecommendationFillResponse": {
             "type": "object",
             "properties": {
@@ -17634,6 +17950,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/dto.QuoteStatusChangeResponse"
                     }
                 },
+                "revision": {
+                    "type": "integer"
+                },
                 "rfq": {
                     "$ref": "#/definitions/dto.RfqListItemResponse"
                 },
@@ -17716,6 +18035,9 @@ const docTemplate = `{
                 "item_count": {
                     "type": "integer"
                 },
+                "last_activity_at": {
+                    "type": "string"
+                },
                 "last_delivery_status": {
                     "description": "LastDeliveryStatus is how the latest message carrying the quote went: SENT, DELIVERED, VIEWED or FAILED.",
                     "type": "string"
@@ -17740,6 +18062,9 @@ const docTemplate = `{
                     "description": "ReviewCount is how many of the current version's lines matching left for the seller.",
                     "type": "integer"
                 },
+                "revision": {
+                    "type": "integer"
+                },
                 "sale_complete": {
                     "description": "SaleComplete is whether the sale is closed: accepted, paid, and invoiced or waived, or the\naccount does not invoice with Coti.",
                     "type": "boolean"
@@ -17750,14 +18075,23 @@ const docTemplate = `{
                 "seller_id": {
                     "type": "string"
                 },
+                "stale": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string"
                 },
                 "total": {
                     "type": "string"
                 },
+                "unread_held_material_at": {
+                    "type": "string"
+                },
                 "viewed_at": {
                     "description": "ViewedAt is when the customer first saw a delivery of the quote; null until they did.",
+                    "type": "string"
+                },
+                "waiting_since": {
                     "type": "string"
                 }
             }

@@ -49,6 +49,7 @@ export async function fillQuoteRecommendations(
 }
 
 interface CreateRfqBody {
+  replaces_failed_rfq_id?: string;
   client_label?: string | null;
   work_type?: string | null;
   seller_id?: string | null;
@@ -74,6 +75,7 @@ export interface CreateRfqResponse {
   };
   quote: {
     id: string;
+    number: number;
     branch_id: string;
     rfq_id: string;
     seller_id: string | null;
@@ -89,10 +91,16 @@ export interface CreateRfqResponse {
  * session and branch cookies server-side and forwards them as auth headers.
  * This module has no server-only imports and is safe to use from Client Components.
  */
-export async function createRfq(body: CreateRfqBody): Promise<CreateRfqResponse> {
+export async function createRfq(
+  body: CreateRfqBody,
+  branchId?: string,
+): Promise<CreateRfqResponse> {
   const response = await fetch('/api/rfqs', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(branchId ? { 'X-Branch-Id': branchId } : {}),
+    },
     body: JSON.stringify(body),
     cache: 'no-store',
   });
@@ -141,15 +149,36 @@ export async function createFileRfqDraft(
   return response.json() as Promise<FileRfqDraftResponse>;
 }
 
+export async function dismissRfqNameSuggestion(rfqId: string, branchId: string): Promise<void> {
+  const response = await fetch(`/api/rfqs/${encodeURIComponent(rfqId)}/name-suggestion/dismiss`, {
+    method: 'POST',
+    headers: branchHeaders(branchId),
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 // The queue read again from the browser; archived orders come down only when asked for.
-export async function fetchQueue(includeArchived = false): Promise<RfqRecord[]> {
+export type QueueRead =
+  | { unchanged: true }
+  | { unchanged: false; records: RfqRecord[]; etag: string | null };
+
+export async function fetchQueue(includeArchived = false, etag?: string): Promise<QueueRead> {
   const path = includeArchived ? '/api/rfqs?include_archived=true' : '/api/rfqs';
-  const response = await fetch(path, { method: 'GET', cache: 'no-store' });
+  const response = await fetch(path, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: etag ? { 'If-None-Match': etag } : undefined,
+  });
+  if (response.status === 304 && etag) return { unchanged: true };
   if (!response.ok) {
     await throwApiError(response);
   }
   const items = (await response.json()) as RfqListItem[] | null;
-  return (items ?? []).map(mapListItem);
+  return {
+    unchanged: false,
+    records: (items ?? []).map(mapListItem),
+    etag: response.headers.get('ETag'),
+  };
 }
 
 /*
@@ -185,9 +214,10 @@ function branchHeaders(branchId: string, json = false): Record<string, string> {
  * Claim an unassigned order for the signed-in seller. The backend answers 409
  * when a peer took it first; the caller surfaces that as a conflict toast.
  */
-export async function assignRfqSeller(rfqId: string): Promise<QuoteResponse> {
+export async function assignRfqSeller(rfqId: string, branchId?: string): Promise<QuoteResponse> {
   const response = await fetch(`/api/rfqs/${rfqId}/assign`, {
     method: 'POST',
+    headers: branchId ? branchHeaders(branchId) : undefined,
     cache: 'no-store',
   });
 
@@ -536,12 +566,18 @@ export async function sendQuote(
   branchId: string,
   body: QuoteSendBody,
   idempotencyKey: string = crypto.randomUUID(),
+  review?: { revision: number; versionId: string },
 ): Promise<QuoteSendResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/sends`, {
     method: 'POST',
-    headers: { ...branchHeaders(branchId, true), 'Idempotency-Key': idempotencyKey },
+    headers: {
+      ...branchHeaders(branchId, true),
+      'Idempotency-Key': idempotencyKey,
+      ...(review ? { 'If-Match': JSON.stringify(String(review.revision)) } : {}),
+    },
     body: JSON.stringify({
       mode: body.mode,
+      version_id: review?.versionId,
       recipient_phone: body.recipient_phone,
       recipient_phones: body.recipientPhones,
       recipient_emails: body.recipientEmails,
@@ -602,15 +638,22 @@ export async function fetchDeliveryPreset(
   };
 }
 
+function quoteReviewHeaders(branchId: string, revision?: number) {
+  const headers = new Headers(branchHeaders(branchId, true));
+  if (revision !== undefined) headers.set('If-Match', '"' + revision + '"');
+  return headers;
+}
+
 // Record an offline customer outcome from the seller workspace.
 export async function transitionQuote(
   quoteId: string,
   branchId: string,
   status: 'ACCEPTED' | 'REJECTED',
+  revision?: number,
 ): Promise<QuoteResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/transition`, {
     method: 'POST',
-    headers: branchHeaders(branchId, true),
+    headers: quoteReviewHeaders(branchId, revision),
     body: JSON.stringify({ status }),
     cache: 'no-store',
   });
@@ -678,10 +721,11 @@ export async function reactivateQuote(
   quoteId: string,
   branchId: string,
   mode: QuoteReactivationMode,
+  revision?: number,
 ): Promise<QuoteResponse> {
   const response = await fetch(`/api/quotes/${quoteId}/reactivate`, {
     method: 'POST',
-    headers: branchHeaders(branchId, true),
+    headers: quoteReviewHeaders(branchId, revision),
     body: JSON.stringify({ mode }),
     cache: 'no-store',
   });
@@ -753,7 +797,7 @@ interface ComboItemRaw {
   product_unit: string | null;
 }
 
-interface ComboSuggestionRaw {
+export interface ComboSuggestionRaw {
   combo_id: string;
   name: string;
   description: string | null;
@@ -799,13 +843,17 @@ export async function fetchComboSuggestions(
   });
   if (!response.ok) await throwApiError(response);
   const body = (await response.json()) as { items: ComboSuggestionRaw[] };
-  return body.items.map((raw) => ({
+  return body.items.map(mapComboSuggestion);
+}
+
+export function mapComboSuggestion(raw: ComboSuggestionRaw): ComboSuggestion {
+  return {
     comboId: raw.combo_id,
     name: raw.name,
     description: raw.description,
     present: raw.present.map(mapComboItem),
     missing: raw.missing.map(mapComboItem),
-  }));
+  };
 }
 
 // Adds a suggested combo's missing products as priced lines; returns the lines added.
@@ -826,6 +874,16 @@ export async function addComboItems(
 }
 
 // Moves what later WhatsApp messages added to an order into a new order; returns its ID.
+export async function readHeldMaterial(rfqId: string, branchId: string, seenThrough: string) {
+  const response = await fetch('/api/rfqs/' + rfqId + '/held-material/read', {
+    method: 'POST',
+    headers: branchHeaders(branchId, true),
+    body: JSON.stringify({ seen_through: seenThrough }),
+    cache: 'no-store',
+  });
+  if (!response.ok) await throwApiError(response);
+}
+
 export async function splitAppendedRfq(rfqId: string, branchId: string): Promise<string> {
   const response = await fetch(`/api/rfqs/${encodeURIComponent(rfqId)}/split-appended`, {
     method: 'POST',

@@ -25,6 +25,7 @@ const CALLOUT_TONES = {
 interface CustomerReplyCalloutProps {
   quoteId: string;
   branchId: string;
+  revision?: number;
   reference: string;
   reply: Pick<CustomerReply, 'reason' | 'replyAcceptance' | 'createdAt'>;
   onChanged: () => Promise<void>;
@@ -38,6 +39,7 @@ interface CustomerReplyCalloutProps {
 export function CustomerReplyCallout({
   quoteId,
   branchId,
+  revision,
   reference,
   reply,
   onChanged,
@@ -58,7 +60,9 @@ export function CustomerReplyCallout({
         toast.success(success);
         await onChanged();
       } catch (error) {
-        toast.error(errorMessage(errorCodeOf(error)));
+        const code = errorCodeOf(error);
+        toast.error(errorMessage(code));
+        if (code === 'ORDER_CHANGED') await onChanged();
       }
     };
   }
@@ -98,7 +102,7 @@ export function CustomerReplyCallout({
               onClick={() =>
                 startAccept(
                   run(
-                    () => transitionQuote(quoteId, branchId, 'ACCEPTED'),
+                    () => transitionQuote(quoteId, branchId, 'ACCEPTED', revision),
                     t('acceptSuccess', { reference }),
                   ),
                 )
@@ -118,7 +122,7 @@ export function CustomerReplyCallout({
               onClick={() =>
                 startReject(
                   run(
-                    () => transitionQuote(quoteId, branchId, 'REJECTED'),
+                    () => transitionQuote(quoteId, branchId, 'REJECTED', revision),
                     t('rejectSuccess', { reference }),
                   ),
                 )

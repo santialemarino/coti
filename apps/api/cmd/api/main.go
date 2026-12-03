@@ -216,6 +216,7 @@ func run() error {
 	rfqService := services.NewRFQService(db, rfqRepo, quoteRepo, quoteSendRepo,
 		quoteAIGenerationRepo, channelRepo, userRepo, rfqExtractor, catalogMatchService, log, cfg.RFQ).
 		WithCorrectionMemory(quoteCorrectionService).
+		WithDetailReader(repository.NewRFQDetailRepository()).
 		WithDiscounts(quoteDiscountRepo).
 		WithPromotions(promotionRepo).
 		WithPrices(productPriceRepo).

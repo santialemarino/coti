@@ -26,6 +26,7 @@ import {
   Spinner,
   Textarea,
 } from '@repo/ui/components';
+import { cn } from '@repo/ui/lib';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
 import { SendClientForm } from '@/app/(protected)/rfqs/[id]/_components/send-client-form';
 import { PhoneInput } from '@/components/phone-input';
@@ -106,6 +107,7 @@ export function SendQuoteDialog({
   const { isAdmin } = useRfqList();
   const [open, setOpen] = useState(false);
   const [clientReady, setClientReady] = useState(false);
+  const [associationRevision, setAssociationRevision] = useState(0);
   const [initialPresetReady, setInitialPresetReady] = useState(false);
   const [clientSelection, setClientSelection] = useState<SendClientSelection | null>(null);
   const [contacts, setContacts] = useState<Contacts>({ phones: [], emails: [] });
@@ -123,7 +125,12 @@ export function SendQuoteDialog({
   const [editing, setEditing] = useState(false);
   const touched = useRef(false);
   const presetRequest = useRef(0);
+  const presetKey = useRef<string | null>(null);
+  const presetClientId = useRef<string | null>(null);
+  const associationResolved = useRef(false);
   const templateRequest = useRef(0);
+  const reviewedOrder = useRef<{ revision: number; versionId: string } | undefined>(undefined);
+  const keepDestinations = useRef(false);
   const sendAttempt = useRef<{ payload: string; key: string } | null>(null);
   const followup = mode === 'FOLLOWUP';
   const quoteId = detail.quote?.id ?? null;
@@ -137,6 +144,7 @@ export function SendQuoteDialog({
   const canSend =
     !!quoteId &&
     preset !== null &&
+    clientReady &&
     !loadingTemplate &&
     (clientSelection !== null || mode !== 'FIRST') &&
     (selection.whatsapp || selection.email) &&
@@ -167,13 +175,34 @@ export function SendQuoteDialog({
     [detail.inbound_whatsapp_phone, detail.inbound_email, detail.publicRequest],
   );
 
+  const invalidatePreset = useCallback(() => {
+    ++presetRequest.current;
+    setPreset(null);
+    setAssociationRevision((revision) => revision + 1);
+  }, []);
+
   // The client chosen in the dialog decides a first send's preset; later modes keep the quote's.
-  const chosenClientId = mode === 'FIRST' ? (clientSelection?.clientId ?? null) : null;
+  const chosenClientId =
+    mode === 'FIRST' ? (clientSelection?.clientId ?? detail.quote?.client_id ?? null) : null;
+  const knownClient = mode !== 'FIRST' || !!detail.quote?.client_id;
   const ready = clientReady && preset !== null && !loadingTemplate;
   useEffect(() => {
-    if (!open || !quoteId || !clientReady) return;
+    if (!open || !quoteId) return;
+    if (!clientReady && (associationResolved.current || !knownClient)) {
+      if (associationResolved.current) {
+        ++presetRequest.current;
+        presetKey.current = null;
+        setPreset(null);
+      }
+      return;
+    }
+    if (clientReady) associationResolved.current = true;
+    const key = JSON.stringify([quoteId, branchId, mode, chosenClientId, associationRevision]);
+    if (presetKey.current === key) return;
+    presetKey.current = key;
     const request = ++presetRequest.current;
-    touched.current = false;
+    if (presetClientId.current !== chosenClientId) touched.current = false;
+    presetClientId.current = chosenClientId;
     setPreset(null);
     fetchDeliveryPreset(quoteId, branchId, mode, chosenClientId)
       .then((next) => {
@@ -186,7 +215,17 @@ export function SendQuoteDialog({
         toast.error(message(errorCodeOf(error)));
         setOpen(false);
       });
-  }, [open, quoteId, branchId, mode, chosenClientId, clientReady, message]);
+  }, [
+    open,
+    quoteId,
+    branchId,
+    mode,
+    chosenClientId,
+    knownClient,
+    clientReady,
+    message,
+    associationRevision,
+  ]);
 
   useEffect(() => {
     if (!preset || touched.current) return;
@@ -203,7 +242,18 @@ export function SendQuoteDialog({
     ++presetRequest.current;
     const request = ++templateRequest.current;
     if (next) {
+      const revision = detail.revision ?? detail.rfq.revision;
+      const versionId = detail.version?.id;
+      reviewedOrder.current =
+        revision !== undefined && versionId ? { revision, versionId } : undefined;
+      if (keepDestinations.current) {
+        keepDestinations.current = false;
+        setOpen(true);
+        return;
+      }
       touched.current = false;
+      associationResolved.current = false;
+      presetKey.current = null;
       sendAttempt.current = null;
       setClientSelection(null);
       setClientReady(false);
@@ -245,16 +295,27 @@ export function SendQuoteDialog({
         clientAssociation: mode === 'FIRST' ? (clientSelection ?? undefined) : undefined,
         ...(followup ? { followupMessage: draft.trim() } : {}),
       };
-      const payload = JSON.stringify(body);
+      const review = reviewedOrder.current;
+      const payload = JSON.stringify({ body, review });
       const key =
         sendAttempt.current?.payload === payload ? sendAttempt.current.key : crypto.randomUUID();
       sendAttempt.current = { payload, key };
-      const result = await sendQuote(quoteId, branchId, body, key);
+      const result = review
+        ? await sendQuote(quoteId, branchId, body, key, review)
+        : await sendQuote(quoteId, branchId, body, key);
       reportOutcome(result.deliveries);
       setOpen(false);
       await onSent();
     } catch (error) {
-      toast.error(message(errorCodeOf(error)));
+      const code = errorCodeOf(error);
+      toast.error(message(code));
+      if (code === 'ORDER_CHANGED') {
+        keepDestinations.current = true;
+        touched.current = true;
+        sendAttempt.current = null;
+        setOpen(false);
+        await onSent();
+      }
     } finally {
       setSending(false);
     }
@@ -306,12 +367,23 @@ export function SendQuoteDialog({
               <SendClientForm
                 quoteId={quoteId}
                 branchId={branchId}
+                suggestion={
+                  detail.name_suggestion && detail.quote?.client_id
+                    ? {
+                        rfqId: detail.rfq.id,
+                        clientId: detail.quote.client_id,
+                        branchId,
+                        suggestion: detail.name_suggestion,
+                      }
+                    : undefined
+                }
                 disabled={sending}
                 locked={detail.rfq.channel.toLowerCase() === 'webapp'}
                 readOnly={mode !== 'FIRST'}
                 hideTags={mode !== 'FIRST'}
                 onChange={setClientSelection}
                 onReadyChange={setClientReady}
+                onAssociationRefreshed={invalidatePreset}
                 loadingDestinations={!initialPresetReady || loadingTemplate}
                 onContactsChange={adoptContacts}
               />
@@ -453,6 +525,8 @@ function DestinationField({
   const multiple = options.length > 1 || values.length > 1;
   const available = [...new Set([...values, ...options])];
   const Icon = whatsapp ? MessageCircleIcon : MailIcon;
+  const filled = Boolean(values[0]);
+  const canAdd = values.length > 0 && values.every(valid);
   const landlineNotice = {
     message: tPhone('landline'),
     action: (mobile: string) => tPhone('useMobile', { number: mobile }),
@@ -526,13 +600,21 @@ function DestinationField({
                   />
                 )}
               </div>
-              {values[0] ? (
-                <RowActionButton
-                  icon={XIcon}
-                  label={t('removeRecipient')}
-                  onClick={() => remove(values[0]!)}
-                />
-              ) : null}
+              <RowActionButton
+                icon={XIcon}
+                label={t('removeRecipient')}
+                tabIndex={filled ? 0 : -1}
+                aria-hidden={filled ? undefined : true}
+                className={cn(
+                  'transition-[color,background-color,opacity,scale] duration-150 ease-out-soft',
+                  filled ? 'scale-100 opacity-100' : 'pointer-events-none scale-75 opacity-0',
+                )}
+                onClick={() => {
+                  if (!filled) return;
+                  remove(values[0]!);
+                  document.getElementById(id)?.focus();
+                }}
+              />
             </div>
           )}
           {multiple && values.length > 0 ? (
@@ -584,16 +666,18 @@ function DestinationField({
                 {t('add')}
               </Button>
             </div>
-          ) : values.length > 0 && values.every(valid) ? (
+          ) : (
             <Button
               variant="ghost"
               size="sm"
-              className="self-start"
-              onClick={() => setAdding(true)}
+              className={cn('self-start', !canAdd && 'invisible')}
+              tabIndex={canAdd ? 0 : -1}
+              aria-hidden={canAdd ? undefined : true}
+              onClick={() => canAdd && setAdding(true)}
             >
               {t(whatsapp ? 'addPhone' : 'addEmail')}
             </Button>
-          ) : null}
+          )}
         </>
       )}
     </div>

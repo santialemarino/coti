@@ -7,6 +7,9 @@ const RAW: RfqListItem = {
   quote_number: 12,
   client: null,
   created_at: '2026-09-20T12:00:00.000Z',
+  waiting_since: '2026-09-25T12:00:00.000Z',
+  last_activity_at: '2026-09-26T12:00:00.000Z',
+  stale: false,
   channel: 'whatsapp',
   seller_id: null,
   seller: '',
@@ -28,6 +31,7 @@ const RAW: RfqListItem = {
   invoice_pending: true,
   sale_complete: true,
   acceptance_unconfirmed: false,
+  unread_held_material_at: '2026-09-29T10:30:00.000Z',
   customer_reply: {
     reason: 'CUSTOMER_ACCEPTS',
     reply_acceptance: 'SIGNAL',
@@ -71,6 +75,9 @@ describe('mapListItem', () => {
       quoteNumber: 12,
       client: '',
       createdAt: RAW.created_at,
+      waitingSince: RAW.waiting_since,
+      lastActivityAt: RAW.last_activity_at,
+      stale: false,
       channel: 'whatsapp',
       seller: '',
       sellerId: null,
@@ -90,6 +97,7 @@ describe('mapListItem', () => {
       invoicePending: true,
       saleComplete: true,
       acceptanceUnconfirmed: false,
+      unreadHeldMaterialAt: RAW.unread_held_material_at,
       customerReply: {
         reason: 'CUSTOMER_ACCEPTS',
         replyAcceptance: 'SIGNAL',
@@ -117,7 +125,20 @@ describe('mapListItem', () => {
     const older: RfqListItem = { ...RAW };
     delete older.acceptance_unconfirmed;
     delete older.customer_reply;
+    delete older.unread_held_material_at;
 
-    expect(mapListItem(older)).toMatchObject({ acceptanceUnconfirmed: false, customerReply: null });
+    expect(mapListItem(older)).toMatchObject({
+      acceptanceUnconfirmed: false,
+      customerReply: null,
+      unreadHeldMaterialAt: null,
+    });
+  });
+});
+
+it.each([false, true])('preserves server staleness %s across the API boundary', (stale) => {
+  expect(mapListItem({ ...RAW, stale })).toMatchObject({
+    waitingSince: RAW.waiting_since,
+    lastActivityAt: RAW.last_activity_at,
+    stale,
   });
 });

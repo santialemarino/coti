@@ -52,6 +52,7 @@ func Logger(log *slog.Logger) gin.HandlerFunc {
 			slog.Duration("latency", time.Since(start)),
 			slog.String("request_id", RequestIDFrom(c)),
 			slog.Int("db_queries", queries),
+			slog.Int("db_batches", repository.QueryBatchesFrom(ctx)),
 			slog.Duration("db_time", dbTime),
 		}
 		if tenant, ok := TenantFrom(c); ok {

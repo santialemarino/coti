@@ -23,6 +23,7 @@ import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context'
 import { AmountInput } from '@/components/amount-input';
 import { SetupNotice } from '@/components/setup-notice';
 import { searchCatalog, type CatalogProduct } from '@/lib/api/catalog';
+import { formatRfqReference } from '@/lib/api/rfqs';
 import { createRfq } from '@/lib/api/rfqs-client';
 import { listSellers, type Seller } from '@/lib/api/sellers';
 import { useFormatters } from '@/lib/i18n/formatters';
@@ -31,7 +32,9 @@ import { stepCanonical } from '@/lib/i18n/numeric-input';
 interface RfqManualViewProps {
   onBack: () => void;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (rfqId: string) => void;
+  failedSource?: { id: string; clientLabel?: string };
+  fromDetail?: boolean;
   activeBranchId: string | null;
   /* Lets the dialog refuse a click outside once there is work a stray click would throw away. */
   onDirtyChange?: (dirty: boolean) => void;
@@ -72,13 +75,15 @@ export function RfqManualView({
   onCreated,
   activeBranchId,
   onDirtyChange,
+  failedSource,
+  fromDetail = false,
 }: RfqManualViewProps) {
   const t = useTranslations('rfqs.create.manual');
   const tToast = useTranslations('rfqs.create.toast');
   const fmt = useFormatters();
   const { isAdmin, userId, userName } = useRfqList();
 
-  const [client, setClient] = useState('');
+  const [client, setClient] = useState(failedSource?.clientLabel ?? '');
   const [query, setQuery] = useState('');
   const [catalog, setCatalog] = useState<CatalogProduct[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -171,18 +176,26 @@ export function RfqManualView({
     if (items.length === 0) return;
     startSubmit(async () => {
       try {
-        await createRfq({
-          client_label: client.trim() || null,
-          seller_id: seller,
-          items: items.map((item) => ({
-            product_id: item.product.id,
-            requested_description: item.product.name,
-            quantity: item.quantity,
-            unit: item.product.unit,
-          })),
-        });
-        toast.success(tToast('created'));
-        onCreated();
+        const result = await createRfq(
+          {
+            replaces_failed_rfq_id: failedSource?.id,
+            client_label: client.trim() || null,
+            seller_id: seller,
+            items: items.map((item) => ({
+              product_id: item.product.id,
+              requested_description: item.product.name,
+              quantity: item.quantity,
+              unit: item.product.unit,
+            })),
+          },
+          failedSource || fromDetail ? (activeBranchId ?? undefined) : undefined,
+        );
+        toast.success(
+          failedSource
+            ? tToast('replaced', { number: formatRfqReference(result.quote.number) ?? '' })
+            : tToast('created'),
+        );
+        onCreated(result.rfq.id);
         onClose();
       } catch {
         toast.error(tToast('error'));
@@ -194,7 +207,7 @@ export function RfqManualView({
   // What a stray click outside the dialog would throw away.
   const dirty =
     items.length > 0 ||
-    client.trim() !== '' ||
+    client.trim() !== (failedSource?.clientLabel ?? '').trim() ||
     (sellerChoice !== undefined && sellerChoice !== (soleSeller?.id ?? null));
 
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
@@ -354,7 +367,7 @@ export function RfqManualView({
 
       <DialogFooter>
         <Button type="button" variant="outline" disabled={submitting} onClick={onBack}>
-          {t('back')}
+          {t(fromDetail ? 'cancelReplacement' : 'back')}
         </Button>
         <PendingButton
           type="submit"

@@ -119,6 +119,11 @@ func (s *QuoteRepresentationService) WithSelectionPricing(
 func (s *QuoteRepresentationService) Ensure(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID,
 ) (*domain.QuoteRepresentationResult, error) {
+	return s.EnsureReviewed(ctx, tenant, quoteID, domain.OrderReview{})
+}
+
+// EnsureReviewed checks the seller's review under lock before freezing the represented version.
+func (s *QuoteRepresentationService) EnsureReviewed(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, review domain.OrderReview) (*domain.QuoteRepresentationResult, error) {
 	if err := requireBranch(tenant, "a quote representation"); err != nil {
 		return nil, err
 	}
@@ -129,7 +134,7 @@ func (s *QuoteRepresentationService) Ensure(
 	err := s.db.WithAdvisoryLock(ctx, fmt.Sprintf("quote-representation:%s:%s",
 		tenant.AccountID, quoteID), func() error {
 		var ensureErr error
-		result, ensureErr = s.ensureLocked(ctx, tenant, quoteID)
+		result, ensureErr = s.ensureLocked(ctx, tenant, quoteID, review)
 		return ensureErr
 	})
 	return result, err
@@ -174,7 +179,7 @@ func (s *QuoteRepresentationService) ResolvePublic(
 }
 
 func (s *QuoteRepresentationService) ensureLocked(
-	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID,
+	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, review domain.OrderReview,
 ) (*domain.QuoteRepresentationResult, error) {
 	var source *domain.QuoteRepresentationSource
 	var existing *domain.QuoteRepresentation
@@ -182,6 +187,9 @@ func (s *QuoteRepresentationService) ensureLocked(
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		quote, err := s.quotes.GetByIDForUpdate(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if err != nil {
+			return err
+		}
+		if err := checkOrderReview(ctx, q, s.quotes, *quote, review); err != nil {
 			return err
 		}
 		if quote.CurrentVersionID == nil {

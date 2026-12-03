@@ -407,6 +407,7 @@
     "RECOMMENDATION_ECONOMY_PRICE_INVALID": "La alternativa económica debe tener un precio unitario menor al del producto cotizado.",
     "RECOMMENDATION_PREMIUM_PRICE_INVALID": "La alternativa premium debe tener un precio unitario mayor al del producto cotizado.",
     "RECOMMENDATION_PRICE_UNAVAILABLE": "Ese producto no está disponible o no tiene precio vigente en esta sucursal. Revisá su precio en Catálogo.",
+    "ORDER_CHANGED": "El pedido cambió mientras lo veías. Revisá los datos actualizados.",
     "QUOTE_NOT_SENDABLE": "La cotización cambió y esta versión ya no es la aprobada.",
     "QUOTE_ITEMS_UNRESOLVED": "Hay ítems sin producto confirmado o sin precio. Confirmalos o elegí el producto antes de enviar.",
     "QUOTE_ITEM_QUANTITY_MISSING": "Hay ítems sin cantidad. Completalas antes de aprobar los productos.",
@@ -1355,6 +1356,7 @@
     },
     "originalRequest": {
       "refreshing": "Actualizando enlaces…",
+      "attachmentCount": "{count, plural, =0 {Mensaje} one {# archivo} other {# archivos}}",
       "title": "Pedido original",
       "files": "Archivos recibidos",
       "download": "Descargar",
@@ -1406,6 +1408,7 @@
       "since": "Requiere seguimiento · desde el {date}"
     },
     "list": {
+      "stale": "{days, plural, one {Sin movimiento hace # día} other {Sin movimiento hace # días}}",
       "title": "Pedidos",
       "caption": "Pedidos de cotización recibidos",
       "create": "Crear pedido",
@@ -1576,6 +1579,9 @@
         "channelOnly": "Es el único canal abierto de la sucursal."
       },
       "manual": {
+        "cancelReplacement": "Cancelar",
+        "readingSourceDescription": "El pedido original sigue en lectura. Si guardás, se crea otro pedido.",
+        "replaceFailedDescription": "Al guardar el nuevo pedido se archiva el original.",
         "clientLabel": "Cliente",
         "clientPlaceholder": "Nombre del cliente",
         "sellerLabel": "Vendedor",
@@ -1606,6 +1612,7 @@
         "imported": "{count, plural, one {La IA leyó # ítem del archivo.} other {La IA leyó # ítems del archivo.}}",
         "importedEmpty": "No encontramos materiales en el archivo. Revisá el pedido y cargalos a mano.",
         "created": "El pedido se creó correctamente.",
+        "replaced": "Creamos el pedido {number} y archivamos el que no se pudo leer.",
         "error": "No se pudo crear el pedido. Intentá de nuevo."
       }
     },
@@ -1653,10 +1660,30 @@
         "manual": "Manual",
         "none": "Sin datos"
       },
+      "workAids": {
+        "slow": {
+          "title": "La lectura está tardando más de lo normal",
+          "description": "Si en unos minutos todavía no aparecen los materiales, podés cargarlos a mano.",
+          "manual": "Cargar a mano"
+        },
+        "lines": {
+          "title": "Revisá los materiales",
+          "ambiguous": "{count, plural, one {# línea ambigua: elegí el producto} other {# líneas ambiguas: elegí el producto}}",
+          "unmatched": "{count, plural, one {# línea sin producto en el catálogo} other {# líneas sin producto en el catálogo}}",
+          "quantity": "{count, plural, one {A # línea le falta la cantidad} other {A # líneas les falta la cantidad}}"
+        },
+        "take": "Tomar pedido",
+        "taking": "Tomando pedido…"
+      },
       "callouts": {
         "orderChoice": {
           "title": "Coti le preguntó al cliente si es un pedido nuevo",
           "description": "Le escribió {time} y espera que conteste 1 o 2. Si no responde antes del {expires}, sigue como pedido nuevo."
+        },
+        "failed": {
+          "title": "No pudimos leer este pedido",
+          "description": "Revisá el pedido original abajo. Si podés identificar los materiales, cargalos a mano.",
+          "manual": "Cargar a mano"
         },
         "appendedOrder": {
           "title": "Se sumaron mensajes que llegaron después",
@@ -2062,7 +2089,16 @@
         "loadingDestinations": "Cargando destinos…",
         "removeRecipient": "Quitar destinatario",
         "removeNamedRecipient": "Quitar {value}",
-        "clearRecipients": "Quitar selección"
+        "clearRecipients": "Quitar selección",
+        "clientProvisional": "Ficha provisional",
+        "clientRegistered": "Con cuenta",
+        "clientComplete": "Completar ficha",
+        "clientCompleteTitle": "Completar la ficha del cliente",
+        "clientCompleteHint": "El nombre aparece en el saludo de la cotización. Lo tomamos de WhatsApp o del correo, corregilo si hace falta.",
+        "clientCompleteName": "Nombre y apellido",
+        "clientCompleteSave": "Guardar nombre",
+        "clientCompleteSaving": "Guardando…",
+        "clientCompleteSaved": "Guardamos el nombre «{name}»."
       },
       "quoteCard": {
         "expired": "El enlace de esta cotización venció.",
@@ -2216,6 +2252,44 @@
           "QUOTE_ALREADY_PAID": "Esta venta está cobrada y no se puede reactivar. Desmarcá el cobro en «Cierre de la venta» y volvé a intentar."
         }
       },
+      "summary": {
+        "noClient": "Sin cliente asociado",
+        "moreActions": "Más acciones",
+        "archive": "Archivar pedido",
+        "total": "Total",
+        "materials": "Materiales",
+        "lines": "{count, plural, one {# línea · {review} para revisar} other {# líneas · {review} para revisar}}",
+        "version": "Versión",
+        "validity": "Vigencia",
+        "expiry": {
+          "date": "Vence el {date}",
+          "today": "Vence hoy",
+          "tomorrow": "Vence mañana",
+          "expired": "Venció el {date}"
+        },
+        "time": {
+          "arrived": "Llegó",
+          "sent": "Enviada",
+          "changed": "Pidió cambios",
+          "accepted": "Aceptada",
+          "rejected": "Rechazada",
+          "paid": "Cobrada"
+        },
+        "opened": "Vista",
+        "unopened": "Sin abrir",
+        "branch": "Sucursal",
+        "seller": "Vendedor"
+      },
+      "sections": {
+        "label": "Detalles del pedido",
+        "client": "Cliente",
+        "conversation": "Conversación con el cliente",
+        "conversationSummary": "{count, plural, one {# mensaje del cliente} other {# mensajes del cliente}}",
+        "unread": "Sin leer",
+        "history": "Historial",
+        "historySummary": "{count, plural, one {# envío} other {# envíos}}",
+        "rejections": "{count, plural, one {# rechazo} other {# rechazos}}"
+      },
       "publicRequest": {
         "title": "Datos del solicitante",
         "taxId": "CUIT",
@@ -2257,6 +2331,7 @@
         }
       },
       "combos": {
+        "refreshing": "Actualizando sugerencias…",
         "title": "Combos sugeridos",
         "description": "La cotización tiene parte de estos combos. Agregá lo que falta como líneas comunes; las promociones se recalculan solas.",
         "missing": "Falta:",
@@ -2287,6 +2362,16 @@
     "total": "{total, plural, one {# cliente} other {# clientes}}",
     "search": "Buscar por cliente, contacto o tag",
     "provisionalProfile": "Ficha provisional",
+    "completion": {
+      "title": "Ficha provisional",
+      "description": "Se creó sola cuando el cliente escribió. Completala para que el saludo y las facturas salgan bien.",
+      "namePending": "Nombre por confirmar",
+      "noEmail": "Sin correo",
+      "noPhone": "Sin WhatsApp",
+      "noAccount": "Sin cuenta en el portal",
+      "rename": "Corregir nombre"
+    },
+    "actions": { "more": "Más acciones para {name}" },
     "unnamed": "Cliente sin nombre",
     "noPhone": "Sin teléfono",
     "noSales": "Sin ventas",
@@ -2312,6 +2397,9 @@
       "description": "Probá con otro nombre, contacto o tag."
     },
     "profile": {
+      "withAccount": "Con cuenta",
+      "activityTitle": "Actividad",
+      "purchases": "Compras",
       "description": "Datos de contacto, información fiscal, tags e historial comercial.",
       "descriptionWithoutFiscal": "Datos de contacto, tags e historial comercial.",
       "contactTitle": "Datos de contacto",
@@ -2348,6 +2436,7 @@
       "title": "Tags",
       "none": "Sin tags",
       "selected": "{total, plural, one {# seleccionado} other {# seleccionados}}",
+      "emptyHint": "Todavía no hay tags. Creá uno para agrupar clientes.",
       "newPlaceholder": "Crear un tag reutilizable",
       "create": "Crear",
       "creating": "Creando…",
@@ -2486,6 +2575,12 @@
       }
     },
     "context": {
+      "nameSuggestion": "En el pedido dice que es {name}.",
+      "nameSuggestionUse": "Usar este nombre",
+      "nameSuggestionSaving": "Guardando nombre…",
+      "nameSuggestionDismiss": "Descartar",
+      "nameSuggestionTwin": "Ya hay una ficha con ese nombre.",
+      "nameSuggestionMerge": "Unir con esa ficha",
       "title": "Cliente",
       "viewProfile": "Ver ficha",
       "lastPurchase": "Última compra",
@@ -2531,6 +2626,22 @@
       "submitting": "Uniendo…",
       "cancel": "Cancelar",
       "merged": "Unimos «{merged}» en «{kept}»."
+    },
+    "scope": {
+      "label": "Mostrar",
+      "ALL": "Todos",
+      "REGISTERED": "Con cuenta",
+      "PROVISIONAL": "Provisionales"
+    },
+    "provisionalBadge": "Provisional",
+    "namePending": "Nombre por confirmar",
+    "noProvisional": {
+      "title": "No hay fichas provisionales",
+      "description": "Las fichas que se crean solas al recibir un pedido aparecen acá hasta que el cliente crea su cuenta."
+    },
+    "noRegistered": {
+      "title": "No hay clientes con cuenta",
+      "description": "Los clientes que crean su cuenta en el portal aparecen acá."
     }
   },
   "dataExport": {

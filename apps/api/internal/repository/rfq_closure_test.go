@@ -23,7 +23,7 @@ func closureOf(t *testing.T, db *DB, tenant domain.Tenant, quoteID uuid.UUID, en
 	var item *domain.RfqListItem
 	if err := db.InTenantTx(ctx, tenant, func(q Querier) error {
 		var err error
-		item, err = NewRFQRepository().GetByRFQID(ctx, q, tenant, rfqID, env)
+		item, err = NewRFQRepository().GetByRFQID(ctx, q, tenant, rfqID, env, 7*24*time.Hour)
 		return err
 	}); err != nil {
 		t.Fatal(err)

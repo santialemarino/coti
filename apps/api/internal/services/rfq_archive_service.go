@@ -15,7 +15,7 @@ func (s *RFQService) SetFailedArchived(ctx context.Context, tenant domain.Tenant
 		return err
 	}
 	return s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
-		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, id, s.invoicingEnv)
+		item, err := s.rfqs.GetByRFQID(ctx, q, tenant, id, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if err != nil {
 			return err
 		}

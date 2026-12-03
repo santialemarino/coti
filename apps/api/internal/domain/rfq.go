@@ -66,11 +66,12 @@ type NewRFQ struct {
 // NewRfq is the input for a manual entry: free text, structured lines, or both. At
 // least one must be present, enforced by the service.
 type NewRfq struct {
-	RawText     *string
-	WorkType    *string
-	ClientLabel *string
-	SellerID    *uuid.UUID
-	Items       []NewRfqItem
+	ReplacesFailedRFQID *uuid.UUID
+	RawText             *string
+	WorkType            *string
+	ClientLabel         *string
+	SellerID            *uuid.UUID
+	Items               []NewRfqItem
 }
 
 // NewRfqItem is one structured line the seller typed. Quantity is a decimal carried
@@ -94,18 +95,22 @@ type RfqCreation struct {
 // Backoffice list view. The display status merges rfq.status and quote.current_status
 // into a single timeline the UI can render.
 type RfqListItem struct {
-	ID          uuid.UUID
-	ClientID    *uuid.UUID
-	ClientLabel *string // display name: ficha client name when set, else rfq.client_label.
-	CreatedAt   time.Time
-	Channel     string // lowercase channel_type: whatsapp, email, webapp, manual_entry.
-	SellerID    *uuid.UUID
-	SellerName  string
-	BranchID    uuid.UUID
-	BranchName  string
-	QuoteID     *uuid.UUID // NULL until the RFQ has a quote; the archive endpoints key off it.
-	QuoteNumber *int64
-	ItemCount   int
+	Revision       int64
+	ID             uuid.UUID
+	ClientID       *uuid.UUID
+	ClientLabel    *string // display name: ficha client name when set, else rfq.client_label.
+	CreatedAt      time.Time
+	WaitingSince   time.Time
+	LastActivityAt time.Time
+	Stale          bool
+	Channel        string // lowercase channel_type: whatsapp, email, webapp, manual_entry.
+	SellerID       *uuid.UUID
+	SellerName     string
+	BranchID       uuid.UUID
+	BranchName     string
+	QuoteID        *uuid.UUID // NULL until the RFQ has a quote; the archive endpoints key off it.
+	QuoteNumber    *int64
+	ItemCount      int
 	// ReviewCount is the current version's lines matching did not settle, which the seller must.
 	ReviewCount   int
 	Total         *string // decimal string from quote_version.total; NULL when no priced version.
@@ -118,7 +123,8 @@ type RfqListItem struct {
 	// AcceptanceUnconfirmed is an acceptance read from a reply that waits for the seller.
 	AcceptanceUnconfirmed bool
 	// CustomerReply is the latest unread reply on a SENT quote that changed nothing; nil when none.
-	CustomerReply *CustomerReply
+	CustomerReply        *CustomerReply
+	UnreadHeldMaterialAt *time.Time
 	// ViewedAt is when the customer first saw a delivery of the quote; nil until they did.
 	ViewedAt *time.Time
 	// ExpiresAt is when the latest sent delivery of the quote expires; nil until one was sent.
