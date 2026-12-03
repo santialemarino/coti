@@ -49,6 +49,8 @@ interface ClientMergeDialogProps {
   variant?: ComponentProps<typeof Button>['variant'];
   size?: ComponentProps<typeof Button>['size'];
   onMerged?: (survivorId: string) => void;
+  presetOtherId?: string;
+  triggerLabel?: string;
 }
 
 // The API chooses the survivor; a profile with a CUIT keeps its fiscal identity.
@@ -60,6 +62,8 @@ export function ClientMergeDialog({
   variant = 'outline',
   size,
   onMerged,
+  presetOtherId,
+  triggerLabel,
 }: ClientMergeDialogProps) {
   const router = useRouter();
   const pendingRouter = usePendingRouter();
@@ -97,7 +101,7 @@ export function ClientMergeDialog({
   function onOpenChange(next: boolean) {
     if (pending || disabled) return;
     if (next) {
-      form.reset({ otherId: null, survivor: 'this' });
+      form.reset({ otherId: presetOtherId ?? null, survivor: presetOtherId ? 'other' : 'this' });
       void load();
     }
     setOpen(next);
@@ -126,7 +130,7 @@ export function ClientMergeDialog({
     <>
       <Button variant={variant} size={size} disabled={disabled} onClick={() => onOpenChange(true)}>
         <CombineIcon aria-hidden="true" className="size-4" />
-        {t('open')}
+        {triggerLabel ?? t('open')}
       </Button>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent closeOnClickOutside={otherId === null}>

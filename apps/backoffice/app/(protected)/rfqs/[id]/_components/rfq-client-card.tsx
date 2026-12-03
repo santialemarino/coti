@@ -9,8 +9,15 @@ import { ClientActivityList } from '@/components/client-activity-list';
 import { ClientNotesEditor } from '@/components/client-notes-editor';
 import { ROUTES } from '@/config/routes';
 import { clientDisplayName, isNonBuyingTag, type ClientProfile } from '@/lib/api/client-profiles';
+import { RfqNameSuggestionCallout, type NameSuggestionContext } from './rfq-name-suggestion';
 
-export function RfqClientCard({ profile }: { profile: ClientProfile }) {
+export function RfqClientCard({
+  profile,
+  suggestion,
+}: {
+  profile: ClientProfile;
+  suggestion?: NameSuggestionContext;
+}) {
   const t = useTranslations('clients.context');
   const tRules = useTranslations('clientTagSettings.rules');
   const nonBuyingLabel = tRules('ABANDONER.name');
@@ -33,6 +40,13 @@ export function RfqClientCard({ profile }: { profile: ClientProfile }) {
         </InlineLink>
       </CardHeader>
       <CardContent className="flex flex-col gap-y-4">
+        {!profile.registered && suggestion ? (
+          <RfqNameSuggestionCallout
+            key={suggestion.suggestion.name}
+            context={suggestion}
+            client={client}
+          />
+        ) : null}
         {tags.length > 0 ? (
           <ul className="flex flex-wrap gap-2">
             {tags.map((tag) => (

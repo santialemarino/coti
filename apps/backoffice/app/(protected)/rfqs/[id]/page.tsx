@@ -19,6 +19,7 @@ import { mapRfqDetail } from '@/lib/api/rfqs';
 import { generatePageMetadata } from '@/lib/utils/page';
 import { missesBranchEmail } from '@/lib/utils/setup-issues';
 import { RfqClientCard } from './_components/rfq-client-card';
+import type { NameSuggestionContext } from './_components/rfq-name-suggestion';
 
 export const generateMetadata = () => generatePageMetadata('rfqs');
 
@@ -33,10 +34,16 @@ async function fetchRfqDetail(id: string): Promise<RfqDetailResponse | null> {
   }
 }
 
-async function ClientProfileSection({ clientId }: { clientId: string }) {
+async function ClientProfileSection({
+  clientId,
+  suggestion,
+}: {
+  clientId: string;
+  suggestion?: NameSuggestionContext;
+}) {
   try {
     const profile = await getClient(clientId);
-    return <RfqClientCard key={profile.client.id} profile={profile} />;
+    return <RfqClientCard key={profile.client.id} profile={profile} suggestion={suggestion} />;
   } catch (error) {
     unstable_rethrow(error);
     return null;
@@ -89,7 +96,14 @@ export default async function RfqDetailPage({ params }: { params: Promise<{ id: 
         clientProfileSection={
           clientId ? (
             <Suspense fallback={null}>
-              <ClientProfileSection clientId={clientId} />
+              <ClientProfileSection
+                clientId={clientId}
+                suggestion={
+                  detail.name_suggestion
+                    ? { rfqId: id, clientId, branchId, suggestion: detail.name_suggestion }
+                    : undefined
+                }
+              />
             </Suspense>
           ) : null
         }

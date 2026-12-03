@@ -37,9 +37,11 @@ import {
 } from '@/lib/api/client-profiles';
 import { getClientDirectory, getQuoteClientAssociation } from '@/lib/api/clients-client';
 import type { SendClientSelection } from '@/lib/api/rfqs';
+import type { NameSuggestionContext } from './rfq-name-suggestion';
 
 interface SendClientFormProps {
   quoteId: string;
+  suggestion?: NameSuggestionContext;
   branchId: string;
   disabled: boolean;
   locked?: boolean;
@@ -47,6 +49,7 @@ interface SendClientFormProps {
   readOnly?: boolean;
   hideTags?: boolean;
   onReadyChange?: (ready: boolean) => void;
+  onAssociationRefreshed?: () => void;
   loadingDestinations?: boolean;
   onContactsChange?: (contacts: { phones: string[]; emails: string[] }) => void;
   onChange: (selection: SendClientSelection | null) => void;
@@ -54,11 +57,13 @@ interface SendClientFormProps {
 
 export function SendClientForm({
   quoteId,
+  suggestion,
   branchId,
   disabled,
   readOnly = false,
   hideTags = false,
   onReadyChange,
+  onAssociationRefreshed,
   loadingDestinations = false,
   onChange,
   onContactsChange,
@@ -210,6 +215,7 @@ export function SendClientForm({
           phone: association.contactHints.phone || '',
           tagIds: initial?.tags.map((tag) => tag.id) || [],
         });
+        if (loadAttempt > 0) onAssociationRefreshed?.();
       })
       .catch(() => {
         if (active) {
@@ -221,7 +227,7 @@ export function SendClientForm({
     return () => {
       active = false;
     };
-  }, [quoteId, branchId, form, loadAttempt, readOnly, t]);
+  }, [quoteId, branchId, form, loadAttempt, onAssociationRefreshed, readOnly, t]);
 
   function selectClient(id: string) {
     const match = directory.find((item) => item.client.id === id);
@@ -257,6 +263,7 @@ export function SendClientForm({
         {context.currentClient ? (
           <SendClientSummary
             match={context.currentClient}
+            suggestion={suggestion}
             disabled={disabled || refreshing}
             readOnly={readOnly}
             onCompleted={(saved: Client) => {

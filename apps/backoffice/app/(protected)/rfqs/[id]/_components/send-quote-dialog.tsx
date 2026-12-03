@@ -107,6 +107,7 @@ export function SendQuoteDialog({
   const { isAdmin } = useRfqList();
   const [open, setOpen] = useState(false);
   const [clientReady, setClientReady] = useState(false);
+  const [associationRevision, setAssociationRevision] = useState(0);
   const [initialPresetReady, setInitialPresetReady] = useState(false);
   const [clientSelection, setClientSelection] = useState<SendClientSelection | null>(null);
   const [contacts, setContacts] = useState<Contacts>({ phones: [], emails: [] });
@@ -171,6 +172,12 @@ export function SendQuoteDialog({
     [detail.inbound_whatsapp_phone, detail.inbound_email, detail.publicRequest],
   );
 
+  const invalidatePreset = useCallback(() => {
+    ++presetRequest.current;
+    setPreset(null);
+    setAssociationRevision((revision) => revision + 1);
+  }, []);
+
   // The client chosen in the dialog decides a first send's preset; later modes keep the quote's.
   const chosenClientId =
     mode === 'FIRST' ? (clientSelection?.clientId ?? detail.quote?.client_id ?? null) : null;
@@ -187,7 +194,7 @@ export function SendQuoteDialog({
       return;
     }
     if (clientReady) associationResolved.current = true;
-    const key = JSON.stringify([quoteId, branchId, mode, chosenClientId]);
+    const key = JSON.stringify([quoteId, branchId, mode, chosenClientId, associationRevision]);
     if (presetKey.current === key) return;
     presetKey.current = key;
     const request = ++presetRequest.current;
@@ -204,7 +211,17 @@ export function SendQuoteDialog({
         toast.error(message(errorCodeOf(error)));
         setOpen(false);
       });
-  }, [open, quoteId, branchId, mode, chosenClientId, knownClient, clientReady, message]);
+  }, [
+    open,
+    quoteId,
+    branchId,
+    mode,
+    chosenClientId,
+    knownClient,
+    clientReady,
+    message,
+    associationRevision,
+  ]);
 
   useEffect(() => {
     if (!preset || touched.current) return;
@@ -326,12 +343,23 @@ export function SendQuoteDialog({
               <SendClientForm
                 quoteId={quoteId}
                 branchId={branchId}
+                suggestion={
+                  detail.name_suggestion && detail.quote?.client_id
+                    ? {
+                        rfqId: detail.rfq.id,
+                        clientId: detail.quote.client_id,
+                        branchId,
+                        suggestion: detail.name_suggestion,
+                      }
+                    : undefined
+                }
                 disabled={sending}
                 locked={detail.rfq.channel.toLowerCase() === 'webapp'}
                 readOnly={mode !== 'FIRST'}
                 hideTags={mode !== 'FIRST'}
                 onChange={setClientSelection}
                 onReadyChange={setClientReady}
+                onAssociationRefreshed={invalidatePreset}
                 loadingDestinations={!initialPresetReady || loadingTemplate}
                 onContactsChange={adoptContacts}
               />

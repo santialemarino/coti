@@ -204,6 +204,7 @@ export interface RfqDetailResponse {
   // The E.164 sender of the inbound WhatsApp message, used only as the editable send default.
   inbound_whatsapp_phone: string | null;
   inbound_email: string | null;
+  name_suggestion?: RfqNameSuggestion;
   quote: QuoteResponse | null;
   version: QuoteVersionResponse | null;
   items: QuoteItemResponse[];
@@ -231,6 +232,11 @@ export interface RfqDetailResponse {
     expires_at: string;
     other_quote_number: number;
   };
+}
+
+export interface RfqNameSuggestion {
+  name: string;
+  twin_client_id?: string;
 }
 
 export interface SplitOrderResponse {
