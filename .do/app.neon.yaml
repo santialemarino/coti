@@ -187,6 +187,9 @@ services:
     instance_count: 1
     instance_size_slug: apps-s-1vcpu-1gb-fixed
     envs:
+      - key: NEXT_PUBLIC_RFQ_REFRESH_INTERVAL_SECONDS
+        scope: BUILD_TIME
+        value: '15'
       - key: NEXT_PUBLIC_API_URL
         scope: RUN_AND_BUILD_TIME
         value: https://replace-with-core-host.invalid/api

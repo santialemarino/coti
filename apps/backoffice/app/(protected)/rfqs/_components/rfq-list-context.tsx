@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,7 @@ interface RfqListContextValue {
   hasQueue: boolean;
   // True when the server could not read the queue; the queue screens then fail as a page would.
   loadFailed: boolean;
+  queueLoading: boolean;
   activeBranchId: string | null;
   userName: string;
   // The signed-in user's id and role; the list rows stamp an assignment with them.
@@ -47,6 +49,7 @@ const RfqListContext = createContext<RfqListContextValue>({
   records: [],
   hasQueue: false,
   loadFailed: false,
+  queueLoading: false,
   activeBranchId: null,
   userName: '',
   userId: '',
@@ -65,11 +68,13 @@ type RfqListProviderProps = Omit<
   | 'reload'
   | 'requestArchived'
   | 'loadFailed'
+  | 'queueLoading'
   | 'archivedState'
   | 'invoicingEnabled'
   | 'invoiceOnPayment'
 > & {
   loadFailed?: boolean;
+  initialQueue?: Promise<RfqRecord[] | null>;
   // Null when the account could not be read: the last known value stands until a refresh reads it.
   invoicingEnabled?: boolean | null;
   invoiceOnPayment?: boolean | null;
@@ -82,6 +87,7 @@ type RfqListProviderProps = Omit<
  */
 export function RfqListProvider({
   records: initialRecords,
+  initialQueue,
   hasQueue,
   loadFailed: initialLoadFailed = false,
   activeBranchId,
@@ -107,12 +113,16 @@ export function RfqListProvider({
   const invoiceOnPayment = invoicing.onPayment;
   const [records, setRecords] = useState(initialRecords);
   useTabCount(actionCount(records));
+  const [loadedSeed, setLoadedSeed] = useState<typeof initialQueue>();
+  const [seedError, setSeedError] = useState<{ queue: typeof initialQueue; error: unknown }>();
+  const queueLoading = initialQueue !== undefined && loadedSeed !== initialQueue;
   const [loadFailed, setLoadFailed] = useState(initialLoadFailed);
   const [archivedState, setArchivedState] = useState<ArchivedState>('idle');
   // Bumped by every newer source of truth, so a re-read that lands after one is dropped instead of
   // overwriting it — a branch switch's list, or a row a write just patched.
   const generation = useRef(0);
   const latestRequest = useRef(0);
+  const tags = useRef<Partial<Record<'open' | 'all', string>>>({});
   const initialized = useRef(false);
   const withArchived = useRef(false);
   // Whether the list on screen holds the archive, which a server refresh drops.
@@ -123,21 +133,29 @@ export function RfqListProvider({
     const ticket = ++generation.current;
     latestRequest.current = ticket;
     const includeArchived = withArchived.current;
+    const scope = includeArchived ? 'all' : 'open';
     try {
-      const next = await fetchQueue(includeArchived);
+      const etag = tags.current[scope];
+      const next = etag
+        ? await fetchQueue(includeArchived, etag)
+        : await fetchQueue(includeArchived);
       if (ticket !== generation.current) {
         // A row patched meanwhile drops this read, but the archive it carried is still owed.
         if (includeArchived && !archivedIn.current && latestRequest.current === ticket)
           void reload();
         return;
       }
-      setRecords(next);
+      if (!next.unchanged) {
+        tags.current[scope] = next.etag ?? undefined;
+        setRecords(next.records);
+      }
       setLoadFailed(false);
       if (includeArchived) {
         archivedIn.current = true;
         setArchivedState('loaded');
       }
     } catch {
+      if (ticket !== generation.current) return;
       // The list on screen is still the last one the server gave; only the archive can be missing,
       // and then it is asked for again only when someone retries.
       if (includeArchived && !archivedIn.current) {
@@ -147,15 +165,54 @@ export function RfqListProvider({
     }
   }, [hasQueue]);
 
-  useQueuePolling(reload, hasQueue);
+  useQueuePolling(reload, hasQueue && !queueLoading);
+
+  useLayoutEffect(() => {
+    generation.current += 1;
+    tags.current = {};
+  }, [activeBranchId, userId, isAdmin]);
+
+  const applySeed = useCallback(
+    (next: RfqRecord[] | null) => {
+      generation.current += 1;
+      tags.current = {};
+      setRecords(next ?? []);
+      setLoadFailed(next === null);
+      setLoadedSeed(initialQueue);
+      archivedIn.current = false;
+      if (withArchived.current) {
+        setArchivedState('loading');
+        void reload();
+      }
+    },
+    [initialQueue, reload],
+  );
+
+  useEffect(() => {
+    if (!initialQueue) return;
+    let active = true;
+    void Promise.resolve(initialQueue).then(
+      (records) => {
+        if (active) applySeed(records);
+      },
+      (error: unknown) => {
+        if (active) setSeedError({ queue: initialQueue, error });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [initialQueue, applySeed]);
 
   // The server's list carries no archive, so a list that had one reads it again.
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (initialQueue) return;
     if (!initialized.current) {
       initialized.current = true;
       return;
     }
     generation.current += 1;
+    tags.current = {};
     setRecords(initialRecords);
     archivedIn.current = false;
     setLoadFailed(initialLoadFailed);
@@ -163,10 +220,11 @@ export function RfqListProvider({
       setArchivedState('loading');
       void reload();
     }
-  }, [initialRecords, initialLoadFailed, reload]);
+  }, [initialRecords, initialLoadFailed, activeBranchId, userId, isAdmin, initialQueue, reload]);
 
   const updateRecord = useCallback((id: string, patch: RfqRecordPatch) => {
     generation.current += 1;
+    tags.current = {};
     setRecords((previous) =>
       previous.map((record) => {
         if (record.id !== id) return record;
@@ -187,6 +245,7 @@ export function RfqListProvider({
       records,
       hasQueue,
       loadFailed,
+      queueLoading,
       activeBranchId,
       userName,
       userId,
@@ -205,6 +264,7 @@ export function RfqListProvider({
       invoiceOnPayment,
       invoicingEnabled,
       loadFailed,
+      queueLoading,
       records,
       updateRecord,
       reload,
@@ -215,6 +275,7 @@ export function RfqListProvider({
     ],
   );
 
+  if (seedError && seedError.queue === initialQueue) throw seedError.error;
   return <RfqListContext.Provider value={value}>{children}</RfqListContext.Provider>;
 }
 

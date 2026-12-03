@@ -57,6 +57,10 @@ product decision in [catalog.md](catalog.md). This document is the flow that con
 files an order arrives with are stored beside it and are not read here — see
 [file-storage.md](file-storage.md).
 
+The backoffice polls the open queue every 15 seconds by default. The list carries a private,
+body-derived ETag and responds with an empty 304 when the caller already holds that view.
+The initial queue streams independently of the page.
+
 ## Endpoints
 
 | Method   | Path                               | What it does                                                           |

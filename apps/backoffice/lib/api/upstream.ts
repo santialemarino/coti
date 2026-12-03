@@ -16,6 +16,8 @@ interface ForwardInit {
   method: string;
   body?: string;
   headers?: Record<string, string>;
+  passHeaders?: readonly string[];
+  exposeHeaders?: readonly string[];
   // Off for a read that must scope exactly as the server-side read does, which never falls back.
   fallbackToOnlyBranch?: boolean;
 }
@@ -36,6 +38,10 @@ export async function forwardToApi(
   }
 
   const headers = new Headers(init.headers);
+  for (const name of init.passHeaders ?? []) {
+    const value = incoming?.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body !== undefined) {
     headers.set('Content-Type', 'application/json');
@@ -74,13 +80,19 @@ export async function forwardToApi(
       },
     });
   }
+  const responseHeaders = new Headers();
+  for (const name of init.exposeHeaders ?? []) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
   // A body on a null-body status makes the Response constructor throw, turning the answer into a 500.
   if (NULL_BODY_STATUSES.has(upstream.status))
-    return new NextResponse(null, { status: upstream.status });
+    return new NextResponse(null, { status: upstream.status, headers: responseHeaders });
   const text = await upstream.text();
+  responseHeaders.set('Content-Type', 'application/json');
   return new NextResponse(text, {
     status: upstream.status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: responseHeaders,
   });
 }
 

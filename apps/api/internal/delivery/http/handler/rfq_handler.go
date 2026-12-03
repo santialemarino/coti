@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -55,7 +57,9 @@ func NewRfqHandler(rfqs ManualRFQService, highConfidence decimal.Decimal) *RfqHa
 //	@Security		BearerAuth
 //	@Param			X-Branch-Id			header		string	false	"Active branch"
 //	@Param			include_archived	query		bool	false	"Include archived quotes"
+//	@Param			If-None-Match		header		string	false	"The queue validator"
 //	@Success		200					{object}	[]dto.RfqListItemResponse
+//	@Success		304
 //	@Failure		401					{object}	dto.ErrorResponse
 //	@Router			/v1/rfqs [get]
 func (h *RfqHandler) List(c *gin.Context) {
@@ -75,7 +79,33 @@ func (h *RfqHandler) List(c *gin.Context) {
 	for i, item := range items {
 		resp[i] = toListItemResponse(item)
 	}
-	c.JSON(http.StatusOK, resp)
+	body, err := json.Marshal(resp)
+	if err != nil {
+		Respond(c, err)
+		return
+	}
+	digest := sha256.Sum256(body)
+	tag := fmt.Sprintf("W/\"%x\"", digest[:16])
+	c.Header("ETag", tag)
+	c.Header("Cache-Control", "private, no-store")
+	if queueTagMatches(c.Request.Header.Values("If-None-Match"), tag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+}
+
+func queueTagMatches(values []string, tag string) bool {
+	tag = strings.TrimPrefix(tag, "W/")
+	for _, value := range values {
+		for _, candidate := range strings.Split(value, ",") {
+			candidate = strings.TrimSpace(candidate)
+			if candidate == "*" || strings.TrimPrefix(candidate, "W/") == tag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Create records a manual RFQ.

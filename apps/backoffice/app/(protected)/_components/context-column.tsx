@@ -42,7 +42,7 @@ export function ContextColumn({ settingsNav, onboarding, suggestions }: ContextC
   const t = useTranslations('rfqs');
   const tSettings = useTranslations('settings');
   const tClients = useTranslations('clients');
-  const { records, hasQueue, reload } = useRfqList();
+  const { records, hasQueue, reload, queueLoading } = useRfqList();
   // Server renders assume a wide screen, the shape the column has there.
   const wide = useMediaQuery(WIDE, true);
 
@@ -124,7 +124,7 @@ export function ContextColumn({ settingsNav, onboarding, suggestions }: ContextC
                 className="mx-6 mb-6 lg:hidden"
               />
             ) : null}
-            <RfqSidebarList records={records} activeRfqId={activeRfqId} />
+            {queueLoading ? null : <RfqSidebarList records={records} activeRfqId={activeRfqId} />}
           </ColumnPanel>
         ) : null}
         {settingsNav.length > 0 ? (

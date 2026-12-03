@@ -18,7 +18,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
   useRouter: () => navigation.router,
 }));
-vi.mock('@/lib/api/rfqs-client', () => ({ fetchQueue: vi.fn(async () => []) }));
+vi.mock('@/lib/api/rfqs-client', () => ({
+  fetchQueue: vi.fn(async () => ({ unchanged: false, records: [], etag: null })),
+}));
 vi.mock('@/app/(onboarding)/onboarding/actions', () => ({ resumeOnboarding: vi.fn() }));
 vi.mock('@/app/(protected)/settings/onboarding/actions', () => ({ setChecklistHidden: vi.fn() }));
 vi.mock('@/app/(protected)/clients/_components/client-contact-suggestions', () => ({
