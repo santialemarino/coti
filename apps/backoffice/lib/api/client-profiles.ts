@@ -66,6 +66,7 @@ interface ClientActivityRaw {
 }
 
 export interface ClientProfileRaw {
+  deletable?: boolean;
   name_pending: boolean;
   activity?: ClientActivityRaw;
   excluded_tags?: ClientTagRaw[];
@@ -140,6 +141,7 @@ export interface ClientActivity {
 }
 
 export interface ClientProfile {
+  deletable?: boolean;
   namePending: boolean;
   activity: ClientActivity;
   excludedTags?: ClientTag[];
@@ -231,6 +233,7 @@ export function mapClientProfile(raw: ClientProfileRaw): ClientProfile {
       averageTicket: raw.activity?.average_ticket ?? null,
     },
     client: mapClient(raw.client),
+    deletable: raw.deletable ?? false,
     registered: raw.registered,
     namePending: raw.name_pending,
     excludedTags: (raw.excluded_tags ?? []).map(mapClientTag),
