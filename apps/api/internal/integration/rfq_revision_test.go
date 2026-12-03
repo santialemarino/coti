@@ -66,6 +66,15 @@ func TestRFQRevisionReflectsEditsAndDeletes(t *testing.T) {
 
 	ops := []string{
 		"UPDATE quote_item SET quantity = 3 WHERE account_id = $1 AND version_id = $2",
+		`INSERT INTO quote_discount (account_id, quote_version_id, condition_type, scope, origin, amount, action_type, action_value)
+		 VALUES ($1, $2, 'PER_ITEM', 'ITEM', 'MANUAL_SELLER', 5, 'PERCENTAGE', 5)`,
+		`INSERT INTO quote_discount_item (account_id, quote_discount_id, quote_item_id)
+		 SELECT discount.account_id, discount.id, item.id FROM quote_discount discount
+		 JOIN quote_item item ON item.account_id = discount.account_id AND item.version_id = discount.quote_version_id
+		 WHERE discount.account_id = $1 AND discount.quote_version_id = $2`,
+		`DELETE FROM quote_discount_item link USING quote_discount discount
+		 WHERE link.account_id = $1 AND discount.account_id = $1 AND discount.quote_version_id = $2
+		 AND link.quote_discount_id = discount.id`,
 		"DELETE FROM quote_item WHERE account_id = $1 AND version_id = $2",
 	}
 	for _, query := range ops {

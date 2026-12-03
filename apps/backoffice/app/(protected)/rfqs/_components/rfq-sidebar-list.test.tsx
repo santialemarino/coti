@@ -10,6 +10,8 @@ import messages from '@/translations/es.json';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
+vi.mock('@/hooks/use-now', () => ({ useNow: () => Date.parse('2026-12-02T12:00:00Z') }));
+
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const copy = messages.rfqs;
@@ -20,6 +22,9 @@ function order(id: string, quoteNumber: number, status: RfqStatus): RfqRecord {
     quoteNumber,
     client: '',
     createdAt: '2026-10-01T12:00:00.000Z',
+    waitingSince: '2026-10-01T12:00:00.000Z',
+    lastActivityAt: '2026-10-01T12:00:00.000Z',
+    stale: false,
     channel: 'email',
     seller: '',
     sellerId: null,
@@ -270,5 +275,78 @@ describe('RfqSidebarList closing', () => {
 
     expect(screen.queryByText(copy.list.closing.MARK_PAID)).toBeNull();
     expect(screen.queryByText(copy.list.closing.INVOICE)).toBeNull();
+  });
+});
+
+describe('queue activity presentation', () => {
+  it('shows inactive days from activity only on a stale card', () => {
+    renderList(null, [
+      {
+        ...order('old', 41, 'GENERATED'),
+        createdAt: '2026-10-01T12:00:00Z',
+        lastActivityAt: '2026-11-02T12:00:00Z',
+        stale: true,
+      },
+      order('fresh', 42, 'QUOTED'),
+    ]);
+    expect(within(group('GENERATED')).getByText('Sin movimiento hace 30 días')).not.toBeNull();
+    expect(within(group('QUOTED')).queryByText(/Sin movimiento/)).toBeNull();
+  });
+
+  it('uses the singular day without deriving staleness in the browser', () => {
+    renderList(null, [
+      { ...order('old', 41, 'GENERATED'), lastActivityAt: '2026-12-01T12:00:00Z', stale: true },
+    ]);
+    expect(screen.getByText('Sin movimiento hace 1 día')).not.toBeNull();
+  });
+
+  it('counts only fresh cards in the heading and folded stack hint', () => {
+    renderList(null, [
+      { ...order('stale', 41, 'GENERATED'), stale: true },
+      order('fresh', 42, 'GENERATED'),
+    ]);
+    expect(within(group('GENERATED')).getByRole('heading').textContent).toMatch(/Generado\s*1$/);
+    expect(reachable('GENERATED')[0]?.textContent).toContain(
+      copy.list.groups.stackHint.replace('{count}', '1'),
+    );
+  });
+
+  it('keeps an all-stale stack visible with a zero fresh count', () => {
+    renderList(null, [{ ...order('stale', 41, 'GENERATED'), stale: true }]);
+    expect(within(group('GENERATED')).getByRole('heading').textContent).toMatch(/Generado\s*0$/);
+    expect(reachable('GENERATED')).toHaveLength(1);
+  });
+
+  it('shows no count on the received heading and keeps it between priced quotes and replies', () => {
+    renderList(null, [
+      order('received', 41, 'RECEIVED'),
+      order('quoted', 42, 'QUOTED'),
+      {
+        ...order('reply', 43, 'SENT'),
+        customerReply: {
+          reason: 'CUSTOMER_QUESTION',
+          replyAcceptance: null,
+          createdAt: '2026-12-02T10:00:00Z',
+        },
+      },
+    ]);
+    expect(within(group('RECEIVED')).getByRole('heading').textContent).toBe(copy.status.RECEIVED);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      copy.status.QUOTED + '1',
+      copy.status.RECEIVED,
+      copy.list.groups.stacks.CUSTOMER_WROTE + '1',
+    ]);
+  });
+
+  it('keeps expired offers last and labels their expiry', () => {
+    renderList('expired', [
+      order('live', 42, 'SENT'),
+      { ...order('expired', 41, 'SENT'), needsFollowup: true, expiresAt: '2026-12-01T12:00:00Z' },
+    ]);
+    expect(reachable('SENT').map((b) => b.textContent)).toEqual([
+      expect.stringContaining('#42'),
+      expect.stringContaining('#41'),
+    ]);
+    expect(within(group('SENT')).getByText(copy.list.expiry.expired)).not.toBeNull();
   });
 });

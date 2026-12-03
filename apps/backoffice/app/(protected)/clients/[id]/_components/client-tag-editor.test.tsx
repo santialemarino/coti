@@ -24,7 +24,7 @@ it('saves manual tags separately and toggles automatic exclusions', async () => 
     <NextIntlClientProvider locale="es" messages={messages}>
       <ClientTagEditor
         clientId="client"
-        initialTags={excluded ? [manual] : [manual, automatic]}
+        initialTags={excluded ? [manual] : [automatic]}
         initialAvailable={[manual]}
         excludedTags={excluded ? [automatic] : []}
       />
@@ -32,6 +32,8 @@ it('saves manual tags separately and toggles automatic exclusions', async () => 
   );
   const view = render(renderEditor(false));
 
+  expect(view.queryByRole('button', { name: messages.clients.tags.save })).toBeNull();
+  fireEvent.click(view.getByRole('checkbox', { name: manual.name }));
   fireEvent.click(view.getByRole('button', { name: messages.clients.tags.save }));
   await waitFor(() => expect(replaceClientTags).toHaveBeenCalledWith('client', ['manual']));
 

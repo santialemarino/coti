@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,6 +38,51 @@ func seedManualEntryChannel(t *testing.T, e *env, accountID, branchID uuid.UUID)
 		t.Fatalf("seed manual entry channel: %v", err)
 	}
 	return channelID
+}
+
+func TestRfq_QuoteItemEditReturnsThePersistedQuote(t *testing.T) {
+	e := newEnv(t)
+	seed := e.seedSendableQuote(t, "Recalculated quote", false)
+	id := seed.draft.Quote.ID
+	var seller domain.AppUser
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT id, account_id, email, role, session_epoch FROM app_user WHERE id = $1`, seed.tenant.UserID).
+		Scan(&seller.ID, &seller.AccountID, &seller.Email, &seller.Role, &seller.SessionEpoch); err != nil {
+		t.Fatal(err)
+	}
+	token := e.tokenFor(t, seller)
+	var itemID uuid.UUID
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT id FROM quote_item WHERE account_id = $1 AND version_id = $2 LIMIT 1`,
+		seed.tenant.AccountID, seed.draft.Version.ID).Scan(&itemID); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do(t, request{method: http.MethodPatch, path: "/v1/quotes/" + id.String() + "/items/" + itemID.String(),
+		token: token, branch: seed.tenant.BranchID.String(), body: map[string]string{"unit_price_snapshot": "1500.00"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit: %d %s", rec.Code, rec.Body)
+	}
+	var edited struct {
+		Total string `json:"total"`
+		Items []struct {
+			ID        uuid.UUID `json:"id"`
+			UnitPrice string    `json:"unit_price_snapshot"`
+		} `json:"items"`
+		Discounts []json.RawMessage `json:"discounts"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &edited); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := e.db.CrossAccount().QueryRow(context.Background(),
+		`SELECT total::text FROM quote_version WHERE account_id = $1 AND id = $2`,
+		seed.tenant.AccountID, seed.draft.Version.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if len(edited.Items) != 1 || edited.Items[0].ID != itemID || edited.Items[0].UnitPrice != "1500.00" ||
+		edited.Discounts == nil || strings.TrimSuffix(stored, ".00") != edited.Total {
+		t.Fatalf("snapshot=%+v, stored total=%q", edited, stored)
+	}
 }
 
 func TestRfq_CreateAndList(t *testing.T) {

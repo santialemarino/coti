@@ -75,20 +75,21 @@ func (s *stubDiscountRFQService) SetSeller(
 	return s.setSeller, nil
 }
 
-func (s *stubDiscountRFQService) UpdateItem(context.Context, domain.Tenant, uuid.UUID, uuid.UUID, domain.QuoteItemUpdate) (*domain.QuoteItem, error) {
+func (s *stubDiscountRFQService) UpdateItem(context.Context, domain.Tenant, uuid.UUID, uuid.UUID, domain.QuoteItemUpdate, ...*domain.QuoteEditSnapshot) (*domain.QuoteItem, error) {
 	return nil, nil
 }
 
-func (s *stubDiscountRFQService) DeleteItem(context.Context, domain.Tenant, uuid.UUID, uuid.UUID) error {
+func (s *stubDiscountRFQService) DeleteItem(context.Context, domain.Tenant, uuid.UUID, uuid.UUID, ...*domain.QuoteEditSnapshot) error {
 	return nil
 }
 
-func (s *stubDiscountRFQService) AddItem(context.Context, domain.Tenant, uuid.UUID, domain.QuoteItemCreate) (*domain.QuoteItem, error) {
+func (s *stubDiscountRFQService) AddItem(context.Context, domain.Tenant, uuid.UUID, domain.QuoteItemCreate, ...*domain.QuoteEditSnapshot) (*domain.QuoteItem, error) {
 	return nil, nil
 }
 
 func (s *stubDiscountRFQService) AddDiscount(
 	_ context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteDiscountCreate,
+	_ ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	s.createdTenant = tenant
 	s.createdQuote = quoteID
@@ -98,6 +99,7 @@ func (s *stubDiscountRFQService) AddDiscount(
 
 func (s *stubDiscountRFQService) UpdateDiscount(
 	_ context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID, in domain.QuoteDiscountUpdate,
+	_ ...*domain.QuoteEditSnapshot,
 ) (*domain.QuoteDiscount, error) {
 	s.updatedTenant = tenant
 	s.updatedQuote = quoteID
@@ -108,6 +110,7 @@ func (s *stubDiscountRFQService) UpdateDiscount(
 
 func (s *stubDiscountRFQService) DeleteDiscount(
 	_ context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID,
+	_ ...*domain.QuoteEditSnapshot,
 ) error {
 	s.deletedTenant = tenant
 	s.deletedQuote = quoteID
@@ -377,7 +380,7 @@ func (s *stubDiscountRFQService) SplitAppended(context.Context, domain.Tenant, u
 	return nil, nil
 }
 
-func (s *stubDiscountRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
+func (s *stubDiscountRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID, ...*domain.QuoteEditSnapshot) ([]uuid.UUID, error) {
 	return nil, nil
 }
 
