@@ -27,6 +27,7 @@ import {
   promotionStatus,
   type PromotionStatus,
 } from '@/app/(protected)/settings/promotions/promotion-status';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { useApiErrorMessage } from '@/hooks/use-api-error-message';
 import { usePendingRouter } from '@/hooks/use-pending-router';
@@ -160,7 +161,7 @@ export function PromotionTable({ promotions, branches, now }: PromotionTableProp
             visible.map((promotion) => {
               const status = statuses.get(promotion.id) ?? 'INACTIVE';
               return (
-                <TableRow key={promotion.id}>
+                <LinkTableRow key={promotion.id} href={ROUTES.promotionEdit(promotion.id)}>
                   <TableCell className="text-paragraph-sm-medium text-foreground">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       {promotion.name}
@@ -202,7 +203,7 @@ export function PromotionTable({ promotions, branches, now }: PromotionTableProp
                       />
                     </div>
                   </TableCell>
-                </TableRow>
+                </LinkTableRow>
               );
             })
           )}

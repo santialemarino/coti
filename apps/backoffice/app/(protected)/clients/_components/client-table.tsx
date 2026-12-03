@@ -24,6 +24,7 @@ import {
   ToggleGroupItem,
 } from '@repo/ui/components';
 import { cn } from '@repo/ui/lib';
+import { LinkTableRow } from '@/components/link-table-row';
 import { ROUTES } from '@/config/routes';
 import { clientDisplayName, isNonBuyingTag, type ClientSummary } from '@/lib/api/client-profiles';
 import { TEXT_FIELD_MAX_LENGTH } from '@/lib/constants/forms';
@@ -130,7 +131,7 @@ export function ClientTable({ clients }: ClientTableProps) {
             />
           ) : (
             filtered.map((client) => (
-              <TableRow key={client.id}>
+              <LinkTableRow key={client.id} href={ROUTES.clientDetail(client.id)}>
                 <TableCell>
                   <div className="flex flex-col gap-y-0.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -192,7 +193,7 @@ export function ClientTable({ clients }: ClientTableProps) {
                     </InlineLink>
                   </div>
                 </TableCell>
-              </TableRow>
+              </LinkTableRow>
             ))
           )}
         </TableBody>

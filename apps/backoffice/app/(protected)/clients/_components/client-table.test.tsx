@@ -1,10 +1,12 @@
 import { fireEvent, render, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ClientTable } from '@/app/(protected)/clients/_components/client-table';
 import type { ClientSummary } from '@/lib/api/client-profiles';
 import messages from '@/translations/es.json';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const CLIENT: ClientSummary = {
   registered: false,
