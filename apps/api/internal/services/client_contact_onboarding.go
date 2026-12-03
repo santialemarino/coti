@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -53,6 +54,10 @@ type orderAcknowledgementStore interface {
 	ClaimOrderAcknowledgement(context.Context, repository.Querier, domain.InboundChannelRoute, uuid.UUID) (bool, error)
 }
 
+type receiptReleaseStore interface {
+	ReleaseOrderAcknowledgement(context.Context, repository.Querier, domain.InboundChannelRoute, uuid.UUID) error
+}
+
 // CompleteInbound associates retained requests and sends the sender's fixed replies: the receipt
 // acknowledgement of a new order and an unknown sender's name question, as one message when both
 // are due.
@@ -94,12 +99,26 @@ func (s *ClientContactService) CompleteInbound(ctx context.Context, route domain
 		message.Purpose, message.Body = domain.ContactPurposeAcknowledgement, orderAcknowledgement
 	}
 	reference, deliveryErr := s.messenger.SendContact(ctx, message)
-	if id == nil {
+	release, retryable := s.contacts.(receiptReleaseStore)
+	retry := retryable && reply.RetryReceipt && acknowledge && deliveryErr != nil
+	if id == nil && !retry {
 		return nil
 	}
-	return s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
-		return store.FinishNameRequest(ctx, q, route, *id, reference, deliveryErr == nil)
+	finishErr := s.db.InTenantTx(ctx, route.Tenant(), func(q repository.Querier) error {
+		if retry {
+			if err := release.ReleaseOrderAcknowledgement(ctx, q, route, *reply.ReceivedRFQ); err != nil {
+				return err
+			}
+		}
+		if id != nil {
+			return store.FinishNameRequest(ctx, q, route, *id, reference, deliveryErr == nil)
+		}
+		return nil
 	})
+	if retry {
+		return errors.Join(deliveryErr, finishErr)
+	}
+	return finishErr
 }
 
 type inboundNameReplyResolver interface {
