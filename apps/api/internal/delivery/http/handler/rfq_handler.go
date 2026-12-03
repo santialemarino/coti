@@ -21,17 +21,17 @@ type ManualRFQService interface {
 	SetFailedArchived(context.Context, domain.Tenant, uuid.UUID, bool) error
 	DismissNameSuggestion(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) error
 	SplitAppended(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RFQ, error)
-	ConfirmSuggested(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, itemIDs []uuid.UUID) ([]uuid.UUID, error)
+	ConfirmSuggested(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, itemIDs []uuid.UUID, projection ...*domain.QuoteEditSnapshot) ([]uuid.UUID, error)
 	MarkContacted(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID) error
 	List(ctx context.Context, tenant domain.Tenant, includeArchived bool) ([]domain.RfqListItem, error)
 	CreateManual(ctx context.Context, tenant domain.Tenant, in domain.NewRfq) (*domain.RfqCreation, error)
 	GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error)
-	UpdateItem(ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID, in domain.QuoteItemUpdate) (*domain.QuoteItem, error)
-	DeleteItem(ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID) error
-	AddItem(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteItemCreate) (*domain.QuoteItem, error)
-	AddDiscount(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteDiscountCreate) (*domain.QuoteDiscount, error)
-	UpdateDiscount(ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID, in domain.QuoteDiscountUpdate) (*domain.QuoteDiscount, error)
-	DeleteDiscount(ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID) error
+	UpdateItem(ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID, in domain.QuoteItemUpdate, projection ...*domain.QuoteEditSnapshot) (*domain.QuoteItem, error)
+	DeleteItem(ctx context.Context, tenant domain.Tenant, quoteID, itemID uuid.UUID, projection ...*domain.QuoteEditSnapshot) error
+	AddItem(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteItemCreate, projection ...*domain.QuoteEditSnapshot) (*domain.QuoteItem, error)
+	AddDiscount(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, in domain.QuoteDiscountCreate, projection ...*domain.QuoteEditSnapshot) (*domain.QuoteDiscount, error)
+	UpdateDiscount(ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID, in domain.QuoteDiscountUpdate, projection ...*domain.QuoteEditSnapshot) (*domain.QuoteDiscount, error)
+	DeleteDiscount(ctx context.Context, tenant domain.Tenant, quoteID, discountID uuid.UUID, projection ...*domain.QuoteEditSnapshot) error
 	AssignSeller(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.Quote, error)
 	SetSeller(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID, sellerID *uuid.UUID) (*domain.Quote, error)
 }
@@ -293,7 +293,7 @@ func (h *RfqHandler) Get(c *gin.Context) {
 //	@Param			quoteId		path		string						true	"Quote id"
 //	@Param			itemId		path		string						true	"Item id"
 //	@Param			body		body		dto.UpdateQuoteItemRequest	true	"Fields to patch"
-//	@Success		200			{object}	dto.QuoteItemResponse
+//	@Success		200			{object}	dto.QuoteItemEditResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
@@ -343,14 +343,15 @@ func (h *RfqHandler) UpdateItem(c *gin.Context) {
 		in.UnitPriceSnapshot = &price
 	}
 
-	item, err := h.rfqs.UpdateItem(c.Request.Context(), tenant, quoteID, itemID, in)
+	var snapshot domain.QuoteEditSnapshot
+	item, err := h.rfqs.UpdateItem(c.Request.Context(), tenant, quoteID, itemID, in, &snapshot)
 	if err != nil {
 		Respond(c, err)
 		return
 	}
 
 	resp := toQuoteItemResponse(*item, nil, nil, h.highConfidence)
-	c.JSON(http.StatusOK, resp)
+	c.JSON(http.StatusOK, dto.QuoteItemEditResponse{QuoteItemResponse: resp, QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 // DeleteItem removes a draft quote item.
@@ -364,7 +365,7 @@ func (h *RfqHandler) UpdateItem(c *gin.Context) {
 //	@Param			rfqId		path	string	true	"RFQ id"
 //	@Param			quoteId		path	string	true	"Quote id"
 //	@Param			itemId		path	string	true	"Item id"
-//	@Success		200			{object}	dto.SuccessResponse
+//	@Success		200			{object}	dto.QuoteDeleteEditResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
 //	@Failure		409			{object}	dto.ErrorResponse
@@ -383,12 +384,13 @@ func (h *RfqHandler) DeleteItem(c *gin.Context) {
 		return
 	}
 
-	if err := h.rfqs.DeleteItem(c.Request.Context(), tenant, quoteID, itemID); err != nil {
+	var snapshot domain.QuoteEditSnapshot
+	if err := h.rfqs.DeleteItem(c.Request.Context(), tenant, quoteID, itemID, &snapshot); err != nil {
 		Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.SuccessResponse{OK: true})
+	c.JSON(http.StatusOK, dto.QuoteDeleteEditResponse{OK: true, QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 // AddItem appends one material line to a draft quote version.
@@ -403,7 +405,7 @@ func (h *RfqHandler) DeleteItem(c *gin.Context) {
 //	@Param			rfqId		path		string						true	"RFQ id"
 //	@Param			quoteId		path		string						true	"Quote id"
 //	@Param			body		body		dto.AddQuoteItemRequest		true	"New item data"
-//	@Success		201			{object}	dto.QuoteItemResponse
+//	@Success		201			{object}	dto.QuoteItemEditResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
@@ -438,13 +440,14 @@ func (h *RfqHandler) AddItem(c *gin.Context) {
 		Unit:                 req.Unit,
 	}
 
-	item, err := h.rfqs.AddItem(c.Request.Context(), tenant, quoteID, in)
+	var snapshot domain.QuoteEditSnapshot
+	item, err := h.rfqs.AddItem(c.Request.Context(), tenant, quoteID, in, &snapshot)
 	if err != nil {
 		Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, toQuoteItemResponse(*item, nil, nil, h.highConfidence))
+	c.JSON(http.StatusCreated, dto.QuoteItemEditResponse{QuoteItemResponse: toQuoteItemResponse(*item, nil, nil, h.highConfidence), QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 // AddDiscount applies a seller-typed discount to the quote's current version.
@@ -458,7 +461,7 @@ func (h *RfqHandler) AddItem(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string						true	"Active branch"
 //	@Param			quoteId		path		string						true	"Quote id"
 //	@Param			body		body		dto.CreateDiscountRequest	true	"New discount data"
-//	@Success		201			{object}	dto.QuoteDiscountResponse
+//	@Success		201			{object}	dto.QuoteDiscountEditResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
@@ -491,6 +494,7 @@ func (h *RfqHandler) AddDiscount(c *gin.Context) {
 		return
 	}
 
+	var snapshot domain.QuoteEditSnapshot
 	discount, err := h.rfqs.AddDiscount(c.Request.Context(), tenant, quoteID,
 		domain.QuoteDiscountCreate{
 			Description: req.Description,
@@ -498,13 +502,13 @@ func (h *RfqHandler) AddDiscount(c *gin.Context) {
 			Value:       value,
 			Scope:       domain.DiscountScope(req.Scope),
 			ItemIDs:     itemIDs,
-		})
+		}, &snapshot)
 	if err != nil {
 		Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, toQuoteDiscountResponse(*discount))
+	c.JSON(http.StatusCreated, dto.QuoteDiscountEditResponse{QuoteDiscountResponse: toQuoteDiscountResponse(*discount), QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 // UpdateDiscount patches a quote discount.
@@ -519,7 +523,7 @@ func (h *RfqHandler) AddDiscount(c *gin.Context) {
 //	@Param			quoteId		path		string						true	"Quote id"
 //	@Param			discountId	path		string						true	"Discount id"
 //	@Param			body		body		dto.UpdateDiscountRequest	true	"Fields to patch"
-//	@Success		200			{object}	dto.QuoteDiscountResponse
+//	@Success		200			{object}	dto.QuoteDiscountEditResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
@@ -574,13 +578,14 @@ func (h *RfqHandler) UpdateDiscount(c *gin.Context) {
 		in.ItemIDs = itemIDs
 	}
 
-	discount, err := h.rfqs.UpdateDiscount(c.Request.Context(), tenant, quoteID, discountID, in)
+	var snapshot domain.QuoteEditSnapshot
+	discount, err := h.rfqs.UpdateDiscount(c.Request.Context(), tenant, quoteID, discountID, in, &snapshot)
 	if err != nil {
 		Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, toQuoteDiscountResponse(*discount))
+	c.JSON(http.StatusOK, dto.QuoteDiscountEditResponse{QuoteDiscountResponse: toQuoteDiscountResponse(*discount), QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 // DeleteDiscount removes a seller-typed quote discount.
@@ -593,7 +598,7 @@ func (h *RfqHandler) UpdateDiscount(c *gin.Context) {
 //	@Param			X-Branch-Id	header	string	true	"Active branch"
 //	@Param			quoteId		path	string	true	"Quote id"
 //	@Param			discountId	path	string	true	"Discount id"
-//	@Success		200			{object}	dto.SuccessResponse
+//	@Success		200			{object}	dto.QuoteDeleteEditResponse
 //	@Failure		400			{object}	dto.ErrorResponse
 //	@Failure		401			{object}	dto.ErrorResponse
 //	@Failure		404			{object}	dto.ErrorResponse
@@ -613,12 +618,13 @@ func (h *RfqHandler) DeleteDiscount(c *gin.Context) {
 		return
 	}
 
-	if err := h.rfqs.DeleteDiscount(c.Request.Context(), tenant, quoteID, discountID); err != nil {
+	var snapshot domain.QuoteEditSnapshot
+	if err := h.rfqs.DeleteDiscount(c.Request.Context(), tenant, quoteID, discountID, &snapshot); err != nil {
 		Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.SuccessResponse{OK: true})
+	c.JSON(http.StatusOK, dto.QuoteDeleteEditResponse{OK: true, QuoteEditResponse: h.toQuoteEditResponse(snapshot)})
 }
 
 func toRfqResponse(r domain.RFQ) dto.RfqResponse {
@@ -1344,7 +1350,8 @@ func (h *RfqHandler) ConfirmSuggested(c *gin.Context) {
 		RespondBindError(c, err)
 		return
 	}
-	settled, err := h.rfqs.ConfirmSuggested(c.Request.Context(), tenant, quoteID, body.ItemIDs)
+	var snapshot domain.QuoteEditSnapshot
+	settled, err := h.rfqs.ConfirmSuggested(c.Request.Context(), tenant, quoteID, body.ItemIDs, &snapshot)
 	if err != nil {
 		Respond(c, err)
 		return
@@ -1352,7 +1359,7 @@ func (h *RfqHandler) ConfirmSuggested(c *gin.Context) {
 	if settled == nil {
 		settled = []uuid.UUID{}
 	}
-	c.JSON(http.StatusOK, dto.ConfirmSuggestedResponse{ItemIDs: settled})
+	c.JSON(http.StatusOK, dto.ConfirmSuggestedResponse{QuoteEditResponse: h.toQuoteEditResponse(snapshot), ItemIDs: settled})
 }
 
 // MarkContacted records that the seller already wrote to the client outside Coti, clearing the
@@ -1379,4 +1386,19 @@ func (h *RfqHandler) MarkContacted(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *RfqHandler) toQuoteEditResponse(snapshot domain.QuoteEditSnapshot) dto.QuoteEditResponse {
+	response := dto.QuoteEditResponse{
+		Items:     make([]dto.QuoteItemResponse, 0, len(snapshot.Items)),
+		Discounts: make([]dto.QuoteDiscountResponse, 0, len(snapshot.Discounts)),
+		Total:     snapshot.Total.String(),
+	}
+	for _, item := range snapshot.Items {
+		response.Items = append(response.Items, toQuoteItemResponse(item, snapshot.Alternatives[item.ID], nil, h.highConfidence))
+	}
+	for _, discount := range snapshot.Discounts {
+		response.Discounts = append(response.Discounts, toQuoteDiscountResponse(discount))
+	}
+	return response
 }

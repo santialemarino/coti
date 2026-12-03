@@ -84,8 +84,9 @@ type ClientActivity struct {
 
 // ClientProfile joins a client, their tags, and accepted sales visible to the caller.
 type ClientProfile struct {
-	Activity ClientActivity
-	Client   Client
+	Deletable bool
+	Activity  ClientActivity
+	Client    Client
 	// Registered is true when a customer account holds the client's CUIT and manages the profile.
 	Registered   bool
 	NamePending  bool

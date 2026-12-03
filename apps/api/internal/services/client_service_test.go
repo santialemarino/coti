@@ -12,6 +12,10 @@ import (
 	"github.com/santialemarino/coti/apps/api/internal/repository"
 )
 
+func (f *fakeClientProfiles) CanDelete(context.Context, repository.Querier, uuid.UUID, uuid.UUID) (bool, error) {
+	return true, nil
+}
+
 type fakeClientProfiles struct {
 	requestContact    domain.ClientContactHints
 	clients           map[uuid.UUID]domain.Client

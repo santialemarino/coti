@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { MailIcon, PhoneIcon, UserRoundIcon } from 'lucide-react';
+import { ActivityIcon, MailIcon, PhoneIcon, UserRoundIcon } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 
 import {
   Badge,
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   CardTitle,
   InlineLink,
@@ -22,12 +21,13 @@ import {
 } from '@repo/ui/components';
 import { PageHeader } from '@/app/(protected)/_components/page-header';
 import { PageShell } from '@/app/(protected)/_components/page-shell';
-import { ClientDeleteDialog } from '@/app/(protected)/clients/[id]/_components/client-delete-dialog';
+import { ClientActionsMenu } from '@/app/(protected)/clients/[id]/_components/client-actions-menu';
+import { ClientCompletion } from '@/app/(protected)/clients/[id]/_components/client-completion';
 import { ClientFiscalForm } from '@/app/(protected)/clients/[id]/_components/client-fiscal-form';
 import { ClientNameEditor } from '@/app/(protected)/clients/[id]/_components/client-name-editor';
-import { ClientRegistrationLink } from '@/app/(protected)/clients/[id]/_components/client-registration-link';
 import { ClientTagEditor } from '@/app/(protected)/clients/[id]/_components/client-tag-editor';
 import { BackLink } from '@/components/back-link';
+import { ClientActivityList } from '@/components/client-activity-list';
 import { ClientMergeDialog } from '@/components/client-merge-dialog';
 import { ClientNotesEditor } from '@/components/client-notes-editor';
 import { ROUTES } from '@/config/routes';
@@ -96,74 +96,101 @@ export default async function ClientProfilePage({ params }: { params: Promise<{ 
           title={name}
           description={t(fiscal ? 'profile.description' : 'profile.descriptionWithoutFiscal')}
           actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {!registered &&
-              (profile.client.originChannel === 'WHATSAPP' ||
-                profile.client.originChannel === 'EMAIL') ? (
-                <Badge tone="neutral">{t('provisionalProfile')}</Badge>
-              ) : null}
+            <>
+              <Badge tone={registered ? 'success' : 'neutral'}>
+                {t(registered ? 'profile.withAccount' : 'provisionalProfile')}
+              </Badge>
               <Badge tone="success">{t('salesCount', { total: profile.sales.length })}</Badge>
-            </div>
+              <ClientMergeDialog
+                clientId={id}
+                name={name}
+                taxId={profile.client.taxId ?? null}
+                size="sm"
+              />
+              <ClientActionsMenu
+                clientId={id}
+                name={name}
+                phone={profile.client.phone}
+                email={profile.client.email}
+                canDelete={
+                  session?.role === ADMIN_ROLE && !registered && profile.deletable === true
+                }
+              />
+            </>
           }
         />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <Card>
-          <CardHeader className="flex-row items-center gap-x-2">
-            <UserRoundIcon aria-hidden="true" className="size-4 text-foreground-muted" />
-            <CardTitle>{t('profile.contactTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-y-4">
-            <ClientNameEditor clientId={id} name={profile.client.name} registered={registered} />
-            <div className="flex items-start gap-x-3">
-              <PhoneIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
-              <div className="flex flex-col gap-y-0.5">
-                <span className="text-paragraph-xs text-foreground-muted">
-                  {t('profile.phone')}
-                </span>
-                <span className="text-paragraph-sm text-foreground">
-                  {profile.client.phone ?? t('profile.notRegistered')}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-start gap-x-3">
-              <MailIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
-              <div className="flex min-w-0 flex-col gap-y-0.5">
-                <span className="text-paragraph-xs text-foreground-muted">
-                  {t('profile.email')}
-                </span>
-                <span className="break-all text-paragraph-sm text-foreground">
-                  {profile.client.email ?? t('profile.notRegistered')}
-                </span>
-              </div>
-            </div>
-            <ClientNotesEditor clientId={id} name={name} notes={profile.client.notes} />
-          </CardContent>
-          <CardFooter className="flex flex-wrap pt-4 gap-2 border-t border-border">
-            <ClientRegistrationLink
-              clientId={id}
-              phone={profile.client.phone}
-              email={profile.client.email}
-            />
-            <ClientMergeDialog clientId={id} name={name} taxId={profile.client.taxId ?? null} />
-            {session?.role === ADMIN_ROLE && !registered ? (
-              <ClientDeleteDialog
-                clientId={id}
-                name={name}
-                variant="ghost"
-                className="ml-auto hover:bg-danger-subtle hover:text-danger-foreground active:bg-danger-border focus-visible:border-danger focus-visible:ring-danger/40 text-danger-foreground"
-              />
-            ) : null}
-          </CardFooter>
-        </Card>
-
-        <ClientTagEditor
-          clientId={profile.client.id}
-          initialTags={profile.tags}
-          excludedTags={profile.excludedTags ?? []}
-          initialAvailable={availableTags}
+      {!registered ? (
+        <ClientCompletion
+          namePending={profile.namePending}
+          hasEmail={Boolean(profile.client.email)}
+          hasPhone={Boolean(profile.client.phone)}
+          editNameId="client-name-edit"
         />
+      ) : null}
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader className="flex-row items-center gap-x-2">
+              <UserRoundIcon aria-hidden="true" className="size-4 text-foreground-muted" />
+              <CardTitle>{t('profile.contactTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-y-4">
+              <ClientNameEditor
+                clientId={id}
+                name={profile.client.name}
+                registered={registered}
+                editButtonId="client-name-edit"
+              />
+              <div className="flex items-start gap-x-3">
+                <PhoneIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
+                <div className="flex flex-col gap-y-0.5">
+                  <span className="text-paragraph-xs text-foreground-muted">
+                    {t('profile.phone')}
+                  </span>
+                  <span className="text-paragraph-sm text-foreground">
+                    {profile.client.phone ?? t('profile.notRegistered')}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-start gap-x-3">
+                <MailIcon aria-hidden="true" className="mt-0.5 size-4 text-foreground-subtle" />
+                <div className="flex min-w-0 flex-col gap-y-0.5">
+                  <span className="text-paragraph-xs text-foreground-muted">
+                    {t('profile.email')}
+                  </span>
+                  <span className="break-all text-paragraph-sm text-foreground">
+                    {profile.client.email ?? t('profile.notRegistered')}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <ClientNotesEditor clientId={id} name={name} notes={profile.client.notes} />
+            </CardContent>
+          </Card>
+        </div>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader className="flex-row items-center gap-x-2">
+              <ActivityIcon aria-hidden="true" className="size-4 text-foreground-muted" />
+              <CardTitle>{t('profile.activityTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ClientActivityList activity={profile.activity} />
+            </CardContent>
+          </Card>
+          <ClientTagEditor
+            clientId={id}
+            initialTags={profile.tags}
+            excludedTags={profile.excludedTags ?? []}
+            initialAvailable={availableTags}
+          />
+        </div>
       </div>
 
       {fiscal ? <ClientFiscalForm key={id} client={fiscal} /> : null}
