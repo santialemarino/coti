@@ -497,6 +497,7 @@ export function RfqDetailView({
       <HeightPresence show={Boolean(rfqStatus === 'SENT' && customerReply && quoteId && !archived)}>
         {rfqStatus === 'SENT' && customerReply && quoteId && !archived ? (
           <CustomerReplyCallout
+            revision={detail.revision ?? detail.rfq.revision}
             quoteId={quoteId}
             branchId={branchId}
             reference={reference}

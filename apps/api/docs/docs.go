@@ -10247,6 +10247,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.ReactivateQuoteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order revision reviewed by the seller",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10275,7 +10282,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED",
+                        "description": "QUOTE_NOT_REACTIVATABLE or QUOTE_ARCHIVED; ORDER_CHANGED if the revision is stale",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -10639,6 +10646,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.TransitionQuoteRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order revision reviewed by the seller",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10667,7 +10681,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote",
+                        "description": "QUOTE_NOT_DRAFT when the edge is not allowed, QUOTE_ARCHIVED on an archived quote; ORDER_CHANGED if the revision is stale",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }

@@ -145,7 +145,7 @@ func TestChangeReview_AReactivatedDraftCarriesTheSellersDiscounts(t *testing.T) 
 	if rec := e.do(t, request{method: http.MethodPost,
 		path:  "/v1/quotes/" + quote.quoteID.String() + "/reactivate",
 		token: admin, branch: quote.seed.tenant.BranchID.String(),
-		body: map[string]any{"mode": "EDIT"}}); rec.Code != http.StatusOK {
+		body: map[string]any{"mode": "EDIT"}, ifMatch: quoteIfMatch(t, e, quote.seed.tenant.AccountID, quote.quoteID)}); rec.Code != http.StatusOK {
 		t.Fatalf("reactivate: status = %d: %s", rec.Code, rec.Body)
 	}
 

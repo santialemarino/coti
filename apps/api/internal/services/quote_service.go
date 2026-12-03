@@ -488,6 +488,13 @@ var sellerTransitions = map[domain.QuoteStatus]map[domain.QuoteStatus]struct{}{
 func (s *QuoteService) Reactivate(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, mode domain.QuoteReactivationMode,
 ) (*domain.Quote, error) {
+	return s.ReactivateReviewed(ctx, tenant, quoteID, mode, domain.OrderReview{})
+}
+
+// ReactivateReviewed checks the order revision before applying a seller action.
+func (s *QuoteService) ReactivateReviewed(
+	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, mode domain.QuoteReactivationMode, review domain.OrderReview,
+) (*domain.Quote, error) {
 	if err := requireBranch(tenant, "a quote reactivation"); err != nil {
 		return nil, err
 	}
@@ -501,6 +508,9 @@ func (s *QuoteService) Reactivate(
 		quote, err := s.quotes.GetByIDForUpdate(ctx, q, tenant.AccountID, tenant.BranchID,
 			quoteID)
 		if err != nil {
+			return err
+		}
+		if err := checkOrderReview(ctx, q, s.quotes, *quote, review); err != nil {
 			return err
 		}
 		if quote.ArchivedAt != nil {
@@ -579,6 +589,13 @@ func (s *QuoteService) Reactivate(
 func (s *QuoteService) Transition(
 	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, to domain.QuoteStatus,
 ) (*domain.Quote, error) {
+	return s.TransitionReviewed(ctx, tenant, quoteID, to, domain.OrderReview{})
+}
+
+// TransitionReviewed checks the order revision before applying a seller action.
+func (s *QuoteService) TransitionReviewed(
+	ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID, to domain.QuoteStatus, review domain.OrderReview,
+) (*domain.Quote, error) {
 	if err := requireBranch(tenant, "a quote transition"); err != nil {
 		return nil, err
 	}
@@ -587,6 +604,9 @@ func (s *QuoteService) Transition(
 	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
 		quote, err := s.quotes.GetByIDForUpdate(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if err != nil {
+			return err
+		}
+		if err := checkOrderReview(ctx, q, s.quotes, *quote, review); err != nil {
 			return err
 		}
 		if quote.ArchivedAt != nil {

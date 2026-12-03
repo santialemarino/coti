@@ -133,6 +133,7 @@ export function QuoteDeliveryCard({
         {canAct ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <QuoteLifecycleActions
+              revision={detail.revision ?? detail.rfq.revision}
               quoteId={quote.id}
               branchId={detail.rfq.branch_id}
               status={quote.current_status}

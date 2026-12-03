@@ -24,6 +24,7 @@ function renderCallout(
   const view = render(
     <NextIntlClientProvider locale="es" messages={messages}>
       <CustomerReplyCallout
+        revision={42}
         quoteId={QUOTE_ID}
         branchId={BRANCH_ID}
         reference="#07"
@@ -53,7 +54,7 @@ describe('CustomerReplyCallout', () => {
     fireEvent.click(view.getByRole('button', { name: copy.accept }));
 
     await waitFor(() =>
-      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'ACCEPTED'),
+      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'ACCEPTED', 42),
     );
     expect(onChanged).toHaveBeenCalled();
   });
@@ -67,7 +68,7 @@ describe('CustomerReplyCallout', () => {
     fireEvent.click(view.getByRole('button', { name: copy.reject }));
 
     await waitFor(() =>
-      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'REJECTED'),
+      expect(transitionQuote).toHaveBeenCalledWith(QUOTE_ID, BRANCH_ID, 'REJECTED', 42),
     );
     expect(view.queryByRole('dialog')).toBeNull();
   });
