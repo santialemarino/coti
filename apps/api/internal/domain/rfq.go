@@ -95,6 +95,7 @@ type RfqCreation struct {
 // Backoffice list view. The display status merges rfq.status and quote.current_status
 // into a single timeline the UI can render.
 type RfqListItem struct {
+	Revision       int64
 	ID             uuid.UUID
 	ClientID       *uuid.UUID
 	ClientLabel    *string // display name: ficha client name when set, else rfq.client_label.

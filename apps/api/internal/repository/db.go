@@ -91,11 +91,20 @@ func (db *DB) Ping(ctx context.Context) error {
 // It has to be a transaction: the GUC is transaction-scoped, so a bare pool query would
 // run outside it, match no policy, and silently read zero rows.
 func (db *TenantDB) InTenantTx(ctx context.Context, tenant domain.Tenant, fn func(Querier) error) error {
+	return db.inTenantTx(ctx, tenant, pgx.TxOptions{}, fn)
+}
+
+// InTenantReadTx reads a tenant projection from one stable database snapshot.
+func (db *TenantDB) InTenantReadTx(ctx context.Context, tenant domain.Tenant, fn func(Querier) error) error {
+	return db.inTenantTx(ctx, tenant, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+}
+
+func (db *TenantDB) inTenantTx(ctx context.Context, tenant domain.Tenant, opts pgx.TxOptions, fn func(Querier) error) error {
 	if tenant.AccountID == uuid.Nil {
 		return domain.ErrNoTenantContext
 	}
 
-	tx, err := db.app.Begin(ctx)
+	tx, err := db.app.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}

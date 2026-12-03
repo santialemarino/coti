@@ -52,6 +52,7 @@ type quoteDraftRepository interface {
 	GetByID(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.Quote, error)
 	ClaimForEdit(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.Quote, error)
 	GetCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error)
+	ReadCurrentVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID) (*domain.QuoteVersion, error)
 	GetPreviousVersion(ctx context.Context, q repository.Querier, accountID, branchID, quoteID uuid.UUID, versionNumber int) (*domain.QuoteVersion, error)
 	ListItems(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID) ([]domain.QuoteItem, error)
 	ListItemsWithProduct(ctx context.Context, q repository.Querier, accountID, versionID uuid.UUID) ([]domain.QuoteItem, error)
@@ -126,7 +127,8 @@ type rfqPublicContactReader interface {
 }
 
 type rfqPublicAttachmentLinks interface {
-	List(context.Context, domain.Tenant, uuid.UUID) ([]domain.AttachmentLink, error)
+	readForLinks(context.Context, repository.Querier, domain.Tenant, uuid.UUID) ([]domain.RFQAttachment, error)
+	signLinks(context.Context, []domain.RFQAttachment) ([]domain.AttachmentLink, error)
 }
 
 // rfqChannelReader is the channel validation surface the RFQ flow needs.
@@ -195,13 +197,18 @@ type handlerDecisionReader interface {
 		versionID uuid.UUID) (*domain.HandlerDecisionNote, error)
 }
 
+type rfqTxRunner interface {
+	tenantTxRunner
+	InTenantReadTx(context.Context, domain.Tenant, func(repository.Querier) error) error
+}
+
 // RFQService owns the text RFQ pipeline up to a seller-reviewable quote draft, and the manual
 // entry flow.
 type RFQService struct {
 	autoQuoter interface {
 		TryAutoQuote(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (*domain.PricedQuote, error)
 	}
-	db                  tenantTxRunner
+	db                  rfqTxRunner
 	rfqs                rfqRepository
 	quotes              quoteDraftRepository
 	discounts           quoteDiscountRepository
@@ -366,7 +373,7 @@ func (s *RFQService) WithInvoicingEnvironment(env domain.ARCAEnvironment) *RFQSe
 
 // NewRFQService builds an RFQService.
 func NewRFQService(
-	db tenantTxRunner, rfqs rfqRepository, quotes quoteDraftRepository,
+	db rfqTxRunner, rfqs rfqRepository, quotes quoteDraftRepository,
 	sends quoteSendTracker, generations quoteAIGenerationRepository,
 	channels rfqChannelReader, sellers sellerReach,
 	extractor domain.RFQExtractor, matcher rfqLineMatcher,
@@ -403,7 +410,8 @@ func (s *RFQService) List(
 // GetDetail returns the full detail of one RFQ including its quote, items, and alternatives.
 func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID uuid.UUID) (*domain.RfqDetail, error) {
 	var detail *domain.RfqDetail
-	if err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	var publicFiles []domain.RFQAttachment
+	if err := s.db.InTenantReadTx(ctx, tenant, func(q repository.Querier) error {
 		rfq, rfqErr := s.rfqs.GetByRFQID(ctx, q, tenant, rfqID, s.invoicingEnv, s.cfg.QueueStaleAfter)
 		if rfqErr != nil {
 			return rfqErr
@@ -432,6 +440,14 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 				return err
 			}
 			detail.PublicContact = contact
+			if contact != nil && s.publicAttachments != nil {
+				scope := tenant
+				scope.BranchID = rfq.BranchID
+				publicFiles, err = s.publicAttachments.readForLinks(ctx, q, scope, rfqID)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		if s.inboundMessages != nil && rfq.Channel == strings.ToLower(string(domain.ChannelTypeWhatsApp)) {
 			senderID, senderErr := s.inboundMessages.FindSenderIDByRFQID(ctx, q, tenant.AccountID,
@@ -528,7 +544,7 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 		}
 
 		if quote.CurrentVersionID != nil {
-			version, versionErr := s.quotes.GetCurrentVersion(ctx, q, tenant.AccountID,
+			version, versionErr := s.quotes.ReadCurrentVersion(ctx, q, tenant.AccountID,
 				quote.BranchID, quote.ID)
 			if versionErr != nil && !errors.Is(versionErr, domain.ErrNotFound) {
 				return versionErr
@@ -598,9 +614,7 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 		return nil, err
 	}
 	if detail.PublicContact != nil && s.publicAttachments != nil {
-		scope := tenant
-		scope.BranchID = detail.Rfq.BranchID
-		files, err := s.publicAttachments.List(ctx, scope, rfqID)
+		files, err := s.publicAttachments.signLinks(ctx, publicFiles)
 		if err != nil {
 			return nil, err
 		}

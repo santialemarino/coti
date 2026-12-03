@@ -17854,6 +17854,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/dto.QuoteStatusChangeResponse"
                     }
                 },
+                "revision": {
+                    "type": "integer"
+                },
                 "rfq": {
                     "$ref": "#/definitions/dto.RfqListItemResponse"
                 },
@@ -17961,6 +17964,9 @@ const docTemplate = `{
                 },
                 "review_count": {
                     "description": "ReviewCount is how many of the current version's lines matching left for the seller.",
+                    "type": "integer"
+                },
+                "revision": {
                     "type": "integer"
                 },
                 "sale_complete": {
