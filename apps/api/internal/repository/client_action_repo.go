@@ -61,12 +61,7 @@ func (r *ClientActionRepository) GetBySend(ctx context.Context, q Querier, accou
 		accountID, sendID))
 }
 
-// ListByQuote loads every customer response the seller did not undo on a branch-scoped quote,
-// oldest first, each with when a reactivation reopened it. The version number comes from the
-// version the action pinned, not from the current one.
-func (r *ClientActionRepository) ListByQuote(ctx context.Context, q Querier, accountID, branchID,
-	quoteID uuid.UUID) ([]domain.ClientAction, error) {
-	rows, err := q.Query(ctx, `SELECT `+clientActionColumns+`, version.version_number,
+const clientActionsByQuoteSQL = `SELECT ` + clientActionColumns + `, version.version_number,
 		  (SELECT min(change.changed_at) FROM quote_status_change change
 		   WHERE change.account_id = action.account_id AND change.quote_id = quote.id
 		     AND change.previous_status IN ('ACCEPTED', 'REJECTED')
@@ -78,10 +73,21 @@ func (r *ClientActionRepository) ListByQuote(ctx context.Context, q Querier, acc
 		JOIN quote ON quote.account_id = action.account_id AND quote.id = version.quote_id
 		WHERE quote.account_id = $1 AND quote.branch_id = $2 AND quote.id = $3
 		  AND action.revoked_at IS NULL
-		ORDER BY action.created_at, action.id`, accountID, branchID, quoteID)
+		ORDER BY action.created_at, action.id`
+
+// ListByQuote loads every customer response the seller did not undo on a branch-scoped quote,
+// oldest first, each with when a reactivation reopened it. The version number comes from the
+// version the action pinned, not from the current one.
+func (r *ClientActionRepository) ListByQuote(ctx context.Context, q Querier, accountID, branchID,
+	quoteID uuid.UUID) ([]domain.ClientAction, error) {
+	rows, err := q.Query(ctx, clientActionsByQuoteSQL, accountID, branchID, quoteID)
 	if err != nil {
 		return nil, err
 	}
+	return scanClientActions(rows)
+}
+
+func scanClientActions(rows pgx.Rows) ([]domain.ClientAction, error) {
 	defer rows.Close()
 	actions := make([]domain.ClientAction, 0)
 	for rows.Next() {

@@ -220,6 +220,7 @@ func newEnvWithRFQProviders(
 		channelRepo, repository.NewUserRepository(),
 		extractor,
 		services.NewCatalogMatchService(catalogSearchService, cfg.Catalog), quiet, cfg.RFQ).
+		WithDetailReader(repository.NewRFQDetailRepository()).
 		WithDiscounts(quoteDiscountRepo).
 		WithPromotions(promotionRepo).
 		WithPrices(repository.NewProductPriceRepository()).

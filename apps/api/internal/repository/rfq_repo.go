@@ -45,16 +45,16 @@ func (r *RFQRepository) Create(
 		in.WorkType, in.ClientLabel))
 }
 
+const rfqByIDSQL = `SELECT ` + rfqColumns + `
+		   FROM rfq
+		  WHERE account_id = $1 AND branch_id = $2 AND id = $3`
+
 // GetByID loads one RFQ row, scoped to its account and branch. The sweep needs the row itself
 // rather than the list projection, whose merged status answers for the quote when there is one.
 func (r *RFQRepository) GetByID(
 	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
 ) (*domain.RFQ, error) {
-	return scanRFQ(q.QueryRow(ctx,
-		`SELECT `+rfqColumns+`
-		   FROM rfq
-		  WHERE account_id = $1 AND branch_id = $2 AND id = $3`,
-		accountID, branchID, rfqID))
+	return scanRFQ(q.QueryRow(ctx, rfqByIDSQL, accountID, branchID, rfqID))
 }
 
 // UpdateStatus writes the RFQ status cache and returns the stored row.
@@ -136,21 +136,25 @@ func (r *RFQRepository) AppendStatusChange(
 		accountID, rfqID, previousStatus, newStatus, userID))
 }
 
-// ListStatusChanges loads the RFQ transition log for one branch-scoped request.
-func (r *RFQRepository) ListStatusChanges(
-	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
-) ([]domain.RFQStatusChange, error) {
-	rows, err := q.Query(ctx,
-		`SELECT change.id, change.account_id, change.rfq_id, change.previous_status,
+const rfqStatusChangesSQL = `SELECT change.id, change.account_id, change.rfq_id, change.previous_status,
 		        change.new_status, change.user_id, change.changed_at, change.created_at
 		 FROM rfq_status_change change
 		 JOIN rfq ON rfq.account_id = change.account_id AND rfq.id = change.rfq_id
 		 WHERE change.account_id = $1 AND rfq.branch_id = $2 AND change.rfq_id = $3
-		 ORDER BY change.changed_at, change.created_at, change.id`,
-		accountID, branchID, rfqID)
+		 ORDER BY change.changed_at, change.created_at, change.id`
+
+// ListStatusChanges loads the RFQ transition log for one branch-scoped request.
+func (r *RFQRepository) ListStatusChanges(
+	ctx context.Context, q Querier, accountID, branchID, rfqID uuid.UUID,
+) ([]domain.RFQStatusChange, error) {
+	rows, err := q.Query(ctx, rfqStatusChangesSQL, accountID, branchID, rfqID)
 	if err != nil {
 		return nil, err
 	}
+	return scanRFQStatusChanges(rows)
+}
+
+func scanRFQStatusChanges(rows pgx.Rows) ([]domain.RFQStatusChange, error) {
 	defer rows.Close()
 
 	changes := make([]domain.RFQStatusChange, 0)

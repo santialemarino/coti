@@ -209,6 +209,7 @@ type RFQService struct {
 		TryAutoQuote(context.Context, repository.Querier, domain.Tenant, uuid.UUID) (*domain.PricedQuote, error)
 	}
 	db                  rfqTxRunner
+	detailReader        rfqDetailReader
 	rfqs                rfqRepository
 	quotes              quoteDraftRepository
 	discounts           quoteDiscountRepository
@@ -417,21 +418,16 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			return rfqErr
 		}
 
-		quote, quoteErr := s.quotes.GetByRFQID(ctx, q, tenant.AccountID, rfqID)
-		if quoteErr != nil && !errors.Is(quoteErr, domain.ErrNotFound) {
-			return quoteErr
-		}
-
-		source, err := s.rfqs.GetByID(ctx, q, tenant.AccountID, rfq.BranchID, rfqID)
-		if err != nil {
+		detail = &domain.RfqDetail{Rfq: *rfq}
+		if err := s.readDetailHeader(ctx, q, tenant, detail); err != nil {
 			return err
 		}
-		detail = &domain.RfqDetail{Rfq: *rfq, OriginalText: source.RawText}
+		var err error
 		if detail.NameSuggestion, err = s.nameSuggestion(ctx, q, tenant, rfq.BranchID, rfqID); err != nil {
 			return err
 		}
 		// A file order's text only names the file, which the seller already sees in the list.
-		if source.RawText != nil && strings.HasPrefix(*source.RawText, fileOrderPlaceholderPrefix) {
+		if detail.OriginalText != nil && strings.HasPrefix(*detail.OriginalText, fileOrderPlaceholderPrefix) {
 			detail.OriginalText = nil
 		}
 		if s.publicContacts != nil && rfq.Channel == strings.ToLower(string(domain.ChannelTypeWebApp)) {
@@ -483,18 +479,11 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			}
 		}
 
-		rfqChanges, rfqChangesErr := s.rfqs.ListStatusChanges(ctx, q, tenant.AccountID,
-			rfq.BranchID, rfqID)
-		if rfqChangesErr != nil {
-			return rfqChangesErr
-		}
-		detail.RFQStatusChanges = rfqChanges
-
+		quote := detail.Quote
 		if quote == nil {
 			return nil
 		}
 
-		detail.Quote = quote
 		if s.orderChoices != nil && quote.ArchivedAt == nil {
 			choiceTenant := tenant
 			choiceTenant.BranchID = quote.BranchID
@@ -505,97 +494,41 @@ func (s *RFQService) GetDetail(ctx context.Context, tenant domain.Tenant, rfqID 
 			detail.OrderChoice = choice
 		}
 
-		quoteChanges, quoteChangesErr := s.quotes.ListStatusChanges(ctx, q, tenant.AccountID,
-			quote.BranchID, quote.ID)
-		if quoteChangesErr != nil {
-			return quoteChangesErr
+		if err := s.readQuoteDetail(ctx, q, tenant, detail); err != nil {
+			return err
 		}
-		detail.QuoteStatusChanges = quoteChanges
-
 		if s.sends != nil {
-			deliveries, deliveryErr := s.sends.ListByQuote(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if deliveryErr != nil {
-				return deliveryErr
-			}
 			if s.customerPortal.hostnames != nil {
 				base, err := s.customerPortal.base(ctx, q, tenant.AccountID)
 				if err != nil {
 					return err
 				}
-				for i := range deliveries {
+				for i := range detail.Deliveries {
 					if base != "" {
-						deliveries[i].PublicURL = customerQuoteURL(base, deliveries[i].PublicToken)
+						detail.Deliveries[i].PublicURL = customerQuoteURL(base, detail.Deliveries[i].PublicToken)
 					}
 				}
 			} else {
-				s.decorateDeliveryURLs(deliveries)
+				s.decorateDeliveryURLs(detail.Deliveries)
 			}
-			detail.Deliveries = deliveries
 		}
-
-		if s.clientActions != nil {
-			actions, actionsErr := s.clientActions.ListByQuote(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if actionsErr != nil {
-				return actionsErr
+		if version := detail.Version; version != nil {
+			items, alternatives := detail.Items, detail.Alternatives
+			detail.BoughtProductIDs, err = s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
+			if err != nil {
+				return err
 			}
-			detail.ClientActions = actions
-		}
-
-		if quote.CurrentVersionID != nil {
-			version, versionErr := s.quotes.ReadCurrentVersion(ctx, q, tenant.AccountID,
-				quote.BranchID, quote.ID)
-			if versionErr != nil && !errors.Is(versionErr, domain.ErrNotFound) {
-				return versionErr
+			detail.LearnedItems, err = s.learnedItems(ctx, q, tenant.AccountID, items)
+			if err != nil {
+				return err
 			}
-			if version != nil {
-				detail.Version = version
-
-				items, itemsErr := s.quotes.ListItemsWithProduct(ctx, q, tenant.AccountID, version.ID)
-				if itemsErr != nil {
-					return itemsErr
+			if s.discounts != nil {
+				if err := s.attachDiscountItemIDs(ctx, q, tenant.AccountID, version.ID, detail.Discounts); err != nil {
+					return err
 				}
-				detail.Items = items
-
-				itemIDs := make([]uuid.UUID, 0, len(items))
-				for _, item := range items {
-					itemIDs = append(itemIDs, item.ID)
-				}
-				alternatives, altErr := s.quotes.ListAlternativesByItemIDs(ctx, q,
-					tenant.AccountID, itemIDs)
-				if altErr != nil {
-					return altErr
-				}
-				detail.Alternatives = alternatives
-				bought, boughtErr := s.boughtProducts(ctx, q, tenant, quote, items, alternatives)
-				if boughtErr != nil {
-					return boughtErr
-				}
-				detail.BoughtProductIDs = bought
-				learned, learnedErr := s.learnedItems(ctx, q, tenant.AccountID, items)
-				if learnedErr != nil {
-					return learnedErr
-				}
-				detail.LearnedItems = learned
-
-				detail.Discounts = []domain.QuoteDiscount{}
-				if s.discounts != nil {
-					discounts, discountErr := s.discounts.ListByVersionID(ctx, q,
-						tenant.AccountID, version.ID)
-					if discountErr != nil {
-						return discountErr
-					}
-					detail.Discounts = discounts
-					if linkErr := s.attachDiscountItemIDs(ctx, q, tenant.AccountID,
-						version.ID, detail.Discounts); linkErr != nil {
-						return linkErr
-					}
-					if quote.CurrentStatus == domain.QuoteStatusChangeRequested && !version.IsImmutable {
-						if buildErr := s.buildChangeRequestDiff(ctx, q, tenant,
-							quote, version, items, discounts, detail); buildErr != nil {
-							return buildErr
-						}
+				if quote.CurrentStatus == domain.QuoteStatusChangeRequested && !version.IsImmutable {
+					if err := s.buildChangeRequestDiff(ctx, q, tenant, quote, version, items, detail.Discounts, detail); err != nil {
+						return err
 					}
 				}
 			}
