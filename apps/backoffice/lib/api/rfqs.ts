@@ -36,6 +36,9 @@ export interface RfqRecord {
   quoteNumber: number | null;
   client: string;
   createdAt: string;
+  waitingSince: string;
+  lastActivityAt: string;
+  stale: boolean;
   channel: RfqChannel;
   seller: string;
   // The resolved seller user id; null when the quote has none assigned yet.
@@ -112,6 +115,9 @@ export interface RfqListItem {
   quote_number: number | null;
   client: string | null;
   created_at: string;
+  waiting_since: string;
+  last_activity_at: string;
+  stale: boolean;
   channel: string;
   seller_id: string | null;
   seller: string;
@@ -148,6 +154,9 @@ export function mapListItem(item: RfqListItem): RfqRecord {
     quoteNumber: item.quote_number,
     client: item.client ?? '',
     createdAt: item.created_at,
+    waitingSince: item.waiting_since,
+    lastActivityAt: item.last_activity_at,
+    stale: item.stale,
     channel: item.channel as RfqChannel,
     seller: item.seller,
     sellerId: item.seller_id,

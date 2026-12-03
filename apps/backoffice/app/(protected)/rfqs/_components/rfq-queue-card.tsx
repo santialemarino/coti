@@ -23,6 +23,8 @@ import { usePendingRouter } from '@/hooks/use-pending-router';
 import { formatRfqReference, type RfqRecord } from '@/lib/api/rfqs';
 import { useFormatters } from '@/lib/i18n/formatters';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 interface RfqQueueCardProps {
   rfq: RfqRecord;
   active: boolean;
@@ -64,6 +66,8 @@ export function RfqQueueCard({
   const heldAge =
     rfq.unreadHeldMaterialAt && now !== null ? elapsedSince(rfq.unreadHeldMaterialAt, now) : null;
   const age = now === null ? null : elapsedSince(rfq.createdAt, now);
+  const inactiveDays =
+    now === null ? null : Math.max(0, Math.floor((now - Date.parse(rfq.lastActivityAt)) / DAY_MS));
   const sent = rfq.status === 'SENT' && !behind && now !== null;
   const seen = sent && rfq.viewedAt && now !== null ? elapsedSince(rfq.viewedAt, now) : null;
   const expiry = sent && now !== null ? expiryUrgency(rfq.expiresAt ?? null, now) : null;
@@ -112,6 +116,16 @@ export function RfqQueueCard({
             ) : null,
           ]}
         />
+        {rfq.stale ? (
+          <span
+            className={cn(
+              'text-paragraph-xs',
+              active ? 'text-accent-foreground' : 'text-foreground-subtle',
+            )}
+          >
+            {inactiveDays === null ? '\u00a0' : t('list.stale', { days: inactiveDays })}
+          </span>
+        ) : null}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
           {rfq.processing || rfq.status === 'RECEIVED' ? (
             <RfqStatusBadge status={rfq.status} processing={rfq.processing} size="sm" />
@@ -163,7 +177,7 @@ export function RfqQueueCard({
           ) : null}
         </span>
         {step ? <span aria-hidden="true" className="h-8 shrink-0" /> : null}
-        {stacked ? (
+        {stacked && rfq.status !== 'RECEIVED' ? (
           <span className="sr-only">{t('list.groups.stackHint', { count: stackCount })}</span>
         ) : null}
       </button>

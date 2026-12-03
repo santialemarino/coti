@@ -72,6 +72,7 @@ type UpdateClientNotesRequest struct {
 
 // ClientProfileResponse is returned by GET /v1/clients/:clientId.
 type ClientProfileResponse struct {
+	Deletable    bool                   `json:"deletable"`
 	NamePending  bool                   `json:"name_pending"`
 	Activity     ClientActivityResponse `json:"activity"`
 	ExcludedTags []ClientTagResponse    `json:"excluded_tags"`

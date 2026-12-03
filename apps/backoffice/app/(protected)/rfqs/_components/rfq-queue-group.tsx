@@ -74,6 +74,8 @@ export function RfqQueueGroup({
   const listId = useId();
 
   const { stack, records } = group;
+  const count = records.filter((record) => !record.stale).length;
+  const showCount = stack !== 'RECEIVED';
   const foldsAway = FOLDED_STACKS.has(stack);
   const stackable = !foldsAway && records.length > 1;
   const stacked = stackable && !expanded;
@@ -100,7 +102,7 @@ export function RfqQueueGroup({
             className={cn('size-1.5 shrink-0 rounded-full', STACK_DOT[stack])}
           />
           {label}
-          <span className="text-foreground-subtle tabular-nums">{records.length}</span>
+          {showCount ? <span className="text-foreground-subtle tabular-nums">{count}</span> : null}
         </h3>
         {stackable || foldsAway ? (
           <button
@@ -164,7 +166,7 @@ export function RfqQueueGroup({
                 <RfqQueueCard
                   rfq={rfq}
                   active={rfq.id === activeRfqId}
-                  stackCount={stacked && index === 0 ? records.length : undefined}
+                  stackCount={stacked && index === 0 ? count : undefined}
                   behind={behind}
                   onExpand={onToggle}
                   onClosingStep={onClosingStep}

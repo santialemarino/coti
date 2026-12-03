@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ClientRegistrationLink } from '@/app/(protected)/clients/[id]/_components/client-registration-link';
+import { ClientActionsMenu } from '@/app/(protected)/clients/[id]/_components/client-actions-menu';
 import messages from '@/translations/es.json';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -26,12 +26,21 @@ function refuse(status: number, code?: string) {
 async function send() {
   const view = render(
     <NextIntlClientProvider locale="es" messages={messages}>
-      <ClientRegistrationLink clientId="c1" phone="+5491155550000" email="juan@example.test" />
+      <ClientActionsMenu
+        clientId="c1"
+        name="Juan"
+        phone="+5491155550000"
+        email="juan@example.test"
+        canDelete={false}
+      />
     </NextIntlClientProvider>,
   );
-  fireEvent.click(view.getByRole('button', { name: t.whatsapp }));
+  fireEvent.keyDown(view.getByRole('button', { name: 'Más acciones para Juan' }), { key: 'Enter' });
+  fireEvent.click(await view.findByRole('menuitem', { name: t.whatsapp }));
+  expect(await view.findByText(/5491155550000/)).toBeTruthy();
   fireEvent.click(await view.findByRole('button', { name: t.send }));
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  view.unmount();
 }
 
 beforeEach(() => vi.clearAllMocks());

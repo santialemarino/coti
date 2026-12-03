@@ -354,6 +354,7 @@ type ConfirmSuggestedRequest struct {
 
 // ConfirmSuggestedResponse is the lines that were settled.
 type ConfirmSuggestedResponse struct {
+	QuoteEditResponse
 	ItemIDs []uuid.UUID `json:"item_ids"`
 }
 
@@ -509,4 +510,29 @@ type AddQuoteItemRequest struct {
 // ArchiveFailedRFQRequest selects whether a failed source belongs in the archive.
 type ArchiveFailedRFQRequest struct {
 	Archived *bool `json:"archived" binding:"required"`
+}
+
+// QuoteEditResponse contains totals and lines from the transaction that changed them.
+type QuoteEditResponse struct {
+	Items     []QuoteItemResponse     `json:"items"`
+	Discounts []QuoteDiscountResponse `json:"discounts"`
+	Total     string                  `json:"total"`
+}
+
+// QuoteItemEditResponse includes the edited line and the recalculated quote.
+type QuoteItemEditResponse struct {
+	QuoteItemResponse
+	QuoteEditResponse
+}
+
+// QuoteDiscountEditResponse includes the changed discount and the recalculated quote.
+type QuoteDiscountEditResponse struct {
+	QuoteDiscountResponse
+	QuoteEditResponse
+}
+
+// QuoteDeleteEditResponse includes the recalculated quote after a deletion.
+type QuoteDeleteEditResponse struct {
+	OK bool `json:"ok"`
+	QuoteEditResponse
 }
