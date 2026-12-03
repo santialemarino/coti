@@ -109,6 +109,7 @@ func normalizePhrase(value string) string {
 // step, and returns the lines it settled. A line with no proposed product is left for the seller.
 func (s *RFQService) ConfirmSuggested(ctx context.Context, tenant domain.Tenant, quoteID uuid.UUID,
 	itemIDs []uuid.UUID,
+	projection ...*domain.QuoteEditSnapshot,
 ) ([]uuid.UUID, error) {
 	confirmer, ok := s.quotes.(suggestedLineConfirmer)
 	if !ok {
@@ -121,7 +122,7 @@ func (s *RFQService) ConfirmSuggested(ctx context.Context, tenant domain.Tenant,
 		return nil, fmt.Errorf("%w: no lines to confirm", domain.ErrInvalidInput)
 	}
 	var settled []uuid.UUID
-	err := s.db.InTenantTx(ctx, tenant, func(q repository.Querier) error {
+	err := s.editQuote(ctx, tenant, quoteID, projection, func(q repository.Querier) error {
 		quote, err := s.quotes.ClaimForEdit(ctx, q, tenant.AccountID, tenant.BranchID, quoteID)
 		if err != nil {
 			return err

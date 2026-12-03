@@ -997,10 +997,20 @@ definitions:
     type: object
   dto.ConfirmSuggestedResponse:
     properties:
+      discounts:
+        items:
+          $ref: '#/definitions/dto.QuoteDiscountResponse'
+        type: array
       item_ids:
         items:
           type: string
         type: array
+      items:
+        items:
+          $ref: '#/definitions/dto.QuoteItemResponse'
+        type: array
+      total:
+        type: string
     type: object
   dto.ConnectWhatsAppSignupRequest:
     properties:
@@ -2814,6 +2824,21 @@ definitions:
           $ref: '#/definitions/dto.ClientMatchResponse'
         type: array
     type: object
+  dto.QuoteDeleteEditResponse:
+    properties:
+      discounts:
+        items:
+          $ref: '#/definitions/dto.QuoteDiscountResponse'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/dto.QuoteItemResponse'
+        type: array
+      ok:
+        type: boolean
+      total:
+        type: string
+    type: object
   dto.QuoteDeliveryPresetResponse:
     properties:
       emails:
@@ -2853,6 +2878,49 @@ definitions:
       sent_at:
         type: string
       tracking_status:
+        type: string
+    type: object
+  dto.QuoteDiscountEditResponse:
+    properties:
+      action_type:
+        type: string
+      action_value:
+        type: string
+      amount:
+        type: string
+      condition_type:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      discounts:
+        items:
+          $ref: '#/definitions/dto.QuoteDiscountResponse'
+        type: array
+      id:
+        type: string
+      item_ids:
+        items:
+          type: string
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/dto.QuoteItemResponse'
+        type: array
+      origin:
+        type: string
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+      quote_version_id:
+        type: string
+      scope:
+        type: string
+      suppressed_by_seller:
+        type: boolean
+      total:
         type: string
     type: object
   dto.QuoteDiscountResponse:
@@ -2935,6 +3003,82 @@ definitions:
       type:
         type: string
       unit:
+        type: string
+    type: object
+  dto.QuoteItemEditResponse:
+    properties:
+      alternatives:
+        description: |-
+          Alternatives are the candidates a flagged line was decided from, best first. A decided line
+          carries none: there is nothing for the seller to choose between.
+        items:
+          $ref: '#/definitions/dto.QuoteItemAlternativeResponse'
+        type: array
+      confidence_level:
+        description: |-
+          ConfidenceLevel is how settled the match reads: HIGH, MEDIUM or LOW, or null when the line
+          was never scored because matching did not run or a person chose the product.
+        enum:
+        - HIGH
+        - MEDIUM
+        - LOW
+        type: string
+      confidence_score:
+        type: string
+      created_at:
+        type: string
+      discounts:
+        items:
+          $ref: '#/definitions/dto.QuoteDiscountResponse'
+        type: array
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/dto.QuoteItemResponse'
+        type: array
+      match_status:
+        type: string
+      min_price_snapshot:
+        type: string
+      pricing_unavailable:
+        description: |-
+          PricingUnavailable names a line that matched a product the branch cannot price. It is null
+          until the materials are accepted, because until then no line has been priced at all.
+        type: boolean
+      product_code:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      product_unit:
+        type: string
+      quantity:
+        type: string
+      quantity_rationale:
+        type: string
+      requested_description:
+        type: string
+      subtotal:
+        type: string
+      taught_by_seller:
+        description: |-
+          TaughtBySeller marks a line decided because a seller already resolved this exact wording to
+          its product.
+        type: boolean
+      total:
+        type: string
+      unit:
+        type: string
+      unit_mismatch:
+        description: |-
+          UnitMismatch marks a line asked for in a unit its product is not sold in, such as bags of a
+          product priced by the cubic metre, so its quantity needs the seller's conversion.
+        type: boolean
+      unit_price_snapshot:
+        type: string
+      version_id:
         type: string
     type: object
   dto.QuoteItemResponse:
@@ -10358,7 +10502,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/dto.QuoteDiscountResponse'
+            $ref: '#/definitions/dto.QuoteDiscountEditResponse'
         "400":
           description: Bad Request
           schema:
@@ -10406,7 +10550,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dto.SuccessResponse'
+            $ref: '#/definitions/dto.QuoteDeleteEditResponse'
         "400":
           description: Bad Request
           schema:
@@ -10461,7 +10605,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dto.QuoteDiscountResponse'
+            $ref: '#/definitions/dto.QuoteDiscountEditResponse'
         "400":
           description: Bad Request
           schema:
@@ -10745,7 +10889,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/dto.QuoteItemResponse'
+            $ref: '#/definitions/dto.QuoteItemEditResponse'
         "400":
           description: Bad Request
           schema:
@@ -10797,7 +10941,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dto.SuccessResponse'
+            $ref: '#/definitions/dto.QuoteDeleteEditResponse'
         "401":
           description: Unauthorized
           schema:
@@ -10852,7 +10996,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dto.QuoteItemResponse'
+            $ref: '#/definitions/dto.QuoteItemEditResponse'
         "400":
           description: Bad Request
           schema:
