@@ -407,6 +407,7 @@
     "RECOMMENDATION_ECONOMY_PRICE_INVALID": "La alternativa económica debe tener un precio unitario menor al del producto cotizado.",
     "RECOMMENDATION_PREMIUM_PRICE_INVALID": "La alternativa premium debe tener un precio unitario mayor al del producto cotizado.",
     "RECOMMENDATION_PRICE_UNAVAILABLE": "Ese producto no está disponible o no tiene precio vigente en esta sucursal. Revisá su precio en Catálogo.",
+    "ORDER_CHANGED": "El pedido cambió mientras lo veías. Revisá los datos actualizados.",
     "QUOTE_NOT_SENDABLE": "La cotización cambió y esta versión ya no es la aprobada.",
     "QUOTE_ITEMS_UNRESOLVED": "Hay ítems sin producto confirmado o sin precio. Confirmalos o elegí el producto antes de enviar.",
     "QUOTE_ITEM_QUANTITY_MISSING": "Hay ítems sin cantidad. Completalas antes de aprobar los productos.",

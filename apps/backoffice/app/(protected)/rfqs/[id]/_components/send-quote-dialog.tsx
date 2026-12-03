@@ -126,8 +126,11 @@ export function SendQuoteDialog({
   const touched = useRef(false);
   const presetRequest = useRef(0);
   const presetKey = useRef<string | null>(null);
+  const presetClientId = useRef<string | null>(null);
   const associationResolved = useRef(false);
   const templateRequest = useRef(0);
+  const reviewedOrder = useRef<{ revision: number; versionId: string } | undefined>(undefined);
+  const keepDestinations = useRef(false);
   const sendAttempt = useRef<{ payload: string; key: string } | null>(null);
   const followup = mode === 'FOLLOWUP';
   const quoteId = detail.quote?.id ?? null;
@@ -198,7 +201,8 @@ export function SendQuoteDialog({
     if (presetKey.current === key) return;
     presetKey.current = key;
     const request = ++presetRequest.current;
-    touched.current = false;
+    if (presetClientId.current !== chosenClientId) touched.current = false;
+    presetClientId.current = chosenClientId;
     setPreset(null);
     fetchDeliveryPreset(quoteId, branchId, mode, chosenClientId)
       .then((next) => {
@@ -238,6 +242,15 @@ export function SendQuoteDialog({
     ++presetRequest.current;
     const request = ++templateRequest.current;
     if (next) {
+      const revision = detail.revision ?? detail.rfq.revision;
+      const versionId = detail.version?.id;
+      reviewedOrder.current =
+        revision !== undefined && versionId ? { revision, versionId } : undefined;
+      if (keepDestinations.current) {
+        keepDestinations.current = false;
+        setOpen(true);
+        return;
+      }
       touched.current = false;
       associationResolved.current = false;
       presetKey.current = null;
@@ -282,16 +295,27 @@ export function SendQuoteDialog({
         clientAssociation: mode === 'FIRST' ? (clientSelection ?? undefined) : undefined,
         ...(followup ? { followupMessage: draft.trim() } : {}),
       };
-      const payload = JSON.stringify(body);
+      const review = reviewedOrder.current;
+      const payload = JSON.stringify({ body, review });
       const key =
         sendAttempt.current?.payload === payload ? sendAttempt.current.key : crypto.randomUUID();
       sendAttempt.current = { payload, key };
-      const result = await sendQuote(quoteId, branchId, body, key);
+      const result = review
+        ? await sendQuote(quoteId, branchId, body, key, review)
+        : await sendQuote(quoteId, branchId, body, key);
       reportOutcome(result.deliveries);
       setOpen(false);
       await onSent();
     } catch (error) {
-      toast.error(message(errorCodeOf(error)));
+      const code = errorCodeOf(error);
+      toast.error(message(code));
+      if (code === 'ORDER_CHANGED') {
+        keepDestinations.current = true;
+        touched.current = true;
+        sendAttempt.current = null;
+        setOpen(false);
+        await onSent();
+      }
     } finally {
       setSending(false);
     }

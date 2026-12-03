@@ -93,6 +93,7 @@ export const API_ERROR_CODES = [
   'SIGNUP_INVITE_EXPIRED',
   'INTERNAL',
   'UNREACHABLE',
+  'ORDER_CHANGED',
   'SESSION_EXPIRED',
 ] as const;
 

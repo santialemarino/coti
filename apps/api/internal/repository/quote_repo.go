@@ -121,6 +121,17 @@ func (r *QuoteRepository) GetByVersionID(
 		accountID, versionID))
 }
 
+// LockOrderRevision locks the revision of a quote already scoped by its caller.
+func (r *QuoteRepository) LockOrderRevision(ctx context.Context, q Querier, accountID, rfqID uuid.UUID) (int64, error) {
+	var revision int64
+	err := q.QueryRow(ctx, `SELECT revision FROM rfq_revision WHERE account_id = $1 AND rfq_id = $2 FOR UPDATE`,
+		accountID, rfqID).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return revision, err
+}
+
 // GetByRFQID loads the quote associated with an RFQ, scoped to the account. Branch filtering
 // is not needed here because RFQ→quote is 1-to-1 and the RFQ already validated the branch.
 func (r *QuoteRepository) GetByRFQID(

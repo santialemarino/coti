@@ -266,6 +266,7 @@ func (h *QuoteHandler) DeliveryPreset(c *gin.Context) {
 //	@Param			X-Branch-Id	header		string				true	"Active branch"
 //	@Param			Idempotency-Key	header		string				true	"Delivery operation UUID"
 //	@Param			quoteId		path		string				true	"Quote id"
+//	@Param	If-Match	header	string	true	"Quoted revision the seller reviewed"
 //	@Param			request		body		dto.QuoteSendRequest	true	"Delivery destinations and validity"
 //	@Success		201			{object}	dto.QuoteSendResponse
 //	@Success		200			{object}	dto.QuoteSendResponse	"Idempotent replay"
@@ -302,8 +303,17 @@ func (h *QuoteHandler) Send(c *gin.Context) {
 	if request.EmailDelivery != nil {
 		email = &request.EmailDelivery.Address
 	}
+	if request.VersionID == nil || *request.VersionID == uuid.Nil {
+		Respond(c, domain.WithCode(domain.CodeOrderChanged, domain.ErrConflict))
+		return
+	}
+	review, err := orderReview(c, request.VersionID)
+	if err != nil {
+		RespondBindError(c, err)
+		return
+	}
 	result, err := h.delivery.Send(c.Request.Context(), tenant, quoteID,
-		domain.QuoteDeliveryInput{IdempotencyKey: key, Phone: request.RecipientPhone, ClientAssociation: fromSendClientRequest(request.ClientAssociation),
+		domain.QuoteDeliveryInput{Review: review, IdempotencyKey: key, Phone: request.RecipientPhone, ClientAssociation: fromSendClientRequest(request.ClientAssociation),
 			Email: email, ExpiryDays: request.ExpiryDays, Phones: request.RecipientPhones, Emails: request.RecipientEmails, OtherChannelsOnly: request.OtherChannelsOnly, FollowupMessage: request.FollowupMessage,
 			Mode: domain.QuoteDeliveryMode(request.Mode)})
 	if err != nil {

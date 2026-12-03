@@ -8,10 +8,14 @@ import { forwardToApi } from '@/lib/api/upstream';
 export async function POST(request: Request, { params }: { params: Promise<{ quoteId: string }> }) {
   const { quoteId } = await params;
   const idempotencyKey = request.headers.get('Idempotency-Key');
+  const revision = request.headers.get('If-Match');
   return forwardToApi(request, {
     path: `/v1/quotes/${quoteId}/sends`,
     method: 'POST',
     body: await request.text(),
-    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    headers: {
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      ...(revision ? { 'If-Match': revision } : {}),
+    },
   });
 }

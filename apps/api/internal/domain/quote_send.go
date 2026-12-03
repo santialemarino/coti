@@ -131,6 +131,7 @@ type QuoteSendOutcome struct {
 
 // QuoteDeliveryInput is the seller-approved delivery request.
 type QuoteDeliveryInput struct {
+	Review            OrderReview
 	Mode              QuoteDeliveryMode
 	Phones            []string
 	Emails            []string

@@ -3356,6 +3356,8 @@ definitions:
           type: string
         maxItems: 20
         type: array
+      version_id:
+        type: string
     type: object
   dto.QuoteSendResponse:
     properties:
@@ -11662,6 +11664,11 @@ paths:
       - description: Quote id
         in: path
         name: quoteId
+        required: true
+        type: string
+      - description: Quoted revision the seller reviewed
+        in: header
+        name: If-Match
         required: true
         type: string
       - description: Delivery destinations and validity

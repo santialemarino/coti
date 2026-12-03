@@ -7,6 +7,7 @@ import {
   getQuoteClientAssociation,
   renameClient,
 } from '@/lib/api/clients-client';
+import { ApiError } from '@/lib/api/errors';
 import type {
   QuoteDeliveryMode,
   QuoteDeliveryPreset,
@@ -236,6 +237,40 @@ async function submit(view: RenderResult) {
   );
   await waitFor(() => expect(sendQuote).toHaveBeenCalled());
 }
+
+it('keeps typed destinations while the seller reviews a newer revision', async () => {
+  const detail = makeDetail();
+  detail.quote!.client_id = client.id;
+  const onSent = vi.fn().mockResolvedValue(undefined);
+  const dialog = (revision: number) => (
+    <NextIntlClientProvider
+      locale="es"
+      messages={messages}
+      timeZone="America/Argentina/Buenos_Aires"
+    >
+      <SendQuoteDialog detail={{ ...detail, revision }} branchId={BRANCH_ID} onSent={onSent} />
+    </NextIntlClientProvider>
+  );
+  vi.mocked(sendQuote).mockRejectedValueOnce(new ApiError('ORDER_CHANGED', 409));
+  const view = render(dialog(4));
+  openDialog(view);
+  await ready(view);
+  fireEvent.click(view.getByRole('button', { name: copy.addEmail }));
+  fireEvent.change(view.getByLabelText(copy.addEmail), { target: { value: 'otro@example.test' } });
+  fireEvent.click(view.getByRole('button', { name: copy.add }));
+  await submit(view);
+  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+  expect(onSent).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(sendQuote).mock.calls[0]?.[4]).toEqual({ revision: 4, versionId: VERSION_ID });
+
+  view.rerender(dialog(5));
+  openDialog(view);
+  expect(await view.findByRole('button', { name: 'Quitar otro@example.test' })).toBeTruthy();
+  await submit(view);
+  await waitFor(() => expect(sendQuote).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(sendQuote).mock.calls[1]?.[2].recipientEmails).toContain('otro@example.test');
+  expect(vi.mocked(sendQuote).mock.calls[1]?.[4]).toEqual({ revision: 5, versionId: VERSION_ID });
+});
 
 describe('seller delivery destinations', () => {
   it('removes an added email directly in the send dialog', async () => {
