@@ -125,6 +125,7 @@ export function SendQuoteDialog({
   const touched = useRef(false);
   const presetRequest = useRef(0);
   const presetKey = useRef<string | null>(null);
+  const presetClientId = useRef<string | null>(null);
   const associationResolved = useRef(false);
   const templateRequest = useRef(0);
   const reviewedOrder = useRef<{ revision: number; versionId: string } | undefined>(undefined);
@@ -193,7 +194,8 @@ export function SendQuoteDialog({
     if (presetKey.current === key) return;
     presetKey.current = key;
     const request = ++presetRequest.current;
-    touched.current = false;
+    if (presetClientId.current !== chosenClientId) touched.current = false;
+    presetClientId.current = chosenClientId;
     setPreset(null);
     fetchDeliveryPreset(quoteId, branchId, mode, chosenClientId)
       .then((next) => {
