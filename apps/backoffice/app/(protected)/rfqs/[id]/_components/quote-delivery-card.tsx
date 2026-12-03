@@ -60,13 +60,20 @@ export function QuoteDeliveryCard({
     !!quote.expires_at &&
     Date.parse(quote.expires_at) <= now;
 
-  // The API orders deliveries newest-first, so the first live one is the link the client holds.
-  const liveDelivery = (detail.deliveries ?? []).find(
-    (delivery) =>
-      delivery.purpose !== 'FOLLOWUP' &&
-      LIVE_TRACKING_STATUSES.has(delivery.tracking_status) &&
-      delivery.public_url,
-  );
+  /*
+   * The API orders deliveries newest-first, so the first live one is the link the client holds. It is
+   * offered only while the order is live: past the offer's expiry the page only says it expired, and
+   * an archived order has nothing left to send or answer.
+   */
+  const liveDelivery = canAct
+    ? (detail.deliveries ?? []).find(
+        (delivery) =>
+          delivery.purpose !== 'FOLLOWUP' &&
+          LIVE_TRACKING_STATUSES.has(delivery.tracking_status) &&
+          delivery.public_url &&
+          !(now !== null && delivery.expires_at && Date.parse(delivery.expires_at) <= now),
+      )
+    : undefined;
 
   const lifecycleVisible =
     canAct &&
