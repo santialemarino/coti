@@ -795,7 +795,7 @@ func (s *stubRFQService) SplitAppended(context.Context, domain.Tenant, uuid.UUID
 	return nil, nil
 }
 
-func (s *stubRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID) ([]uuid.UUID, error) {
+func (s *stubRFQService) ConfirmSuggested(context.Context, domain.Tenant, uuid.UUID, []uuid.UUID, ...*domain.QuoteEditSnapshot) ([]uuid.UUID, error) {
 	return nil, nil
 }
 

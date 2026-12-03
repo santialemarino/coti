@@ -370,7 +370,7 @@ func toClientProfileResponse(profile domain.ClientProfile) dto.ClientProfileResp
 		OpenQuotes: profile.Activity.OpenQuotes, AcceptedCount: profile.Activity.AcceptedCount,
 		LastAcceptedAt: profile.Activity.LastAcceptedAt, AverageTicket: profile.Activity.AverageTicket,
 	}
-	return dto.ClientProfileResponse{Activity: activity, Client: toClientResponse(profile.Client), Registered: profile.Registered, NamePending: profile.NamePending,
+	return dto.ClientProfileResponse{Deletable: profile.Deletable, Activity: activity, Client: toClientResponse(profile.Client), Registered: profile.Registered, NamePending: profile.NamePending,
 		Tags: toClientTagResponses(profile.Tags), ExcludedTags: toClientTagResponses(profile.ExcludedTags), Sales: sales}
 }
 

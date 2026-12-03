@@ -18,6 +18,7 @@ import {
   SaleClosureDialogs,
   type ClosingTarget,
 } from '@/app/(protected)/rfqs/_components/sale-closure-dialogs';
+import { useNow } from '@/hooks/use-now';
 import type { RfqRecord } from '@/lib/api/rfqs';
 
 interface RfqSidebarListProps {
@@ -37,11 +38,12 @@ interface RfqSidebarListProps {
 export function RfqSidebarList({ records, activeRfqId }: RfqSidebarListProps) {
   const t = useTranslations('rfqs');
   const { reload, requestArchived, activeBranchId } = useRfqList();
+  const now = useNow();
   useEffect(() => {
     requestArchived();
   }, [requestArchived]);
 
-  const groups = useMemo(() => groupQueue(records), [records]);
+  const groups = useMemo(() => groupQueue(records, now), [records, now]);
   const activeRecord = records.find((rfq) => rfq.id === activeRfqId && !rfq.archived);
   const activeStack = activeRecord ? queueStackOf(activeRecord) : null;
 

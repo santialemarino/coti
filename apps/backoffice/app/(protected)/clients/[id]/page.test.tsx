@@ -1,5 +1,5 @@
 import { render, within } from '@testing-library/react';
-import { createTranslator } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ROUTES } from '@/config/routes';
@@ -22,7 +22,9 @@ vi.mock('@/lib/api/clients', () => ({
   getClientTags: vi.fn(),
   getClientFiscal: vi.fn(),
 }));
-vi.mock('@/app/(protected)/_components/page-header', () => ({ PageHeader: () => null }));
+vi.mock('@/app/(protected)/_components/page-header', () => ({
+  PageHeader: ({ actions }: { actions: React.ReactNode }) => <header>{actions}</header>,
+}));
 vi.mock('@/app/(protected)/clients/[id]/_components/client-registration-link', () => ({
   ClientRegistrationLink: () => null,
 }));
@@ -46,8 +48,12 @@ vi.mock('@/app/(protected)/clients/[id]/_components/client-name-editor', () => (
 vi.mock('@/components/client-merge-dialog', () => ({
   ClientMergeDialog: () => <div data-testid="merge-dialog" />,
 }));
-vi.mock('@/app/(protected)/clients/[id]/_components/client-delete-dialog', () => ({
-  ClientDeleteDialog: () => <button data-testid="delete-dialog" />,
+vi.mock('@/app/(protected)/clients/[id]/_components/client-actions-menu', () => ({
+  ClientActionsMenu: ({ canDelete }: { canDelete: boolean }) =>
+    canDelete ? <button data-testid="delete-dialog" /> : null,
+}));
+vi.mock('@/components/client-activity-list', () => ({
+  ClientActivityList: () => <div data-testid="activity" />,
 }));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
@@ -65,7 +71,12 @@ const { getSession } = await import('@/lib/auth/session');
 const { default: ClientProfilePage } = await import('./page');
 
 async function renderPage() {
-  return render(await ClientProfilePage({ params: Promise.resolve({ id: 'c1' }) }));
+  const page = await ClientProfilePage({ params: Promise.resolve({ id: 'c1' }) });
+  return render(
+    <NextIntlClientProvider locale="es" messages={messages}>
+      {page}
+    </NextIntlClientProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -184,13 +195,14 @@ describe('ClientProfilePage seller actions', () => {
     expect(view.getByTestId('merge-dialog')).toBeTruthy();
   });
 
-  it('places profile actions after the contact notes', async () => {
+  it('places profile actions in the header and keeps activity with the profile', async () => {
     const view = await renderPage();
 
     expect(
-      view.getByTestId('notes-editor').compareDocumentPosition(view.getByTestId('merge-dialog')) &
+      view.getByTestId('merge-dialog').compareDocumentPosition(view.getByTestId('notes-editor')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(view.getByText('Actividad')).toBeTruthy();
   });
 
   it.each([
@@ -200,11 +212,29 @@ describe('ClientProfilePage seller actions', () => {
   ])('offers deletion=$offered for $role with registered=$registered', async (scenario) => {
     vi.mocked(getSession).mockResolvedValue({ role: scenario.role } as never);
     const profile = await getClient('c1');
-    vi.mocked(getClient).mockResolvedValue({ ...profile, registered: scenario.registered });
+    vi.mocked(getClient).mockResolvedValue({
+      ...profile,
+      registered: scenario.registered,
+      deletable: true,
+    });
 
     const view = await renderPage();
 
     expect(view.queryByTestId('delete-dialog') !== null).toBe(scenario.offered);
+  });
+
+  it('lists missing data for a provisional profile without offering deletion for a linked profile', async () => {
+    const profile = await getClient('c1');
+    vi.mocked(getClient).mockResolvedValue({
+      ...profile,
+      registered: false,
+      deletable: false,
+      namePending: true,
+    });
+    const view = await renderPage();
+    expect(view.getByText('Nombre por confirmar')).toBeTruthy();
+    expect(view.getByText('Sin cuenta en el portal')).toBeTruthy();
+    expect(view.queryByTestId('delete-dialog')).toBeNull();
   });
 
   // A registered profile's name is its customer's; a seller can still merge another profile into it.
