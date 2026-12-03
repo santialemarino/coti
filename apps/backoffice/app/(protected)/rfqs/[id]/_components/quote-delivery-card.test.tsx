@@ -240,6 +240,25 @@ describe('QuoteDeliveryCard live link', () => {
   });
 });
 
+describe('QuoteDeliveryCard link lifetime', () => {
+  it('offers no link once the order is archived, whatever the customer answered', () => {
+    const view = renderCard(
+      makeDetail({ quoteStatus: 'ACCEPTED', archived: true, deliveries: [tracking({})] }),
+    );
+    expect(view.queryByRole('button', { name: copy.copyLink })).toBeNull();
+  });
+
+  it('offers no link once the offer it carries has expired', () => {
+    const view = renderCard(
+      makeDetail({
+        quoteStatus: 'ACCEPTED',
+        deliveries: [tracking({ expires_at: '2020-01-01T00:00:00.000Z' })],
+      }),
+    );
+    expect(view.queryByRole('button', { name: copy.copyLink })).toBeNull();
+  });
+});
+
 describe('QuoteDeliveryCard send action', () => {
   const SendDialog = vi.mocked(SendQuoteDialog);
 

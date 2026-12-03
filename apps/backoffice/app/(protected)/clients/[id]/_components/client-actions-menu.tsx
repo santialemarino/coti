@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from '@repo/ui/components';
 import { useRfqList } from '@/app/(protected)/rfqs/_components/rfq-list-context';
+import { useMenuTooltip } from '@/hooks/use-menu-tooltip';
 import { ClientDeleteDialog } from './client-delete-dialog';
 import { ClientRegistrationLinkDialog, type RegistrationTarget } from './client-registration-link';
 
@@ -38,13 +39,14 @@ export function ClientActionsMenu({
   const { activeBranchId } = useRfqList();
   const [target, setTarget] = useState<RegistrationTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const menuTooltip = useMenuTooltip();
   const label = t('actions.more', { name });
   if (!phone && !email && !canDelete) return null;
 
   return (
     <>
-      <DropdownMenu>
-        <Tooltip>
+      <DropdownMenu {...menuTooltip.menu}>
+        <Tooltip {...menuTooltip.tooltip}>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="ghost" size="icon-sm" aria-label={label}>
@@ -54,7 +56,7 @@ export function ClientActionsMenu({
           </TooltipTrigger>
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" {...menuTooltip.content}>
           {phone ? (
             <DropdownMenuItem
               disabled={!activeBranchId}

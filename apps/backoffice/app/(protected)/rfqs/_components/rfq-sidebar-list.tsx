@@ -79,7 +79,8 @@ export function RfqSidebarList({ records, activeRfqId }: RfqSidebarListProps) {
   if (groups.length === 0) {
     return (
       <>
-        <EmptyState size="inline" icon={InboxIcon} title={t('list.empty.title')} />
+        {/* On the column's gutter, where the heading and the rows start. */}
+        <EmptyState size="inline" icon={InboxIcon} title={t('list.empty.title')} className="px-6" />
         {nonOrders ? <div className="px-3 pb-3 empty:hidden max-lg:px-6">{nonOrders}</div> : null}
       </>
     );
